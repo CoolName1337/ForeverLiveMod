@@ -74,7 +74,7 @@ public class NpcEntity extends PathfinderMob {
     }
 
     public float getNeedThreshold(NeedType type){
-        var need = agentState.getNeed(type.getKey());
+        var need = agentState.getNeed(type.id());
         return need != null ? need.getThreshold() : 1f;
     }
     public float getNeedScore(NeedType type){
@@ -144,7 +144,7 @@ public class NpcEntity extends PathfinderMob {
 
         if(config != null && config.needs != null){
             config.needs.forEach((type, settings) -> {
-                agentState.configureNeed(type.getKey(), new foreverlive.modid.domain.agent.NeedState(
+                agentState.configureNeed(type.id(), new foreverlive.modid.domain.agent.NeedState(
                         settings.priority,
                         settings.threshold + (getRandom().nextFloat() * 10),
                         settings.decay
@@ -174,7 +174,7 @@ public class NpcEntity extends PathfinderMob {
 
         for (NeedType type : NeedType.values()) {
             var need = agentState.getNeed(type.getKey());
-            if (need != null) valueOutput.putFloat(type.getKey(), need.getValue());
+            if (need != null) valueOutput.putFloat(type.id().value(), need.getValue());
         }
 
 
@@ -201,12 +201,12 @@ public class NpcEntity extends PathfinderMob {
         loadPersonality(valueInput);
 
         for (NeedType type : NeedType.values()){
-            float savedValue = valueInput.getFloatOr(type.getKey(), 100f);
+            float savedValue = valueInput.getFloatOr(type.id().value(), 100f);
 
             if(agentState.getNeed(type.getKey()) != null)
                 agentState.getNeed(type.getKey()).setValue(savedValue);
             else
-                agentState.configureNeed(type.getKey(), new foreverlive.modid.domain.agent.NeedState(1, 40, 1, savedValue));
+                agentState.configureNeed(type.id(), new foreverlive.modid.domain.agent.NeedState(1, 40, 1, savedValue));
         }
 
         long posLong = valueInput.getLongOr("target_pos", -1L);
@@ -255,7 +255,7 @@ public class NpcEntity extends PathfinderMob {
 
     private void ensureNeedsInitialized() {
         for (NeedType type : NeedType.values()) {
-            agentState.configureNeedIfAbsent(type.getKey(), () -> new foreverlive.modid.domain.agent.NeedState(1.0f, 40.0f, 1.0f));
+            agentState.configureNeedIfAbsent(type.id(), () -> new foreverlive.modid.domain.agent.NeedState(1.0f, 40.0f, 1.0f));
         }
     }
     @Override
