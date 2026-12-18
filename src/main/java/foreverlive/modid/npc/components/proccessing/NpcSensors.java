@@ -83,8 +83,8 @@ public class NpcSensors {
                 if (isUsefulItem(item.getItem())) {
                     if (item.getItem().is(Items.POTION)) {
                         npc.memory.rememberEntity(MemoryCategory.DROP, e.blockPosition(), e.getUUID(), MemoryTag.ITEM, MemoryTag.WATER);
-                    } else {
-                        npc.memory.rememberEntity(MemoryCategory.DROP, e.blockPosition(), e.getUUID(), MemoryTag.ITEM);
+                    } else if (item.getItem().has(DataComponents.FOOD)) {
+                        npc.memory.rememberEntity(MemoryCategory.DROP, e.blockPosition(), e.getUUID(), MemoryTag.ITEM, MemoryTag.FOOD);
                     }
                 }
             } else if (e instanceof NpcEntity) {
