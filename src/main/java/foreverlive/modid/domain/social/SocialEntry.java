@@ -1,24 +1,25 @@
 package foreverlive.modid.domain.social;
 
-import java.util.UUID;
+import foreverlive.modid.domain.shared.ActorId;
+
 
 /**
  * Immutable relationship state toward another world actor.
  *
- * <p>The target UUID is deliberately not tied to NpcEntity: it may identify
+ * <p>The target ActorId is deliberately not tied to NpcEntity: it may identify
  * an NPC, player, animal, or another persistent creature.</p>
  */
 public final class SocialEntry {
-    private final UUID targetId;
+    private final ActorId targetId;
     private final float opinion;
     private final float trust;
     private final float fear;
     private final float respect;
     private final long lastInteractionTick;
 
-    public SocialEntry(UUID targetId, float opinion, float trust, float fear,
+    public SocialEntry(ActorId targetId, float opinion, float trust, float fear,
                        float respect, long lastInteractionTick) {
-        this.targetId = targetId;
+        this.targetId = java.util.Objects.requireNonNull(targetId, "targetId");
         this.opinion = clamp(opinion, -100.0f, 100.0f);
         this.trust = clamp(trust, 0.0f, 100.0f);
         this.fear = clamp(fear, 0.0f, 100.0f);
@@ -26,7 +27,7 @@ public final class SocialEntry {
         this.lastInteractionTick = Math.max(0L, lastInteractionTick);
     }
 
-    public UUID getTargetId() {
+    public ActorId getTargetId() {
         return targetId;
     }
 

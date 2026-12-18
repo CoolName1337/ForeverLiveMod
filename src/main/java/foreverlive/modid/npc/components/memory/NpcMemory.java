@@ -2,6 +2,7 @@ package foreverlive.modid.npc.components.memory;
 
 import foreverlive.modid.domain.social.SocialEntry;
 import foreverlive.modid.domain.social.SocialMemory;
+import foreverlive.modid.domain.shared.ActorId;
 
 import foreverlive.modid.Foreverlive;
 import foreverlive.modid.entities.NpcEntity;
@@ -314,9 +315,9 @@ public class NpcMemory {
             for (int i = 0; i < socialSize; i++) {
                 String prefix = "social_" + i + "_";
                 String savedId = in.getStringOr(prefix + "uuid", "");
-                UUID targetId;
+                ActorId targetId;
                 try {
-                    targetId = UUID.fromString(savedId);
+                    targetId = ActorId.parse(savedId);
                 } catch (IllegalArgumentException exception) {
                     Foreverlive.LOGGER.warn("Skipping social memory entry with invalid actor UUID: {}", savedId);
                     continue;

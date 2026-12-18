@@ -1,8 +1,9 @@
 package foreverlive.modid.domain.social;
 
+import foreverlive.modid.domain.shared.ActorId;
+
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Bounded relationship memory for one actor.
@@ -22,7 +23,7 @@ public class SocialMemory {
      * Records one interaction. Deltas are independently applied; a frightening
      * encounter need not imply dislike, and respect need not imply trust.
      */
-    public void recordInteraction(UUID targetId, float opinionDelta, float trustDelta,
+    public void recordInteraction(ActorId targetId, float opinionDelta, float trustDelta,
                                   float fearDelta, float respectDelta, long gameTime) {
         if (targetId == null) {
             throw new IllegalArgumentException("targetId cannot be null");
@@ -76,26 +77,26 @@ public class SocialMemory {
     }
 
     /** Compatibility helper for interactions that only affect overall opinion. */
-    public void modifyOpinion(UUID targetId, float delta, long gameTime) {
+    public void modifyOpinion(ActorId targetId, float delta, long gameTime) {
         recordInteraction(targetId, delta, 0.0f, 0.0f, 0.0f, gameTime);
     }
 
-    public float getOpinion(UUID targetId) {
+    public float getOpinion(ActorId targetId) {
         SocialEntry entry = find(targetId);
         return entry == null ? 0.0f : entry.getOpinion();
     }
 
-    public float getTrust(UUID targetId) {
+    public float getTrust(ActorId targetId) {
         SocialEntry entry = find(targetId);
         return entry == null ? NEUTRAL_TRUST : entry.getTrust();
     }
 
-    public float getFear(UUID targetId) {
+    public float getFear(ActorId targetId) {
         SocialEntry entry = find(targetId);
         return entry == null ? 0.0f : entry.getFear();
     }
 
-    public float getRespect(UUID targetId) {
+    public float getRespect(ActorId targetId) {
         SocialEntry entry = find(targetId);
         return entry == null ? NEUTRAL_RESPECT : entry.getRespect();
     }
@@ -105,12 +106,12 @@ public class SocialMemory {
         return List.copyOf(relations);
     }
 
-    private SocialEntry find(UUID targetId) {
+    private SocialEntry find(ActorId targetId) {
         int index = findIndex(targetId);
         return index < 0 ? null : relations.get(index);
     }
 
-    private int findIndex(UUID targetId) {
+    private int findIndex(ActorId targetId) {
         for (int i = 0; i < relations.size(); i++) {
             if (relations.get(i).getTargetId().equals(targetId)) {
                 return i;

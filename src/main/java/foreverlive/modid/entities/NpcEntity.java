@@ -1,7 +1,7 @@
 package foreverlive.modid.entities;
 
 import foreverlive.modid.Foreverlive;
-import foreverlive.modid.domain.agent.AgentId;
+import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.agent.NeedState;
 import foreverlive.modid.domain.agent.AgentPersonality;
@@ -47,7 +47,7 @@ public class NpcEntity extends PathfinderMob {
     public static final float TICK_MULTIPLIER = 0.013888f;
     public static final int NEEDS_UPDATE_PER_TICK = 20;
     private final foreverlive.modid.domain.agent.AgentState agentState =
-            new foreverlive.modid.domain.agent.AgentState(foreverlive.modid.domain.agent.AgentId.random());
+            new foreverlive.modid.domain.agent.AgentState(foreverlive.modid.domain.agent.ActorId.random());
 
     private BlockPos targetPos;
     private Entity cachedLookTarget;
@@ -184,10 +184,10 @@ public class NpcEntity extends PathfinderMob {
         super.readAdditionalSaveData(valueInput);
 
         memory.read(valueInput);
-        String savedAgentId = valueInput.getStringOr("agent_id", "");
-        if (!savedAgentId.isBlank()) {
+        String savedActorId = valueInput.getStringOr("agent_id", "");
+        if (!savedActorId.isBlank()) {
             try {
-                agentState.restoreIdentity(foreverlive.modid.domain.agent.AgentId.parse(savedAgentId));
+                agentState.restoreIdentity(foreverlive.modid.domain.agent.ActorId.parse(savedActorId));
             } catch (IllegalArgumentException ignored) {
                 Foreverlive.LOGGER.warn("Ignoring invalid persisted agent identity for NPC {}", getUUID());
             }
