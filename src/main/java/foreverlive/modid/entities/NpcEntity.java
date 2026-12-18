@@ -47,7 +47,7 @@ public class NpcEntity extends PathfinderMob {
     public static final float TICK_MULTIPLIER = 0.013888f;
     public static final int NEEDS_UPDATE_PER_TICK = 20;
     private final foreverlive.modid.domain.agent.AgentState agentState =
-            new foreverlive.modid.domain.agent.AgentState(foreverlive.modid.domain.agent.ActorId.random());
+            new foreverlive.modid.domain.agent.AgentState(ActorId.random());
 
     private BlockPos targetPos;
     private Entity cachedLookTarget;
@@ -187,7 +187,7 @@ public class NpcEntity extends PathfinderMob {
         String savedActorId = valueInput.getStringOr("agent_id", "");
         if (!savedActorId.isBlank()) {
             try {
-                agentState.restoreIdentity(foreverlive.modid.domain.agent.ActorId.parse(savedActorId));
+                agentState.restoreIdentity(ActorId.parse(savedActorId));
             } catch (IllegalArgumentException ignored) {
                 Foreverlive.LOGGER.warn("Ignoring invalid persisted agent identity for NPC {}", getUUID());
             }
