@@ -102,7 +102,7 @@ public class NpcSensors {
     }
     private void updateDomainPerception(List<Entity> entities) {
         List<ObservedActor> observations = new java.util.ArrayList<>(Math.min(entities.size(), PerceptionSnapshot.MAX_ACTORS));
-        String dimension = npc.level().dimension().location().toString();
+        String dimension = npc.level().dimension().toString();
         for (Entity entity : entities) {
             java.util.Set<String> capabilities = new java.util.HashSet<>(4);
             capabilities.add("entity");
