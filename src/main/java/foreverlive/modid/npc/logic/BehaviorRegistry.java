@@ -131,6 +131,7 @@ public class BehaviorRegistry {
         });
         BEHAVIORS.put(NeedType.SLEEP, () -> new Behavior() {
             private BlockPos targetBed;
+            private boolean targetIsBed;
             private float startSleepVal; // Чтобы знать, сколько мы реально проспали
 
             @Override
@@ -140,9 +141,11 @@ public class BehaviorRegistry {
 
                 // Prefer a known bed, but a homeless NPC must still be able to rest outdoors.
                 targetBed = bedMem.map(MemoryEntry::getPosition).orElse(null);
+                targetIsBed = targetBed != null;
 
                 if (targetBed == null) {
                     targetBed = NpcUtils.findQuietSpot(npc);
+                    targetIsBed = false;
                     if (targetBed != null && !NpcUtils.validateSleepingSpot(npc, targetBed)) {
                         targetBed = null;
                     }
@@ -169,7 +172,7 @@ public class BehaviorRegistry {
                 double distSqr = npc.blockPosition().distSqr(targetBed);
                 if (distSqr < 2) {
                     // Re-check outdoor spots on arrival: another NPC may have occupied it while we travelled.
-                    if (!npc.level().getBlockState(targetBed).isBed() && !NpcUtils.validateSleepingSpot(npc, targetBed)) {
+                    if (!targetIsBed && !NpcUtils.validateSleepingSpot(npc, targetBed)) {
                         targetBed = NpcUtils.findQuietSpot(npc);
                         if (targetBed != null) {
                             npc.getNavigation().moveTo(targetBed.getX() + 0.5, targetBed.getY(), targetBed.getZ() + 0.5, 0.8f);
@@ -192,6 +195,7 @@ public class BehaviorRegistry {
                     npc.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 100, 1));
                 }
                 targetBed = null;
+                targetIsBed = false;
             }
 
             @Override
