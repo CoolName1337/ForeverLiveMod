@@ -44,7 +44,7 @@ import java.util.List;
 
 public class NpcEntity extends PathfinderMob {
     private static final List<String> NAMES = List.of("Small Dickenson", "Remi Rat", "Harry Sex", "Peter Tvar", "Sigma Shitfun", "Dick Sucker");
-    public static final float TICK_MULTIPLIER = 0.013888f;
+    private static final float DOMAIN_TIME_UNITS_PER_MINECRAFT_TICK = 0.013888f;
     public static final int NEEDS_UPDATE_PER_TICK = 20;
     private final foreverlive.modid.domain.agent.AgentState agentState =
             new foreverlive.modid.domain.agent.AgentState(ActorId.random());
@@ -147,7 +147,8 @@ public class NpcEntity extends PathfinderMob {
                 agentState.configureNeed(type.id(), new foreverlive.modid.domain.agent.NeedState(
                         settings.priority,
                         settings.threshold + (getRandom().nextFloat() * 10),
-                        settings.decay
+                        settings.decay,
+                        type.isPersistent()
                 ));
             });
         }
@@ -206,7 +207,7 @@ public class NpcEntity extends PathfinderMob {
             if(agentState.getNeed(type.id()) != null)
                 agentState.getNeed(type.id()).setValue(savedValue);
             else
-                agentState.configureNeed(type.id(), new foreverlive.modid.domain.agent.NeedState(1, 40, 1, savedValue));
+                agentState.configureNeed(type.id(), new foreverlive.modid.domain.agent.NeedState(1, 40, 1, type.isPersistent(), savedValue));
         }
 
         long posLong = valueInput.getLongOr("target_pos", -1L);
@@ -255,7 +256,7 @@ public class NpcEntity extends PathfinderMob {
 
     private void ensureNeedsInitialized() {
         for (NeedType type : NeedType.values()) {
-            agentState.configureNeedIfAbsent(type.id(), () -> new foreverlive.modid.domain.agent.NeedState(1.0f, 40.0f, 1.0f));
+            agentState.configureNeedIfAbsent(type.id(), () -> new foreverlive.modid.domain.agent.NeedState(1.0f, 40.0f, 1.0f, type.isPersistent()));
         }
     }
     @Override
@@ -354,12 +355,14 @@ public class NpcEntity extends PathfinderMob {
         // Тикаем по фазе, чтобы не грузить проц
         if ((this.tickCount + this.getId()) % NEEDS_UPDATE_PER_TICK != 0) return;
 
+        agentState.advanceNeeds(NEEDS_UPDATE_PER_TICK * DOMAIN_TIME_UNITS_PER_MINECRAFT_TICK);
+
+        // Synchronization is infrastructure; the domain aggregate owns the actual need evolution.
         for (NeedType type : NeedType.values()) {
-            if (!type.isPersistent()) continue;
             var need = agentState.getNeed(type.id());
-            if (need == null) continue;
-            float totalDecay = need.getDecay() * TICK_MULTIPLIER * NEEDS_UPDATE_PER_TICK;
-            setNeedValue(type, Math.max(0, need.getValue() - totalDecay));
+            if (need != null && need.decaysOverTime()) {
+                syncTracker.checkNeedThreshold(type, need.getValue());
+            }
         }
     }
 }

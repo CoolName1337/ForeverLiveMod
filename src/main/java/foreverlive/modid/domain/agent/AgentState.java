@@ -52,6 +52,12 @@ public final class AgentState {
                 ignored -> Objects.requireNonNull(factory.get(), "factory result"));
     }
 
+    /** Advance all needs using domain time; the caller converts its clock into these units. */
+    public void advanceNeeds(float elapsedUnits) {
+        if (!Float.isFinite(elapsedUnits) || elapsedUnits <= 0.0f) return;
+        for (NeedState need : needs.values()) need.advance(elapsedUnits);
+    }
+
     /** Read-only live view; the aggregate remains the sole owner of its need collection. */
     public Map<NeedId, NeedState> needs() { return readOnlyNeeds; }
 }
