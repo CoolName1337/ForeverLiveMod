@@ -51,6 +51,30 @@ public class SocialMemory {
         }
     }
 
+    /** Restores a bounded snapshot while keeping duplicate IDs deterministic. */
+    public void restoreRelations(List<SocialEntry> savedRelations) {
+        relations.clear();
+        if (savedRelations == null) {
+            return;
+        }
+
+        for (SocialEntry saved : savedRelations) {
+            if (saved == null || saved.getTargetId() == null) {
+                continue;
+            }
+
+            int existingIndex = findIndex(saved.getTargetId());
+            if (existingIndex >= 0) {
+                relations.set(existingIndex, saved);
+            } else {
+                if (relations.size() >= MAX_RELATIONS) {
+                    evictLeastSignificantRelation();
+                }
+                relations.add(saved);
+            }
+        }
+    }
+
     /** Compatibility helper for interactions that only affect overall opinion. */
     public void modifyOpinion(UUID targetId, float delta, long gameTime) {
         recordInteraction(targetId, delta, 0.0f, 0.0f, 0.0f, gameTime);
