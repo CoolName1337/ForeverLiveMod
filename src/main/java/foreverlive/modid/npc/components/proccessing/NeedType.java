@@ -15,7 +15,18 @@ public enum NeedType {
     public boolean isPersistent() { return persistent; }
 
     /** Translate this runtime-facing enum value into its domain identity. */
-    public NeedId id() { return NeedId.of("need_" + name().toLowerCase()); }
+    public NeedId id() {
+        return switch (this) {
+            case HUNGER -> NeedId.HUNGER;
+            case THIRST -> NeedId.THIRST;
+            case SLEEP -> NeedId.SLEEP;
+            case POOP -> NeedId.POOP;
+            case SAFETY -> NeedId.SAFETY;
+            case SOCIAL -> NeedId.SOCIAL;
+            case EXPLORE -> NeedId.EXPLORE;
+            case IDLE -> NeedId.IDLE;
+        };
+    }
     public static final StreamCodec<ByteBuf, NeedType> CODEC = ByteBufCodecs.idMapper(
             index -> NeedType.values()[index], NeedType::ordinal
     );
