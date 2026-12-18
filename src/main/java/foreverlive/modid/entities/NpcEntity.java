@@ -1,9 +1,9 @@
 package foreverlive.modid.entities;
 
 import foreverlive.modid.Foreverlive;
-import AgentId;
-import AgentState;
-import NeedState;
+import foreverlive.modid.domain.agent.AgentId;
+import foreverlive.modid.domain.agent.AgentState;
+import foreverlive.modid.domain.agent.NeedState;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryTag;
 import foreverlive.modid.npc.components.proccessing.NeedType;
