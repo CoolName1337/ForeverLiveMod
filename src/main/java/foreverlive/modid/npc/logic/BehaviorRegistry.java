@@ -237,6 +237,7 @@ public class BehaviorRegistry {
 
         BEHAVIORS.put(NeedType.HUNGER, () -> new Behavior() {
             private BlockPos targetPos;
+            private Entity targetItem;
             private int eatProgress = 0;
             private boolean isFromInventory = false;
             private int EAT_TIME = 40;
@@ -245,6 +246,7 @@ public class BehaviorRegistry {
             public void onStart(NpcEntity npc) {
                 eatProgress = 0;
                 targetPos = null;
+                targetItem = null;
                 isFromInventory = false;
 
                 // 1. Сначала карманы. Если поел - мы закончили, не начиная.
@@ -253,7 +255,17 @@ public class BehaviorRegistry {
                     return;
                 }
 
-                // 2. Ищем сундук, где ТОЧНО есть еда (по нашей памяти)
+                // 2. Еда на земле: сначала используем доступную добычу, прежде чем идти к сундукам.
+                var droppedFood = npc.memory.getBest(MemoryCategory.DROP, MemoryTag.FOOD);
+                if (droppedFood.isPresent() && droppedFood.get().getEntityId() != null) {
+                    targetItem = npc.level().getEntity(droppedFood.get().getEntityId());
+                    if (targetItem != null && targetItem.isAlive()) {
+                        npc.getNavigation().moveTo(targetItem, 1.1f);
+                        return;
+                    }
+                }
+
+                // 3. Ищем сундук, где ТОЧНО есть еда (по нашей памяти)
                 var confirmedFood = npc.memory.getBest(MemoryCategory.BLOCKS, npc.blockPosition(), MemoryTag.CHEST, MemoryTag.FOOD);
 
                 if (confirmedFood.isPresent()) {
@@ -279,8 +291,30 @@ public class BehaviorRegistry {
 
             @Override
             public void onUpdate(NpcEntity npc) {
-                // Если мы уже поели из инвентаря, просто ждем завершения тика или мгновенно финишируем
-                if (isFromInventory || targetPos == null) return;
+                if (isFromInventory) return;
+
+                if (targetItem != null) {
+                    if (!targetItem.isAlive()) {
+                        targetItem = null;
+                        if (NpcUtils.tryEatFromInventory(npc)) {
+                            isFromInventory = true;
+                            return;
+                        }
+                        onStart(npc);
+                        return;
+                    }
+
+                    if (npc.distanceToSqr(targetItem) <= 2.25) {
+                        npc.getNavigation().stop();
+                        if (NpcUtils.tryEatFromInventory(npc)) {
+                            targetItem = null;
+                            isFromInventory = true;
+                        }
+                    }
+                    return;
+                }
+
+                if (targetPos == null) return;
 
                 if (targetPos.closerThan(npc.blockPosition(), 2)) {
                     npc.getNavigation().stop();
@@ -320,7 +354,8 @@ public class BehaviorRegistry {
             @Override
             public boolean isFinished(NpcEntity npc) {
                 // Заканчиваем если: сыты, если поели из кармана, или если цель потеряна
-                return npc.getNeedValue(NeedType.HUNGER) > 90 || isFromInventory || (targetPos == null && !npc.getNavigation().isInProgress());
+                return npc.getNeedValue(NeedType.HUNGER) > 90 || isFromInventory
+                        || (targetPos == null && targetItem == null && !npc.getNavigation().isInProgress());
             }
         });
         BEHAVIORS.put(NeedType.IDLE, () -> new Behavior() {
