@@ -84,6 +84,8 @@ public class NpcMemory {
             for (MemoryTag t : tags) {
                 // Если нашли еду, убираем тег "пусто"
                 if (t == MemoryTag.FOOD) existing.removeTag(MemoryTag.EMPTY);
+                if (t == MemoryTag.WATER) existing.removeTag(MemoryTag.EMPTY_WATER);
+                if (t == MemoryTag.EMPTY_WATER) existing.removeTag(MemoryTag.WATER);
                 existing.addTags(t);
             }
         }
