@@ -1,5 +1,8 @@
 package foreverlive.modid.npc.components.memory;
 
+import foreverlive.modid.domain.social.SocialEntry;
+import foreverlive.modid.domain.social.SocialMemory;
+
 import foreverlive.modid.Foreverlive;
 import foreverlive.modid.entities.NpcEntity;
 import net.minecraft.core.BlockPos;

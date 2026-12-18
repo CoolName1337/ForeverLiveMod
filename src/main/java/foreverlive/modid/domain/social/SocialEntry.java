@@ -1,4 +1,4 @@
-package foreverlive.modid.npc.components.memory;
+package foreverlive.modid.domain.social;
 
 import java.util.UUID;
 
