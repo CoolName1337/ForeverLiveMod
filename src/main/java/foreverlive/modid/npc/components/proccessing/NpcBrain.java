@@ -135,7 +135,7 @@ public class NpcBrain {
         currentActiveGoal = type;
         lastGoalScore = score;
         npc.agentState().setActiveGoal(new GoalIntent(
-                GoalId.of(type.getKey()), score, npc.level().getGameTime()));
+                goalIdFor(type), score, npc.level().getGameTime()));
         activeBehavior = next;
 
         if (next != null) next.onStart(npc);
