@@ -232,8 +232,7 @@ public class NpcMemory {
         for (int i = 0; i < socialRelations.size(); i++) {
             SocialEntry relation = socialRelations.get(i);
             String prefix = "social_" + i + "_";
-            out.putLong(prefix + "uuid_m", relation.getTargetId().getMostSignificantBits());
-            out.putLong(prefix + "uuid_l", relation.getTargetId().getLeastSignificantBits());
+            out.putString(prefix + "uuid", relation.getTargetId().toString());
             out.putFloat(prefix + "opinion", relation.getOpinion());
             out.putFloat(prefix + "trust", relation.getTrust());
             out.putFloat(prefix + "fear", relation.getFear());
@@ -311,10 +310,15 @@ public class NpcMemory {
             int socialSize = Math.min(20, Math.max(0, in.getIntOr("social_size", 0)));
             for (int i = 0; i < socialSize; i++) {
                 String prefix = "social_" + i + "_";
-                long mostBits = in.getLongOr(prefix + "uuid_m", -1L);
-                if (mostBits == -1L) continue;
+                String savedId = in.getStringOr(prefix + "uuid", "");
+                UUID targetId;
+                try {
+                    targetId = UUID.fromString(savedId);
+                } catch (IllegalArgumentException exception) {
+                    Foreverlive.LOGGER.warn("Skipping social memory entry with invalid actor UUID: {}", savedId);
+                    continue;
+                }
 
-                UUID targetId = new UUID(mostBits, in.getLongOr(prefix + "uuid_l", 0L));
                 restoredRelations.add(new SocialEntry(
                         targetId,
                         in.getFloatOr(prefix + "opinion", 0.0f),
