@@ -3,6 +3,8 @@ package foreverlive.modid.npc.components.memory;
 import foreverlive.modid.domain.social.SocialEntry;
 import foreverlive.modid.domain.social.SocialMemory;
 import foreverlive.modid.domain.shared.ActorId;
+import foreverlive.modid.domain.memory.MemoryFact;
+import foreverlive.modid.domain.perception.WorldPosition;
 
 import foreverlive.modid.Foreverlive;
 import foreverlive.modid.entities.NpcEntity;
@@ -69,6 +71,7 @@ public class NpcMemory {
             existing.addTags(tags);
             existing.setImportance(Math.max(existing.getImportance(), 70));
             if (!existing.isPersistent()) existing.setExpires(now + 600);
+            mirrorDomainFact(existing);
         } else {
             // Создаем новую запись, если раньше не видели
             MemoryEntry newEntry = new MemoryEntry(cat, EnumSet.of(MemoryTag.ENTITY, tags), 70, npc.level().getGameTime(), -1, pos, uuid);
@@ -100,6 +103,7 @@ public class NpcMemory {
                 if (t == MemoryTag.EMPTY_WATER) existing.removeTag(MemoryTag.WATER);
                 existing.addTags(t);
             }
+            mirrorDomainFact(existing);
         }
     }
     private @Nullable MemoryEntry findEntry(MemoryCategory category, @Nullable UUID uuid, @Nullable BlockPos pos) {
@@ -119,6 +123,7 @@ public class NpcMemory {
     }
 
     public void remember(MemoryEntry entry) {
+        mirrorDomainFact(entry);
         if (entry.isPersistent() || entry.getImportance() >= 90) {
             String key = entry.getCategory().name() + "_" + (entry.getEntityId() != null ? entry.getEntityId() : entry.getPosition());
             persistentFacts.put(key, entry);
@@ -208,6 +213,7 @@ public class NpcMemory {
     }
     public void forgetAt(MemoryCategory category, BlockPos pos) {
         if (pos == null) return;
+        npc.agentState().memory().forget(category.name(), toWorldPosition(pos));
         storage.get(category).removeIf(e -> pos.equals(e.getPosition()));
         persistentFacts.entrySet().removeIf(entry ->
                 entry.getValue().getCategory() == category && pos.equals(entry.getValue().getPosition()));
@@ -217,6 +223,7 @@ public class NpcMemory {
         return readOnlyStorage.get(category);
     }
     public void tick(long currentTick) {
+        npc.agentState().memory().expire(currentTick);
         for (List<MemoryEntry> list : storage.values()) {
             list.removeIf(e -> e.isExpired(currentTick));
         }
@@ -226,6 +233,8 @@ public class NpcMemory {
         }
     }
     public void invalidate(MemoryCategory category, BlockPos pos) {
+        if (pos == null) return;
+        npc.agentState().memory().forget(category.name(), toWorldPosition(pos));
         // Удаляем из рабочей памяти
         storage.get(category).removeIf(e -> pos.equals(e.getPosition()));
         // Удаляем из постоянной
@@ -356,7 +365,39 @@ public class NpcMemory {
         } else if (socialSchema != 0) {
             Foreverlive.LOGGER.warn("Unsupported social memory schema {}; skipping relationship data", socialSchema);
         }
+        rebuildDomainMemory();
         socialMemory.restoreRelations(restoredRelations);
+    }
+
+    private WorldPosition toWorldPosition(BlockPos pos) {
+        return new WorldPosition(npc.level().dimension().toString(), pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    /** Projects Minecraft-backed memory entries into the pure domain memory model. */
+    private void mirrorDomainFact(MemoryEntry entry) {
+        BlockPos pos = entry.getPosition();
+        UUID entityId = entry.getEntityId();
+        if (pos == null && entityId == null) return;
+        Set<String> tags = new HashSet<>();
+        for (MemoryTag tag : entry.getTags()) tags.add(tag.name());
+        npc.agentState().memory().remember(new MemoryFact(
+                entry.getCategory().name(),
+                tags,
+                entry.getImportance(),
+                entry.getWhen(),
+                entry.getExpires(),
+                entityId == null ? null : ActorId.fromUuid(entityId),
+                pos == null ? null : toWorldPosition(pos)
+        ));
+    }
+
+    private void rebuildDomainMemory() {
+        var domainMemory = npc.agentState().memory();
+        domainMemory.clear();
+        for (List<MemoryEntry> entries : storage.values()) {
+            for (MemoryEntry entry : entries) mirrorDomainFact(entry);
+        }
+        for (MemoryEntry entry : persistentFacts.values()) mirrorDomainFact(entry);
     }
 
     private @Nullable MemoryEntry readEntry(ValueInput in, String prefix, MemoryCategory cat) {

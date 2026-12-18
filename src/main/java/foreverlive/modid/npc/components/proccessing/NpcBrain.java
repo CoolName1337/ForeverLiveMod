@@ -1,6 +1,8 @@
 package foreverlive.modid.npc.components.proccessing;
 
 import foreverlive.modid.npc.SyncCategory;
+import foreverlive.modid.domain.agent.GoalIntent;
+import foreverlive.modid.domain.agent.GoalSelectionPolicy;
 import foreverlive.modid.npc.BrainController;
 import foreverlive.modid.npc.data.behaviors.Behavior;
 import foreverlive.modid.entities.NpcEntity;
@@ -24,6 +26,8 @@ public class NpcBrain {
 
     public void setCurrentGoal(NeedType goal) {
         this.currentActiveGoal = goal;
+        if (goal == null) npc.agentState().setActiveGoal(null);
+        else npc.agentState().setActiveGoal(new GoalIntent(goal.getKey(), lastGoalScore, npc.level().getGameTime()));
     }
 
     public NeedType getCurrentGoal() {
@@ -52,6 +56,9 @@ public class NpcBrain {
             }
         }
         this.lastGoalScore = in.getFloatOr("last_goal_score", 0);
+        if (currentActiveGoal != null) {
+            npc.agentState().setActiveGoal(new GoalIntent(currentActiveGoal.getKey(), lastGoalScore, npc.level().getGameTime()));
+        }
     }
 
     public void tick() {
@@ -97,9 +104,7 @@ public class NpcBrain {
 
         // Порог переключения (hysteresis), чтобы Григорий не метался
         boolean isFree = currentActiveGoal == null || currentActiveGoal == NeedType.IDLE;
-        float threshold = isFree ? 1.0f : 1.15f;
-
-        if (maxScore > (lastGoalScore * threshold)) {
+        if (GoalSelectionPolicy.shouldReplace(maxScore, lastGoalScore, isFree)) {
             startBehavior(winner, maxScore);
         }
     }
@@ -118,6 +123,7 @@ public class NpcBrain {
 
         currentActiveGoal = type;
         lastGoalScore = score;
+        npc.agentState().setActiveGoal(new GoalIntent(type.getKey(), score, npc.level().getGameTime()));
         activeBehavior = next;
 
         if (next != null) {
@@ -137,6 +143,7 @@ public class NpcBrain {
         Behavior behavior = activeBehavior;
         if (behavior == null) {
             currentActiveGoal = NeedType.IDLE;
+            npc.agentState().setActiveGoal(new GoalIntent(NeedType.IDLE.getKey(), 0.0f, npc.level().getGameTime()));
             return;
         }
 
@@ -154,6 +161,7 @@ public class NpcBrain {
         Behavior previous = activeBehavior;
         activeBehavior = null;
         currentActiveGoal = NeedType.IDLE;
+        npc.agentState().setActiveGoal(new GoalIntent(NeedType.IDLE.getKey(), 0.0f, npc.level().getGameTime()));
         if (previous != null) previous.onStop(npc);
     }
     private void setupMotivations() {

@@ -1,0 +1,169 @@
+package foreverlive.modid.domain.memory;
+
+import foreverlive.modid.domain.perception.WorldPosition;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Bounded semantic and working memory. It stores values only and can be advanced while
+ * the corresponding Minecraft entity is unloaded.
+ */
+public final class AgentMemory {
+    public static final int MAX_WORKING_FACTS_PER_CATEGORY = 50;
+    public static final int MAX_PERSISTENT_FACTS = 256;
+
+    private final Map<String, List<MemoryFact>> working = new HashMap<>();
+    private final LinkedHashMap<String, MemoryFact> persistent = new LinkedHashMap<>();
+
+    public void remember(MemoryFact fact) {
+        Objects.requireNonNull(fact, "fact");
+        String key = identityKey(fact);
+        if (fact.isPersistent() || fact.importance() >= 90) {
+            persistent.put(key, fact);
+            trimPersistent();
+            return;
+        }
+
+        List<MemoryFact> facts = working.computeIfAbsent(fact.category(),
+                ignored -> new ArrayList<>(MAX_WORKING_FACTS_PER_CATEGORY));
+        for (int i = 0; i < facts.size(); i++) {
+            if (identityKey(facts.get(i)).equals(key)) {
+                facts.set(i, fact);
+                return;
+            }
+        }
+        if (facts.size() < MAX_WORKING_FACTS_PER_CATEGORY) {
+            facts.add(fact);
+            return;
+        }
+
+        int weakestIndex = 0;
+        MemoryFact weakest = facts.get(0);
+        for (int i = 1; i < facts.size(); i++) {
+            MemoryFact candidate = facts.get(i);
+            if (candidate.importance() < weakest.importance()
+                    || (candidate.importance() == weakest.importance()
+                    && candidate.observedAtTick() < weakest.observedAtTick())) {
+                weakest = candidate;
+                weakestIndex = i;
+            }
+        }
+        if (fact.importance() > weakest.importance()
+                || (fact.importance() == weakest.importance()
+                && fact.observedAtTick() >= weakest.observedAtTick())) {
+            facts.set(weakestIndex, fact);
+        }
+    }
+
+    public Optional<MemoryFact> best(String category, WorldPosition from, long nowTick) {
+        Objects.requireNonNull(category, "category");
+        MemoryFact best = null;
+        double bestWeight = Double.MAX_VALUE;
+        List<MemoryFact> facts = working.get(category);
+        if (facts != null) {
+            for (int i = 0; i < facts.size(); i++) {
+                MemoryFact candidate = facts.get(i);
+                double weight = weight(candidate, from, nowTick);
+                if (weight < bestWeight) {
+                    best = candidate;
+                    bestWeight = weight;
+                }
+            }
+        }
+        for (MemoryFact candidate : persistent.values()) {
+            if (!category.equals(candidate.category())) continue;
+            double weight = weight(candidate, from, nowTick);
+            if (weight < bestWeight) {
+                best = candidate;
+                bestWeight = weight;
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
+    public List<MemoryFact> facts(String category) {
+        Objects.requireNonNull(category, "category");
+        List<MemoryFact> result = new ArrayList<>();
+        List<MemoryFact> workingFacts = working.get(category);
+        if (workingFacts != null) result.addAll(workingFacts);
+        for (MemoryFact fact : persistent.values()) {
+            if (category.equals(fact.category())) result.add(fact);
+        }
+        return List.copyOf(result);
+    }
+
+    public void forget(String category, WorldPosition position) {
+        Objects.requireNonNull(category, "category");
+        Objects.requireNonNull(position, "position");
+        List<MemoryFact> facts = working.get(category);
+        if (facts != null) facts.removeIf(fact -> position.equals(fact.position()));
+        persistent.entrySet().removeIf(entry ->
+                category.equals(entry.getValue().category())
+                        && position.equals(entry.getValue().position()));
+    }
+
+    public void expire(long currentTick) {
+        for (List<MemoryFact> facts : working.values()) {
+            facts.removeIf(fact -> fact.isExpired(currentTick));
+        }
+        persistent.entrySet().removeIf(entry -> entry.getValue().isExpired(currentTick));
+    }
+
+    /** Used by persistence adapters when rebuilding the domain projection from saved data. */
+    public void clear() {
+        working.clear();
+        persistent.clear();
+    }
+
+    public int workingFactCount() {
+        int count = 0;
+        for (List<MemoryFact> facts : working.values()) count += facts.size();
+        return count;
+    }
+
+    public int persistentFactCount() {
+        return persistent.size();
+    }
+
+    private void trimPersistent() {
+        while (persistent.size() > MAX_PERSISTENT_FACTS) {
+            Iterator<Map.Entry<String, MemoryFact>> iterator = persistent.entrySet().iterator();
+            Map.Entry<String, MemoryFact> weakest = null;
+            while (iterator.hasNext()) {
+                Map.Entry<String, MemoryFact> entry = iterator.next();
+                if (weakest == null
+                        || entry.getValue().importance() < weakest.getValue().importance()
+                        || (entry.getValue().importance() == weakest.getValue().importance()
+                        && entry.getValue().observedAtTick() < weakest.getValue().observedAtTick())) {
+                    weakest = entry;
+                }
+            }
+            if (weakest == null) return;
+            persistent.remove(weakest.getKey());
+        }
+    }
+
+    private static String identityKey(MemoryFact fact) {
+        return fact.category() + '|'
+                + (fact.subjectId() != null ? fact.subjectId().toString() : "")
+                + '|'
+                + (fact.position() != null
+                ? fact.position().dimension() + ':' + fact.position().x() + ':' + fact.position().y() + ':' + fact.position().z()
+                : "");
+    }
+
+    private static double weight(MemoryFact fact, WorldPosition from, long nowTick) {
+        long distance = from == null || fact.position() == null
+                ? 0L : from.distanceSquared(fact.position());
+        double distanceCost = distance == Long.MAX_VALUE ? 1_000_000.0 : distance;
+        long age = Math.max(0L, nowTick - fact.observedAtTick());
+        return distanceCost / (fact.importance() + 1.0) + age / 100.0;
+    }
+}
