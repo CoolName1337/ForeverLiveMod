@@ -3,7 +3,7 @@ package foreverlive.modid.entities;
 import foreverlive.modid.Foreverlive;
 import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.agent.AgentState;
-import foreverlive.modid.domain.agent.NeedState;
+import foreverlive.modid.domain.agent.NeedState;\nimport foreverlive.modid.domain.agent.NeedId;
 import foreverlive.modid.domain.agent.AgentPersonality;
 import foreverlive.modid.domain.agent.PersonalityTrait;
 import foreverlive.modid.domain.agent.AttributeType;

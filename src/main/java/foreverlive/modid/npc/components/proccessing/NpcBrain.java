@@ -28,7 +28,7 @@ public class NpcBrain {
     public void setCurrentGoal(NeedType goal) {
         this.currentActiveGoal = goal;
         if (goal == null) npc.agentState().setActiveGoal(null);
-        else npc.agentState().setActiveGoal(new GoalIntent(GoalId.of(goal.getKey()), lastGoalScore, npc.level().getGameTime()));
+        else npc.agentState().setActiveGoal(new GoalIntent(goalIdFor(goal), lastGoalScore, npc.level().getGameTime()));
     }
 
     public NeedType getCurrentGoal() {
@@ -59,7 +59,7 @@ public class NpcBrain {
         this.lastGoalScore = in.getFloatOr("last_goal_score", 0);
         if (currentActiveGoal != null) {
             npc.agentState().setActiveGoal(new GoalIntent(
-                    GoalId.of(currentActiveGoal.getKey()), lastGoalScore, npc.level().getGameTime()));
+                    goalIdFor(currentActiveGoal), lastGoalScore, npc.level().getGameTime()));
         }
     }
 
@@ -99,10 +99,24 @@ public class NpcBrain {
         }
     }
 
+    /** Explicit anti-corruption mapping: needs and goals have separate identities. */
+    private static GoalId goalIdFor(NeedType need) {
+        return switch (need) {
+            case HUNGER -> GoalId.EAT;
+            case THIRST -> GoalId.DRINK;
+            case SLEEP -> GoalId.SLEEP;
+            case POOP -> GoalId.RESTROOM;
+            case SAFETY -> GoalId.SAFETY;
+            case SOCIAL -> GoalId.SOCIALIZE;
+            case EXPLORE -> GoalId.EXPLORE;
+            case IDLE -> GoalId.IDLE;
+        };
+    }
+
     /** Translate a domain goal into an available Minecraft behavior. */
     private NeedType resolveGoal(GoalId goalId) {
         for (NeedType type : NeedType.values()) {
-            if (GoalId.of(type.getKey()).equals(goalId)) return type;
+            if (goalIdFor(type).equals(goalId)) return type;
         }
         return NeedType.IDLE;
     }
