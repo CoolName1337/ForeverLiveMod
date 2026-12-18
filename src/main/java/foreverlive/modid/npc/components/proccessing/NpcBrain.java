@@ -31,8 +31,8 @@ public class NpcBrain {
 
     public NpcBrain(NpcEntity npc) {
         this.npc = npc;
-        setupMotivations();
         this.currentActiveGoal = NeedType.IDLE;
+        this.npc.agentState().setActiveGoal(new GoalIntent(NeedType.IDLE.getKey(), 5.0f, npc.level().getGameTime()));
     }
 
     public void save(ValueOutput out) {
