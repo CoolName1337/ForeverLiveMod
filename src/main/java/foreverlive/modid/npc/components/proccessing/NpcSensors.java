@@ -6,6 +6,7 @@ import foreverlive.modid.npc.components.memory.MemoryTag;
 import foreverlive.modid.entities.NpcEntity;
 import foreverlive.modid.npc.BrainController;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -80,7 +81,11 @@ public class NpcSensors {
             } else if (e instanceof ItemEntity item) {
                 // Если это бутылка воды или еда — помечаем специально
                 if (isUsefulItem(item.getItem())) {
-                    npc.memory.rememberEntity(MemoryCategory.DROP, e.blockPosition(), e.getUUID(), MemoryTag.ITEM);
+                    if (item.getItem().is(Items.POTION)) {
+                        npc.memory.rememberEntity(MemoryCategory.DROP, e.blockPosition(), e.getUUID(), MemoryTag.ITEM, MemoryTag.WATER);
+                    } else {
+                        npc.memory.rememberEntity(MemoryCategory.DROP, e.blockPosition(), e.getUUID(), MemoryTag.ITEM);
+                    }
                 }
             } else if (e instanceof NpcEntity) {
                 npc.memory.rememberEntity(MemoryCategory.SOCIAL, e.blockPosition(), e.getUUID(), MemoryTag.NPC);
@@ -97,6 +102,19 @@ public class NpcSensors {
         // 1. POI (Кровати)
         world.getPoiManager().getInSquare(type -> type.is(PoiTypes.HOME), eyePos, SCAN_RADIUS, PoiManager.Occupancy.ANY)
                 .forEach(poi -> npc.memory.rememberBlock(MemoryCategory.REST, poi.getPos().immutable(), MemoryTag.BED));
+
+        // Sample nearby terrain for natural water sources. Randomized samples avoid a costly
+        // full-volume scan for every NPC while still letting moving NPCs discover water.
+        for (int sample = 0; sample < 16; sample++) {
+            int x = eyePos.getX() + npc.getRandom().nextInt(SCAN_RADIUS * 2 + 1) - SCAN_RADIUS;
+            int y = eyePos.getY() + npc.getRandom().nextInt(5) - 2;
+            int z = eyePos.getZ() + npc.getRandom().nextInt(SCAN_RADIUS * 2 + 1) - SCAN_RADIUS;
+            BlockPos candidate = new BlockPos(x, y, z);
+            var fluid = world.getFluidState(candidate);
+            if (fluid.is(FluidTags.WATER) && fluid.isSource()) {
+                npc.memory.rememberBlock(MemoryCategory.BLOCKS, candidate, MemoryTag.WATER);
+            }
+        }
 
         // 2. Блоки которые по POI не пробиваются
         int chunkMinX = (eyePos.getX() - SCAN_RADIUS) >> 4;
@@ -120,7 +138,6 @@ public class NpcSensors {
                     if ((dx * dx + dz * dz) <= (SCAN_RADIUS * SCAN_RADIUS)) {
                         if (be instanceof ChestBlockEntity) {
                             // Важно: передаем immutable, чтобы не хранить ссылку на мутабельный объект
-                            Foreverlive.LOGGER.info("Find chest {}",be.getBlockPos());
                             npc.memory.rememberBlock(MemoryCategory.BLOCKS, pos.immutable(), MemoryTag.CHEST);
                         }
                     }
