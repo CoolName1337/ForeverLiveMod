@@ -3,7 +3,7 @@ package foreverlive.modid.entities;
 import foreverlive.modid.Foreverlive;
 import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.agent.AgentState;
-import foreverlive.modid.domain.agent.NeedState;\nimport foreverlive.modid.domain.agent.NeedId;
+import foreverlive.modid.domain.agent.NeedState;
 import foreverlive.modid.domain.agent.AgentPersonality;
 import foreverlive.modid.domain.agent.PersonalityTrait;
 import foreverlive.modid.domain.agent.AttributeType;
@@ -78,15 +78,15 @@ public class NpcEntity extends PathfinderMob {
         return need != null ? need.getThreshold() : 1f;
     }
     public float getNeedScore(NeedType type){
-        var need = agentState.getNeed(type.getKey());
+        var need = agentState.getNeed(type.id());
         return (need != null) ? need.getScore() : 0f;
     }
     public float getNeedValue(NeedType type) {
-        var need = agentState.getNeed(type.getKey());
+        var need = agentState.getNeed(type.id());
         return need != null ? need.getValue() : 0f;
     }
     public void setNeedValue(NeedType type, float val) {
-        var need = agentState.getNeed(type.getKey());
+        var need = agentState.getNeed(type.id());
         if (need != null)
             need.setValue(val);
 
@@ -173,7 +173,7 @@ public class NpcEntity extends PathfinderMob {
         valueOutput.putString("agent_id", agentState.id().toString());
 
         for (NeedType type : NeedType.values()) {
-            var need = agentState.getNeed(type.getKey());
+            var need = agentState.getNeed(type.id());
             if (need != null) valueOutput.putFloat(type.id().value(), need.getValue());
         }
 
@@ -203,8 +203,8 @@ public class NpcEntity extends PathfinderMob {
         for (NeedType type : NeedType.values()){
             float savedValue = valueInput.getFloatOr(type.id().value(), 100f);
 
-            if(agentState.getNeed(type.getKey()) != null)
-                agentState.getNeed(type.getKey()).setValue(savedValue);
+            if(agentState.getNeed(type.id()) != null)
+                agentState.getNeed(type.id()).setValue(savedValue);
             else
                 agentState.configureNeed(type.id(), new foreverlive.modid.domain.agent.NeedState(1, 40, 1, savedValue));
         }
@@ -220,7 +220,7 @@ public class NpcEntity extends PathfinderMob {
 
     /**
      * Minecraft NBT is an infrastructure concern; the personality aggregate stays pure domain state.
-     * Keep the existing keys so worlds created by earlier mod versions remain readable.
+     * Need values are serialized by their domain identifier at the Minecraft persistence boundary.
      */
     private void savePersonality(ValueOutput out) {
         out.putFloat("m", personality.getMood());
@@ -264,7 +264,7 @@ public class NpcEntity extends PathfinderMob {
             StringBuilder status = new StringBuilder("§6NPC [" + this.getNpcName() + "]§r: ");
 
             for (NeedType type : NeedType.values()) {
-                var need = agentState.getNeed(type.getKey());
+                var need = agentState.getNeed(type.id());
                 if (need != null) status.append(type).append(": ")
                         .append(String.format("%.1f", need.getValue())).append(" | ");
             }
@@ -356,7 +356,7 @@ public class NpcEntity extends PathfinderMob {
 
         for (NeedType type : NeedType.values()) {
             if (!type.isPersistent()) continue;
-            var need = agentState.getNeed(type.getKey());
+            var need = agentState.getNeed(type.id());
             if (need == null) continue;
             float totalDecay = need.getDecay() * TICK_MULTIPLIER * NEEDS_UPDATE_PER_TICK;
             setNeedValue(type, Math.max(0, need.getValue() - totalDecay));
