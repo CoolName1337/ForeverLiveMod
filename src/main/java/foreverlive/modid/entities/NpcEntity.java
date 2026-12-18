@@ -194,7 +194,7 @@ public class NpcEntity extends PathfinderMob {
             float savedValue = valueInput.getFloatOr(type.getKey(), 100f);
 
             if(agentState.getNeed(type.getKey()) != null)
-                agentState.getNeed(type.getKey()).value = savedValue;
+                agentState.getNeed(type.getKey()).setValue(savedValue);
             else
                 agentState.configureNeed(type.getKey(), new foreverlive.modid.domain.agent.NeedState(1, 40, 1, savedValue));
         }
