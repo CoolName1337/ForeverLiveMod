@@ -34,6 +34,7 @@ public class BehaviorRegistry {
             private Entity targetItem;
             private int drinkTimer = 0;
             private boolean isInspectingChest = false;
+            private boolean consumeDrinkOnFinish = true;
 
             @Override
             public void onStart(NpcEntity npc) {
@@ -41,6 +42,7 @@ public class BehaviorRegistry {
                 targetPos = null;
                 targetItem = null;
                 isInspectingChest = false;
+                consumeDrinkOnFinish = true;
 
                 // 1. ИНВЕНТАРЬ
                 if (NpcUtils.hasDrinkInInventory(npc)) {
@@ -63,6 +65,7 @@ public class BehaviorRegistry {
                 var knownSource = npc.memory.getBest(MemoryCategory.BLOCKS, npc.blockPosition(), MemoryTag.WATER);
                 if (knownSource.isPresent()) {
                     targetPos = knownSource.get().getPosition();
+                    isInspectingChest = knownSource.get().hasTag(MemoryTag.CHEST);
                 } else {
                     // 4. РАЗВЕДКА: Ищем любой сундук, который мы ЕЩЕ НЕ ПРОВЕРЯЛИ на наличие воды
                     var unknownChest = npc.memory.getBest(MemoryCategory.BLOCKS, npc.blockPosition(), MemoryTag.CHEST);
@@ -89,7 +92,9 @@ public class BehaviorRegistry {
                     if (--drinkTimer % 10 == 0) npc.playSound(SoundEvents.GENERIC_DRINK.value(), 0.5f, 1.0f);
 
                     if (drinkTimer <= 0) {
-                        NpcUtils.consumeDrinkFromInventory(npc); // Либо черпаем из блока
+                        if (consumeDrinkOnFinish) {
+                            NpcUtils.consumeDrinkFromInventory(npc);
+                        }
                         npc.setNeedValue(NeedType.THIRST, 100f);
                     }
                     return;
@@ -103,14 +108,16 @@ public class BehaviorRegistry {
                         // Пытаемся найти воду в сундуке
                         if (NpcUtils.tryDrinkFromStorage(npc, targetPos)) {
                             npc.memory.rememberBlock(MemoryCategory.BLOCKS, targetPos, MemoryTag.CHEST, MemoryTag.WATER);
-                            if (NpcUtils.hasDrinkInInventory(npc)) drinkTimer = DRINK_DURATION;
+                            targetPos = null;
+                            isInspectingChest = false;
                         } else {
                             // Воды нет — ставим метку, чтобы не проверять этот сундук на жажду какое-то время
                             npc.memory.rememberBlock(MemoryCategory.BLOCKS, targetPos, MemoryTag.CHEST, MemoryTag.EMPTY_WATER);
                             onStart(npc); // Ищем дальше
                         }
                     } else {
-                        // Это просто блок воды (озеро/котел) — пьем прямо оттуда
+                        // Natural water is consumed directly; never remove an inventory item for it.
+                        consumeDrinkOnFinish = false;
                         drinkTimer = DRINK_DURATION;
                     }
                 }
