@@ -2,7 +2,6 @@ package foreverlive.modid.domain.agent;
 
 import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.social.SocialMemory;
-import foreverlive.modid.domain.memory.AgentMemory;
 import foreverlive.modid.domain.perception.PerceptionSnapshot;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -15,16 +14,11 @@ public final class AgentState {
  private final Map<String,NeedState> needs=new LinkedHashMap<>();
  private final AgentPersonality personality = new AgentPersonality();
  private final SocialMemory socialMemory = new SocialMemory();
- private final AgentMemory memory = new AgentMemory();
- private GoalIntent activeGoal;
  private PerceptionSnapshot perception = PerceptionSnapshot.empty();
  public AgentState(ActorId id){this.id=Objects.requireNonNull(id,"id");}
  public ActorId id(){return id;}
  public AgentPersonality personality(){return personality;}
  public SocialMemory socialMemory(){return socialMemory;}
- public AgentMemory memory(){return memory;}
- public GoalIntent activeGoal(){return activeGoal;}
- public void setActiveGoal(GoalIntent goal){activeGoal=goal;}
  public PerceptionSnapshot perception(){return perception;}
  public void updatePerception(PerceptionSnapshot snapshot){perception=Objects.requireNonNull(snapshot,"snapshot");}
  /** Persistence adapter hook for restoring an existing aggregate. */

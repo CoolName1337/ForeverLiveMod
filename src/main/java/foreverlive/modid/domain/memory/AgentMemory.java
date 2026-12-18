@@ -1,6 +1,7 @@
 package foreverlive.modid.domain.memory;
 
 import foreverlive.modid.domain.perception.WorldPosition;
+import foreverlive.modid.domain.shared.ActorId;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,30 +12,31 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * Bounded semantic and working memory. It stores values only and can be advanced while
- * the corresponding Minecraft entity is unloaded.
- */
+/** Bounded semantic and working memory made entirely of domain values. */
 public final class AgentMemory {
     public static final int MAX_WORKING_FACTS_PER_CATEGORY = 50;
     public static final int MAX_PERSISTENT_FACTS = 256;
 
     private final Map<String, List<MemoryFact>> working = new HashMap<>();
-    private final LinkedHashMap<String, MemoryFact> persistent = new LinkedHashMap<>();
+    private final LinkedHashMap<FactKey, MemoryFact> persistent = new LinkedHashMap<>();
+
+    private record FactKey(String category, ActorId subjectId, WorldPosition position) { }
 
     public void remember(MemoryFact fact) {
         Objects.requireNonNull(fact, "fact");
-        String key = identityKey(fact);
+        FactKey key = keyOf(fact);
         if (fact.isPersistent() || fact.importance() >= 90) {
+            removeWorkingDuplicate(fact);
             persistent.put(key, fact);
             trimPersistent();
             return;
         }
 
+        persistent.remove(key);
         List<MemoryFact> facts = working.computeIfAbsent(fact.category(),
                 ignored -> new ArrayList<>(MAX_WORKING_FACTS_PER_CATEGORY));
         for (int i = 0; i < facts.size(); i++) {
-            if (identityKey(facts.get(i)).equals(key)) {
+            if (sameIdentity(facts.get(i), fact)) {
                 facts.set(i, fact);
                 return;
             }
@@ -132,12 +134,25 @@ public final class AgentMemory {
         return persistent.size();
     }
 
+    private void removeWorkingDuplicate(MemoryFact fact) {
+        List<MemoryFact> facts = working.get(fact.category());
+        if (facts != null) facts.removeIf(existing -> sameIdentity(existing, fact));
+    }
+
+    private static boolean sameIdentity(MemoryFact left, MemoryFact right) {
+        if (!left.category().equals(right.category())) return false;
+        if (left.subjectId() != null || right.subjectId() != null) {
+            return left.subjectId() != null && left.subjectId().equals(right.subjectId());
+        }
+        return left.position() != null && left.position().equals(right.position());
+    }
+
     private void trimPersistent() {
         while (persistent.size() > MAX_PERSISTENT_FACTS) {
-            Iterator<Map.Entry<String, MemoryFact>> iterator = persistent.entrySet().iterator();
-            Map.Entry<String, MemoryFact> weakest = null;
+            Iterator<Map.Entry<FactKey, MemoryFact>> iterator = persistent.entrySet().iterator();
+            Map.Entry<FactKey, MemoryFact> weakest = null;
             while (iterator.hasNext()) {
-                Map.Entry<String, MemoryFact> entry = iterator.next();
+                Map.Entry<FactKey, MemoryFact> entry = iterator.next();
                 if (weakest == null
                         || entry.getValue().importance() < weakest.getValue().importance()
                         || (entry.getValue().importance() == weakest.getValue().importance()
@@ -150,13 +165,9 @@ public final class AgentMemory {
         }
     }
 
-    private static String identityKey(MemoryFact fact) {
-        return fact.category() + '|'
-                + (fact.subjectId() != null ? fact.subjectId().toString() : "")
-                + '|'
-                + (fact.position() != null
-                ? fact.position().dimension() + ':' + fact.position().x() + ':' + fact.position().y() + ':' + fact.position().z()
-                : "");
+    private static FactKey keyOf(MemoryFact fact) {
+        return new FactKey(fact.category(), fact.subjectId(),
+                fact.subjectId() == null ? fact.position() : null);
     }
 
     private static double weight(MemoryFact fact, WorldPosition from, long nowTick) {
