@@ -44,8 +44,8 @@ public class BehaviorRegistry {
 
                 // 1. ИНВЕНТАРЬ
                 if (NpcUtils.hasDrinkInInventory(npc)) {
+                    // Keep the item until the drinking animation finishes; consume it exactly once.
                     drinkTimer = DRINK_DURATION;
-                    NpcUtils.consumeDrinkFromInventory(npc);
                     return;
                 }
 
