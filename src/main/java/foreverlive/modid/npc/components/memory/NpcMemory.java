@@ -27,13 +27,16 @@ public class NpcMemory {
 
     // L1: Transient data
     private final Map<MemoryCategory, List<MemoryEntry>> storage = new EnumMap<>(MemoryCategory.class);
+    private final Map<MemoryCategory, List<MemoryEntry>> readOnlyStorage = new EnumMap<>(MemoryCategory.class);
 
     // L2: Persistent data
     private final Map<String, MemoryEntry> persistentFacts = new HashMap<>();
 
     public NpcMemory(NpcEntity npc) {
         for (MemoryCategory cat : MemoryCategory.values()) {
-            storage.put(cat, new ArrayList<>(MAX_ENTRIES_PER_CAT));
+            List<MemoryEntry> entries = new ArrayList<>(MAX_ENTRIES_PER_CAT);
+            storage.put(cat, entries);
+            readOnlyStorage.put(cat, Collections.unmodifiableList(entries));
         }
         this.npc = npc;
     }
@@ -126,8 +129,16 @@ public class NpcMemory {
         entries.add(entry);
 
         if (entries.size() > MAX_ENTRIES_PER_CAT) {
-            entries.sort(Comparator.comparingInt(MemoryEntry::getImportance));
-            entries.removeFirst();
+            int leastImportantIndex = 0;
+            int leastImportance = Integer.MAX_VALUE;
+            for (int i = 0; i < entries.size(); i++) {
+                int importance = entries.get(i).getImportance();
+                if (importance < leastImportance) {
+                    leastImportance = importance;
+                    leastImportantIndex = i;
+                }
+            }
+            entries.remove(leastImportantIndex);
         }
     }
     private boolean isSameTarget(MemoryEntry a, MemoryEntry b) {
@@ -141,8 +152,11 @@ public class NpcMemory {
     }
 
     /** Returns whether a hostile is currently present in the perception buffer. */
-    public boolean hasThreats(){
-        return nearestEntities.stream().anyMatch(e -> e instanceof net.minecraft.world.entity.monster.Monster && e.isAlive());
+    public boolean hasThreats() {
+        for (Entity entity : nearestEntities) {
+            if (entity instanceof net.minecraft.world.entity.monster.Monster && entity.isAlive()) return true;
+        }
+        return false;
     }
 
     public Optional<MemoryEntry> getBest(MemoryCategory category) {
@@ -158,32 +172,38 @@ public class NpcMemory {
     }
 
     public Optional<MemoryEntry> getBest(MemoryCategory category, @Nullable BlockPos currentPos, MemoryTag... requiredTags) {
-        List<MemoryEntry> entries = new ArrayList<>(storage.get(category));
-        for (MemoryEntry fact : persistentFacts.values()) {
-            if (fact.getCategory() == category) entries.add(fact);
-        }
-        if (entries.isEmpty()) return Optional.empty();
-
-        MemoryTag[] tags = requiredTags == null ? new MemoryTag[0] : requiredTags;
+        // Scan both tiers in place; avoid allocating and copying a combined candidate list.
         MemoryEntry best = null;
         double minWeight = Double.MAX_VALUE;
         long timeNow = npc.level().getGameTime();
+        List<MemoryEntry> transientEntries = storage.get(category);
 
-        for (MemoryEntry e : entries) {
-            if (tags.length > 0 && !e.hasAllTags(tags)) continue;
-
-            double distSqr = (currentPos != null && e.getPosition() != null) ? e.getPosition().distSqr(currentPos) : 0;
-            long age = Math.max(0L, timeNow - e.getWhen());
-
-            // Формула: чем меньше результат, тем "лучше" воспоминание
-            double weight = (distSqr / (e.getImportance() + 1)) + (age / 100.0);
-
+        for (int i = 0, size = transientEntries.size(); i < size; i++) {
+            MemoryEntry entry = transientEntries.get(i);
+            if (requiredTags != null && requiredTags.length > 0 && !entry.hasAllTags(requiredTags)) continue;
+            double weight = memoryWeight(entry, currentPos, timeNow);
             if (weight < minWeight) {
                 minWeight = weight;
-                best = e;
+                best = entry;
+            }
+        }
+        for (MemoryEntry entry : persistentFacts.values()) {
+            if (entry.getCategory() != category) continue;
+            if (requiredTags != null && requiredTags.length > 0 && !entry.hasAllTags(requiredTags)) continue;
+            double weight = memoryWeight(entry, currentPos, timeNow);
+            if (weight < minWeight) {
+                minWeight = weight;
+                best = entry;
             }
         }
         return Optional.ofNullable(best);
+    }
+
+    private double memoryWeight(MemoryEntry entry, @Nullable BlockPos currentPos, long timeNow) {
+        BlockPos position = entry.getPosition();
+        double distanceSquared = currentPos != null && position != null ? position.distSqr(currentPos) : 0;
+        long age = Math.max(0L, timeNow - entry.getWhen());
+        return distanceSquared / (entry.getImportance() + 1.0) + age / 100.0;
     }
     public void forgetAt(MemoryCategory category, BlockPos pos) {
         if (pos == null) return;
@@ -193,7 +213,7 @@ public class NpcMemory {
     }
 
     public List<MemoryEntry> getAllByCategory(MemoryCategory category){
-        return Collections.unmodifiableList(storage.get(category));
+        return readOnlyStorage.get(category);
     }
     public void tick(long currentTick) {
         for (List<MemoryEntry> list : storage.values()) {
