@@ -16,8 +16,6 @@ public enum NeedType {
 
     /** Translate this runtime-facing enum value into its domain identity. */
     public NeedId id() { return NeedId.of("need_" + name().toLowerCase()); }
-    public String getKey() { return id().value(); }
-
     public static final StreamCodec<ByteBuf, NeedType> CODEC = ByteBufCodecs.idMapper(
             index -> NeedType.values()[index], NeedType::ordinal
     );

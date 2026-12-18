@@ -5,10 +5,7 @@ import java.util.Objects;
 
 /** Utility-based goal selection composed from independent, focused scoring policies. */
 public final class AgentDecisionEngine {
-    private final List<GoalScorer> scorers;
-
-    public AgentDecisionEngine() {
-        this(List.of(
+    private static final List<GoalScorer> DEFAULT_SCORERS = List.of(
                 new NeedGoalScorer(NeedId.HUNGER, GoalId.EAT),
                 new NeedGoalScorer(NeedId.THIRST, GoalId.DRINK),
                 new SleepGoalScorer(),
@@ -17,7 +14,12 @@ public final class AgentDecisionEngine {
                 new NeedGoalScorer(NeedId.SOCIAL, GoalId.SOCIALIZE),
                 new NeedGoalScorer(NeedId.EXPLORE, GoalId.EXPLORE),
                 new IdleGoalScorer()
-        ));
+    );
+
+    private final List<GoalScorer> scorers;
+
+    public AgentDecisionEngine() {
+        this(DEFAULT_SCORERS);
     }
 
     public AgentDecisionEngine(List<GoalScorer> scorers) {
