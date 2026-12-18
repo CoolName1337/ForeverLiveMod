@@ -22,10 +22,10 @@ public class MemoryEntry{
     }
 
     public EnumSet<MemoryTag> getTags() {
-        return tags;
+        return tags.clone();
     }
     public void addTags(MemoryTag... tags){
-        this.tags.addAll(Arrays.stream(tags).toList());
+        this.tags.addAll(Arrays.asList(tags));
     }
     public void removeTag(MemoryTag tag){
         this.tags.remove(tag);
@@ -56,7 +56,7 @@ public class MemoryEntry{
         return position;
     }
     public void setPosition(@Nullable BlockPos position) {
-        this.position = position;
+        this.position = position == null ? null : position.immutable();
     }
 
     public @Nullable UUID getEntityId() {
