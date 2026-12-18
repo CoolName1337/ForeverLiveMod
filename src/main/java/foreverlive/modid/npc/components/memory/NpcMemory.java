@@ -51,16 +51,16 @@ public class NpcMemory {
 
     public void rememberEntity(MemoryCategory cat, BlockPos pos, UUID uuid, MemoryTag... tags) {
         // 1. Ищем, а не помним ли мы уже этого бедолагу?
-        Optional<MemoryEntry> existing = storage.get(cat).stream()
-                .filter(e -> uuid.equals(e.getEntityId()))
-                .findFirst();
+        MemoryEntry existing = findEntry(cat, uuid, null);
 
-        if (existing.isPresent()) {
-            // Обновляем старую память (освежаем знания)
-            MemoryEntry entry = existing.get();
-            entry.setPosition(pos);
-            entry.setWhen(npc.level().getGameTime());
-            entry.setExpires(npc.level().getGameTime() + 600); // Продлеваем жизнь памяти
+        if (existing != null) {
+            // Refresh known facts without downgrading persistent memories.
+            long now = npc.level().getGameTime();
+            existing.setPosition(pos.immutable());
+            existing.setWhen(now);
+            existing.addTags(tags);
+            existing.setImportance(Math.max(existing.getImportance(), 70));
+            if (!existing.isPersistent()) existing.setExpires(now + 600);
         } else {
             // Создаем новую запись, если раньше не видели
             MemoryEntry newEntry = new MemoryEntry(cat, EnumSet.of(MemoryTag.ENTITY, tags), 70, npc.level().getGameTime(), -1, pos, uuid);
@@ -130,8 +130,9 @@ public class NpcMemory {
         return false;
     }
 
+    /** Returns whether a hostile is currently present in the perception buffer. */
     public boolean hasThreats(){
-        return true;
+        return nearestEntities.stream().anyMatch(e -> e instanceof net.minecraft.world.entity.monster.Monster && e.isAlive());
     }
 
     public Optional<MemoryEntry> getBest(MemoryCategory category) {
@@ -147,18 +148,22 @@ public class NpcMemory {
     }
 
     public Optional<MemoryEntry> getBest(MemoryCategory category, @Nullable BlockPos currentPos, MemoryTag... requiredTags) {
-        List<MemoryEntry> entries = storage.get(category);
+        List<MemoryEntry> entries = new ArrayList<>(storage.get(category));
+        for (MemoryEntry fact : persistentFacts.values()) {
+            if (fact.getCategory() == category) entries.add(fact);
+        }
         if (entries.isEmpty()) return Optional.empty();
 
+        MemoryTag[] tags = requiredTags == null ? new MemoryTag[0] : requiredTags;
         MemoryEntry best = null;
         double minWeight = Double.MAX_VALUE;
         long timeNow = npc.level().getGameTime();
 
         for (MemoryEntry e : entries) {
-            if (requiredTags.length > 0 && !e.hasAllTags(requiredTags)) continue;
+            if (tags.length > 0 && !e.hasAllTags(tags)) continue;
 
             double distSqr = (currentPos != null && e.getPosition() != null) ? e.getPosition().distSqr(currentPos) : 0;
-            long age = timeNow - e.getWhen();
+            long age = Math.max(0L, timeNow - e.getWhen());
 
             // Формула: чем меньше результат, тем "лучше" воспоминание
             double weight = (distSqr / (e.getImportance() + 1)) + (age / 100.0);
@@ -173,10 +178,12 @@ public class NpcMemory {
     public void forgetAt(MemoryCategory category, BlockPos pos) {
         if (pos == null) return;
         storage.get(category).removeIf(e -> pos.equals(e.getPosition()));
+        persistentFacts.entrySet().removeIf(entry ->
+                entry.getValue().getCategory() == category && pos.equals(entry.getValue().getPosition()));
     }
 
     public List<MemoryEntry> getAllByCategory(MemoryCategory category){
-        return storage.get(category);
+        return Collections.unmodifiableList(storage.get(category));
     }
     public void tick(long currentTick) {
         for (List<MemoryEntry> list : storage.values()) {
@@ -231,6 +238,7 @@ public class NpcMemory {
         out.putLong(prefix + "mh", maskHigh);
 
         out.putLong(prefix + "w", e.getWhen());
+        out.putLong(prefix + "p", e.getPosition() == null ? -1L : e.getPosition().asLong());
         out.putInt(prefix + "i", e.getImportance());
         out.putLong(prefix + "x", e.getExpires());
 
@@ -248,7 +256,7 @@ public class NpcMemory {
 
         // 2. Читаем L1 (Transient)
         for (MemoryCategory cat : MemoryCategory.values()) {
-            int size = in.getIntOr(cat.getKey() + "_size", 0);
+            int size = Math.min(MAX_ENTRIES_PER_CAT, Math.max(0, in.getIntOr(cat.getKey() + "_size", 0)));
             for (int i = 0; i < size; i++) {
                 MemoryEntry entry = readEntry(in, cat.getKey() + "_" + i + "_", cat);
                 if (entry != null) storage.get(cat).add(entry);
@@ -256,11 +264,16 @@ public class NpcMemory {
         }
 
         // 3. Читаем L2 (Persistent)
-        int pSize = in.getIntOr("persistent_size", 0);
+        int pSize = Math.min(4096, Math.max(0, in.getIntOr("persistent_size", 0)));
         for (int i = 0; i < pSize; i++) {
-            // Категорию для L2 тоже нужно сохранить или прочитать
             String catName = in.getStringOr("pers_" + i + "_cat", "WORLD");
-            MemoryCategory cat = MemoryCategory.valueOf(catName);
+            MemoryCategory cat;
+            try {
+                cat = MemoryCategory.valueOf(catName);
+            } catch (IllegalArgumentException ignored) {
+                Foreverlive.LOGGER.warn("Skipping memory fact with unknown category: {}", catName);
+                continue;
+            }
 
             MemoryEntry entry = readEntry(in, "pers_" + i + "_", cat);
             if (entry != null) {
