@@ -25,10 +25,10 @@ import java.util.*;
 
 
 public class BehaviorRegistry {
-    private static final Map<NeedType, Behavior> BEHAVIORS = new EnumMap<>(NeedType.class);
+    private static final Map<NeedType, java.util.function.Supplier<Behavior>> BEHAVIORS = new EnumMap<>(NeedType.class);
 
     static {
-        BEHAVIORS.put(NeedType.THIRST, new Behavior() {
+        BEHAVIORS.put(NeedType.THIRST, () -> new Behavior() {
             private static final int DRINK_DURATION = 20;
             private BlockPos targetPos;
             private Entity targetItem;
@@ -129,7 +129,7 @@ public class BehaviorRegistry {
 
             @Override public boolean isFinished(NpcEntity npc) { return npc.getNeedValue(NeedType.THIRST) >= 100f || (targetPos == null && targetItem == null && drinkTimer == 0); }
         });
-        BEHAVIORS.put(NeedType.SLEEP, new Behavior() {
+        BEHAVIORS.put(NeedType.SLEEP, () -> new Behavior() {
             private BlockPos targetBed;
             private float startSleepVal; // Чтобы знать, сколько мы реально проспали
 
@@ -190,7 +190,7 @@ public class BehaviorRegistry {
             }
         });
 
-        BEHAVIORS.put(NeedType.HUNGER, new Behavior() {
+        BEHAVIORS.put(NeedType.HUNGER, () -> new Behavior() {
             private BlockPos targetPos;
             private int eatProgress = 0;
             private boolean isFromInventory = false;
@@ -278,7 +278,7 @@ public class BehaviorRegistry {
                 return npc.getNeedValue(NeedType.HUNGER) > 90 || isFromInventory || (targetPos == null && !npc.getNavigation().isInProgress());
             }
         });
-        BEHAVIORS.put(NeedType.IDLE, new Behavior() {
+        BEHAVIORS.put(NeedType.IDLE, () -> new Behavior() {
             enum SubState { WANDER, LOOK_AROUND, VISIT_INTEREST, WATCH_SKY }
 
             private SubState state;
@@ -408,7 +408,7 @@ public class BehaviorRegistry {
             public boolean isFinished(NpcEntity npc) { return false; }
         });
 
-        BEHAVIORS.put(NeedType.SAFETY, new Behavior() {
+        BEHAVIORS.put(NeedType.SAFETY, () -> new Behavior() {
             private LivingEntity primaryThreat;
             private int rethinkTimer;
             private boolean isFleeing; // Флаг текущей стратегии
@@ -514,5 +514,13 @@ public class BehaviorRegistry {
         });
     }
 
-    public static Behavior get(NeedType type) { return BEHAVIORS.get(type); }
+    /** Creates a fresh behavior instance. Mutable behavior state must never be shared by NPCs. */
+    public static Behavior create(NeedType type) {
+        java.util.function.Supplier<Behavior> factory = BEHAVIORS.get(type);
+        return factory == null ? null : factory.get();
+    }
+
+    /** @deprecated Use {@link #create(NeedType)} to make the per-agent lifecycle explicit. */
+    @Deprecated
+    public static Behavior get(NeedType type) { return create(type); }
 }
