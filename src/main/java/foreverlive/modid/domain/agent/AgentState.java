@@ -1,0 +1,21 @@
+package foreverlive.modid.domain.agent;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
+/** Persistent domain aggregate for an agent; Minecraft runtime objects are intentionally absent. */
+public final class AgentState {
+ private AgentId id;
+ private final Map<String,NeedState> needs=new LinkedHashMap<>();
+ public AgentState(AgentId id){this.id=Objects.requireNonNull(id,"id");}
+ public AgentId id(){return id;}
+ /** Persistence adapter hook for restoring an existing aggregate. */
+ public void restoreIdentity(AgentId restoredId){id=Objects.requireNonNull(restoredId,"restoredId");}
+ public NeedState getNeed(String key){return needs.get(Objects.requireNonNull(key,"key"));}
+ public void configureNeed(String key,NeedState state){needs.put(Objects.requireNonNull(key,"key"),Objects.requireNonNull(state,"state"));}
+ public NeedState configureNeedIfAbsent(String key,Supplier<NeedState> factory){
+  return needs.computeIfAbsent(Objects.requireNonNull(key,"key"),ignored->Objects.requireNonNull(factory.get(),"factory result"));
+ }
+ public Map<String,NeedState> needs(){return Collections.unmodifiableMap(needs);}
+}

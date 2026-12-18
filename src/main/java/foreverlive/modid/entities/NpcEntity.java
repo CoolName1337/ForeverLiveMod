@@ -162,6 +162,7 @@ public class NpcEntity extends PathfinderMob {
         memory.save(valueOutput);
         brain.save(valueOutput);
         personality.save(valueOutput);
+        valueOutput.putString("agent_id", agentState.id().toString());
 
         needs.forEach((type,need) ->
                 valueOutput.putFloat(type.getKey(), need.value));
@@ -178,6 +179,14 @@ public class NpcEntity extends PathfinderMob {
         super.readAdditionalSaveData(valueInput);
 
         memory.read(valueInput);
+        String savedAgentId = valueInput.getStringOr("agent_id", "");
+        if (!savedAgentId.isBlank()) {
+            try {
+                agentState.restoreIdentity(foreverlive.modid.domain.agent.AgentId.parse(savedAgentId));
+            } catch (IllegalArgumentException ignored) {
+                Foreverlive.LOGGER.warn("Ignoring invalid persisted agent identity for NPC {}", getUUID());
+            }
+        }
         brain.load(valueInput);
         personality.load(valueInput);
 
