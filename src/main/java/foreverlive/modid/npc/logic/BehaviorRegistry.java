@@ -138,11 +138,14 @@ public class BehaviorRegistry {
                 startSleepVal = npc.getNeedValue(NeedType.SLEEP);
                 var bedMem = npc.memory.getBest(MemoryCategory.REST, MemoryTag.BED);
 
-                // Ищем кровать, если нет - только в крайнем случае ищем "тихий угол"
+                // Prefer a known bed, but a homeless NPC must still be able to rest outdoors.
                 targetBed = bedMem.map(MemoryEntry::getPosition).orElse(null);
 
-                if (targetBed == null && startSleepVal < 10.0f) {
-                    targetBed = NpcUtils.findQuietSpot(npc); // Падаем где стоим только при смерти
+                if (targetBed == null) {
+                    targetBed = NpcUtils.findQuietSpot(npc);
+                    if (targetBed != null && !NpcUtils.validateSleepingSpot(npc, targetBed)) {
+                        targetBed = null;
+                    }
                 }
 
                 if (targetBed != null) {
@@ -165,7 +168,15 @@ public class BehaviorRegistry {
 
                 double distSqr = npc.blockPosition().distSqr(targetBed);
                 if (distSqr < 2) {
-                    // Если пришли к кровати или совсем устали
+                    // Re-check outdoor spots on arrival: another NPC may have occupied it while we travelled.
+                    if (!npc.level().getBlockState(targetBed).isBed() && !NpcUtils.validateSleepingSpot(npc, targetBed)) {
+                        targetBed = NpcUtils.findQuietSpot(npc);
+                        if (targetBed != null) {
+                            npc.getNavigation().moveTo(targetBed.getX() + 0.5, targetBed.getY(), targetBed.getZ() + 0.5, 0.8f);
+                        }
+                        return;
+                    }
+
                     npc.getNavigation().stop();
                     npc.setDeltaMovement(Vec3.ZERO);
                     npc.setPos(targetBed.getX() + 0.5, targetBed.getY() + 0.2, targetBed.getZ() + 0.5);
@@ -186,7 +197,7 @@ public class BehaviorRegistry {
             @Override
             public boolean isFinished(NpcEntity npc) {
                 // Спим до победного
-                return npc.getNeedValue(NeedType.SLEEP) >= 95.0f;
+                return targetBed == null || npc.getNeedValue(NeedType.SLEEP) >= 95.0f;
             }
         });
 
