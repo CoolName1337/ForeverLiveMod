@@ -19,6 +19,7 @@ public class NpcBrain {
     private final Map<NeedType, MotivationSource> motivations = new EnumMap<>(NeedType.class);
     private final NpcEntity npc;
     private NeedType currentActiveGoal;
+    private Behavior activeBehavior;
     private float lastGoalScore = 0f;
 
     public void setCurrentGoal(NeedType goal) {
@@ -54,18 +55,21 @@ public class NpcBrain {
     }
 
     public void tick() {
-        updateActiveBehavior();
-
+        // The server owns decisions and behavior side effects. Clients only render synchronized state.
         if (npc.level().isClientSide()) return;
+
+        updateActiveBehavior();
 
         if (BrainController.isPhase(this.npc, 5)) return;
         think();
     }
     public void reThink(){
+        if (npc.level().isClientSide()) return;
         stopActiveBehavior();
         think();
     }
     public void think() {
+        if (npc.level().isClientSide()) return;
         // Обновляем скор текущей задачи, чтобы понимать, пора ли её бросить
         if (currentActiveGoal != null) {
             MotivationSource currentSource = motivations.get(currentActiveGoal);
@@ -101,45 +105,56 @@ public class NpcBrain {
     }
 
     private void startBehavior(NeedType type, float score) {
-        // Останавливаем старое, если оно есть в реестре
-        Behavior oldBehavior = BehaviorRegistry.get(currentActiveGoal);
-        if (oldBehavior != null) oldBehavior.onStop(npc);
+        // Detach the previous instance before calling user code; callbacks may re-enter the brain.
+        Behavior previous = activeBehavior;
+        activeBehavior = null;
+        if (previous != null) previous.onStop(npc);
+
+        Behavior next = BehaviorRegistry.create(type);
+        if (next == null && type != NeedType.IDLE) {
+            type = NeedType.IDLE;
+            next = BehaviorRegistry.create(type);
+        }
 
         currentActiveGoal = type;
         lastGoalScore = score;
+        activeBehavior = next;
 
-        // Запускаем новое
-        Behavior nextBehavior = BehaviorRegistry.get(type);
-        if (nextBehavior != null) {
-            nextBehavior.onStart(npc);
-        } else {
-            // Если забыл зарегать поведение - падаем в IDLE
-            currentActiveGoal = NeedType.IDLE;
+        if (next != null) {
+            next.onStart(npc);
         }
 
         npc.syncTracker.markDirty(SyncCategory.GOAL);
     }
+
     private void updateActiveBehavior() {
-        Behavior behavior = BehaviorRegistry.get(currentActiveGoal);
+        if (activeBehavior == null) {
+            // A loaded goal is restored lazily so its runtime state is always fresh.
+            activeBehavior = BehaviorRegistry.create(currentActiveGoal);
+            if (activeBehavior != null) activeBehavior.onStart(npc);
+        }
+
+        Behavior behavior = activeBehavior;
         if (behavior == null) {
-            currentActiveGoal = NeedType.IDLE; // Аварийный сброс
+            currentActiveGoal = NeedType.IDLE;
             return;
         }
 
         behavior.onUpdate(npc);
 
+        // A behavior may stop or replace itself from inside a callback.
+        if (behavior != activeBehavior) return;
+
         if (behavior.isFinished(npc) && currentActiveGoal != NeedType.IDLE) {
-            startBehavior(NeedType.IDLE, 5.0f); // Закончил дело — гуляй смело
+            startBehavior(NeedType.IDLE, 5.0f);
         }
     }
+
     public void stopActiveBehavior() {
-        if (currentActiveGoal != null) {
-            Behavior behavior = BehaviorRegistry.get(currentActiveGoal);
-            if (behavior != null) {
-                behavior.onStop(npc);
-            }
-            currentActiveGoal = NeedType.IDLE;
-        }
+        Behavior previous = activeBehavior;
+        activeBehavior = null;
+        currentActiveGoal = NeedType.IDLE;
+        if (previous != null) previous.onStop(npc);
     }
     private void setupMotivations() {
         // Простые нужды (Голод, Жажда)
