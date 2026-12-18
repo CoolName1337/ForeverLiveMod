@@ -5,15 +5,13 @@ import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.agent.NeedState;
 import foreverlive.modid.domain.agent.AgentPersonality;
-import foreverlive.modid.domain.agent.PersonalityTrait;
-import foreverlive.modid.domain.agent.AttributeType;
-import foreverlive.modid.domain.agent.SkillType;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryTag;
 import foreverlive.modid.npc.components.proccessing.NeedType;
 import foreverlive.modid.npc.*;
 import foreverlive.modid.npc.components.proccessing.NpcBrain;
 import foreverlive.modid.npc.components.memory.NpcMemory;
+import foreverlive.modid.npc.persistence.AgentStatePersistenceAdapter;
 import foreverlive.modid.npc.components.proccessing.NpcSensors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -46,8 +44,8 @@ public class NpcEntity extends PathfinderMob {
     private static final List<String> NAMES = List.of("Small Dickenson", "Remi Rat", "Harry Sex", "Peter Tvar", "Sigma Shitfun", "Dick Sucker");
     private static final float DOMAIN_TIME_UNITS_PER_MINECRAFT_TICK = 0.013888f;
     public static final int NEEDS_UPDATE_PER_TICK = 20;
-    private final foreverlive.modid.domain.agent.AgentState agentState =
-            new foreverlive.modid.domain.agent.AgentState(ActorId.random());
+    private final AgentStatePersistenceAdapter agentPersistence = new AgentStatePersistenceAdapter();
+    private final AgentState agentState = new AgentState(ActorId.random());
 
     private BlockPos targetPos;
     private Entity cachedLookTarget;
@@ -170,13 +168,7 @@ public class NpcEntity extends PathfinderMob {
 
         memory.save(valueOutput);
         brain.save(valueOutput);
-        savePersonality(valueOutput);
-        valueOutput.putString("agent_id", agentState.id().toString());
-
-        for (NeedType type : NeedType.values()) {
-            var need = agentState.getNeed(type.id());
-            if (need != null) valueOutput.putFloat(type.id().value(), need.getValue());
-        }
+        agentPersistence.save(agentState, valueOutput);
 
 
         if(targetPos != null)
@@ -190,25 +182,8 @@ public class NpcEntity extends PathfinderMob {
         super.readAdditionalSaveData(valueInput);
 
         memory.read(valueInput);
-        String savedActorId = valueInput.getStringOr("agent_id", "");
-        if (!savedActorId.isBlank()) {
-            try {
-                agentState.restoreIdentity(ActorId.parse(savedActorId));
-            } catch (IllegalArgumentException ignored) {
-                Foreverlive.LOGGER.warn("Ignoring invalid persisted agent identity for NPC {}", getUUID());
-            }
-        }
+        agentPersistence.load(agentState, valueInput, NeedType.values());
         brain.load(valueInput);
-        loadPersonality(valueInput);
-
-        for (NeedType type : NeedType.values()){
-            float savedValue = valueInput.getFloatOr(type.id().value(), 100f);
-
-            if(agentState.getNeed(type.id()) != null)
-                agentState.getNeed(type.id()).setValue(savedValue);
-            else
-                agentState.configureNeed(type.id(), new foreverlive.modid.domain.agent.NeedState(1, 40, 1, type.isPersistent(), savedValue));
-        }
 
         long posLong = valueInput.getLongOr("target_pos", -1L);
         if (posLong != -1L) {
@@ -217,41 +192,6 @@ public class NpcEntity extends PathfinderMob {
 
         setNpcName(valueInput.getStringOr("npc_name", "Greg"));
         setSkinIndex(valueInput.getIntOr("npc_skin_index", 0));
-    }
-
-    /**
-     * Minecraft NBT is an infrastructure concern; the personality aggregate stays pure domain state.
-     * Need values are serialized by their domain identifier at the Minecraft persistence boundary.
-     */
-    private void savePersonality(ValueOutput out) {
-        out.putFloat("m", personality.getMood());
-        long traitMask = 0L;
-        for (PersonalityTrait trait : personality.getTraits()) {
-            traitMask |= (1L << trait.ordinal());
-        }
-        out.putLong("t", traitMask);
-        for (int i = 0; i < AttributeType.values().length; i++) {
-            out.putFloat("a_" + i, personality.getAttribute(AttributeType.values()[i]));
-        }
-        for (int i = 0; i < SkillType.values().length; i++) {
-            out.putFloat("s_" + i, personality.getSkill(SkillType.values()[i]));
-        }
-    }
-
-    private void loadPersonality(ValueInput in) {
-        personality.setMood(in.getFloatOr("m", 50.0f));
-        long traitMask = in.getLongOr("t", 0L);
-        for (PersonalityTrait trait : PersonalityTrait.values()) {
-            if ((traitMask & (1L << trait.ordinal())) != 0L) {
-                personality.addTrait(trait);
-            }
-        }
-        for (int i = 0; i < AttributeType.values().length; i++) {
-            personality.setAttribute(AttributeType.values()[i], in.getFloatOr("a_" + i, 0.0f));
-        }
-        for (int i = 0; i < SkillType.values().length; i++) {
-            personality.setSkill(SkillType.values()[i], in.getFloatOr("s_" + i, 0.0f));
-        }
     }
 
     private void ensureNeedsInitialized() {
