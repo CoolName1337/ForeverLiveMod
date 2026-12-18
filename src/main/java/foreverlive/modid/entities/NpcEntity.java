@@ -226,7 +226,10 @@ public class NpcEntity extends PathfinderMob {
     @Override
     public void aiStep() {
         super.aiStep();
-        pickUpItems();
+        // Inventory mutations and item removal are authoritative server operations.
+        if (!level().isClientSide()) {
+            pickUpItems();
+        }
     }
     public void pickUpItems() {
         // Ищем предметы в радиусе 1.5 блоков (чтобы не пылесосило через стены)
