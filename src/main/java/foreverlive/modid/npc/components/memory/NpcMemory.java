@@ -224,6 +224,22 @@ public class NpcMemory {
         for (MemoryEntry e : persistentFacts.values()) {
             saveEntry(out, e, "pers_" + idx++ + "_");
         }
+
+        // 3. Save social relationships using stable field names and an explicit schema version.
+        List<SocialEntry> socialRelations = socialMemory.getRelations();
+        out.putInt("social_schema", 1);
+        out.putInt("social_size", socialRelations.size());
+        for (int i = 0; i < socialRelations.size(); i++) {
+            SocialEntry relation = socialRelations.get(i);
+            String prefix = "social_" + i + "_";
+            out.putLong(prefix + "uuid_m", relation.getTargetId().getMostSignificantBits());
+            out.putLong(prefix + "uuid_l", relation.getTargetId().getLeastSignificantBits());
+            out.putFloat(prefix + "opinion", relation.getOpinion());
+            out.putFloat(prefix + "trust", relation.getTrust());
+            out.putFloat(prefix + "fear", relation.getFear());
+            out.putFloat(prefix + "respect", relation.getRespect());
+            out.putLong(prefix + "last_tick", relation.getLastInteractionTick());
+        }
     }
 
     private void saveEntry(ValueOutput out, MemoryEntry e, String prefix) {
@@ -287,6 +303,31 @@ public class NpcMemory {
                 persistentFacts.put(key, entry);
             }
         }
+
+        // 4. Restore social relationships. Older saves have no social_schema and remain valid.
+        int socialSchema = in.getIntOr("social_schema", 0);
+        List<SocialEntry> restoredRelations = new ArrayList<>();
+        if (socialSchema == 1) {
+            int socialSize = Math.min(20, Math.max(0, in.getIntOr("social_size", 0)));
+            for (int i = 0; i < socialSize; i++) {
+                String prefix = "social_" + i + "_";
+                long mostBits = in.getLongOr(prefix + "uuid_m", -1L);
+                if (mostBits == -1L) continue;
+
+                UUID targetId = new UUID(mostBits, in.getLongOr(prefix + "uuid_l", 0L));
+                restoredRelations.add(new SocialEntry(
+                        targetId,
+                        in.getFloatOr(prefix + "opinion", 0.0f),
+                        in.getFloatOr(prefix + "trust", 50.0f),
+                        in.getFloatOr(prefix + "fear", 0.0f),
+                        in.getFloatOr(prefix + "respect", 50.0f),
+                        in.getLongOr(prefix + "last_tick", 0L)
+                ));
+            }
+        } else if (socialSchema != 0) {
+            Foreverlive.LOGGER.warn("Unsupported social memory schema {}; skipping relationship data", socialSchema);
+        }
+        socialMemory.restoreRelations(restoredRelations);
     }
 
     private @Nullable MemoryEntry readEntry(ValueInput in, String prefix, MemoryCategory cat) {
