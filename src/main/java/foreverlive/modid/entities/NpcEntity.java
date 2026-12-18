@@ -1,6 +1,9 @@
 package foreverlive.modid.entities;
 
 import foreverlive.modid.Foreverlive;
+import AgentId;
+import AgentState;
+import NeedState;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryTag;
 import foreverlive.modid.npc.components.proccessing.NeedType;
@@ -35,7 +38,6 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
-import java.util.Map;
 
 public class NpcEntity extends PathfinderMob {
     private static final List<String> NAMES = List.of("Small Dickenson", "Remi Rat", "Harry Sex", "Peter Tvar", "Sigma Shitfun", "Dick Sucker");
