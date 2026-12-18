@@ -1,0 +1,534 @@
+# ForeverLive Architecture RFC
+
+**Статус:** Draft for implementation  
+**Дата аудита:** 19 декабря 2026  
+**Репозиторий:** [CoolName1337/ForeverLiveMod](https://github.com/CoolName1337/ForeverLiveMod)  
+**Ветка:** `main`
+
+> Документ является архитектурным предложением. В разделе аудита отдельно указаны факты, подтверждённые исходниками, и проблемы/предположения. Репозиторий не изменялся: ветки, коммиты и PR не создавались.
+
+## 1. Резюме
+
+ForeverLive следует развивать как симуляцию средневекового общества внутри Minecraft, а не просто как набор улучшенных мобов. NPC — индивидуальные агенты; домохозяйства и поселения — социально-экономические агрегаты; государства — политические субъекты; мир продолжает жить, когда игрок находится далеко или сервер временно не работает.
+
+Главное архитектурное решение: **состояние цивилизации не должно зависеть от загруженных Minecraft Entity и чанков**. Minecraft отвечает за активное физическое воплощение и визуализацию, доменная симуляция — за людей, семьи, производство, рынки, поселения, законы, дипломатию и войны. Удалённые агенты и поселения переходят на агрегированную модель, сохраняя идентичность и историю.
+
+Рекомендуется модульный монолит с чистым domain core и адаптерами Fabric/Minecraft. Не нужно переписывать весь мод на ECS или разбивать его на микросервисы. Текущий NPC-фундамент можно сохранить, постепенно отделив его от Entity.
+
+Ключевые принципы:
+1. Сервер — единственный владелец авторитетного состояния.
+2. У каждого NPC, поселения, государства, семьи, армии и здания есть стабильный UUID.
+3. Domain и simulation не импортируют Minecraft API.
+4. Все изменения проходят через валидируемые команды и доменные события.
+5. Игровое время отделено от системных часов.
+6. Симуляция имеет уровни детализации и строгий бюджет вычислений.
+7. LLM необязательна; без неё мир продолжает работать.
+8. Ответ LLM никогда не исполняется напрямую: только schema → validator → server command.
+9. Сохранения версионируются и мигрируются.
+10. Любое важное решение должно быть объяснимым и диагностируемым.
+
+## 2. Цели и нецели
+
+### Цели
+
+- NPC с потребностями, характером, навыками, памятью, отношениями, семьёй и биографией.
+- Средневековые производственные цепочки: добыча руды, углежжение, плавка, кузнечное дело, инструменты, оружие, броня, земледелие, животноводство и строительство.
+- Автономные поселения от деревень до городов и столиц.
+- Профессии, труд, склады, рынки, цены, торговые маршруты и логистика.
+- Правители, советы, налоги, законы, фракции, легитимность, наследование и внутренние конфликты.
+- Дипломатия, союзы, вассалитет, претензии, эмбарго, армии, снабжение, осады и войны.
+- Игровые стили правителя, ремесленника, торговца, фермера, наёмника или обычного жителя.
+- Независимая симуляция мира без присутствия игрока.
+- Опциональная LLM-интеграция с fallback на обычный AI.
+
+### Нецели первой крупной версии
+
+- Симуляция каждого жителя каждый Minecraft tick.
+- LLM для каждого шага pathfinding, голода, торговли или боя.
+- Полная историческая достоверность всех институтов.
+- Глобальная симуляция каждого блока и каждого сундука.
+- Распределённая многосерверная симуляция.
+- Автоматическая перестройка любого ландшафта без ограничений.
+
+## 3. Аудит репозитория
+
+### 3.1 Проверенная конфигурация
+
+| Параметр | Значение |
+|---|---|
+| Minecraft | `26.1.2` |
+| Fabric Loader | `0.19.2` |
+| Fabric Loom | `1.16-SNAPSHOT` |
+| Fabric API | `0.146.0+26.1.2` |
+| Java release/source/target | `25` |
+| Mod ID | `forever_live` |
+| Mod version | `1.0.0` |
+| Default branch | `main` |
+
+`build.gradle` использует `splitEnvironmentSourceSets()`, разделяет main/client source sets и подключает Minecraft, Loader и Fabric API. `fabric.mod.json` содержит main- и client-entrypoint, mixin-конфигурации и зависимости. CI в `.github/workflows/build.yml` выполняет `./gradlew build` на Java 25 при push и pull request.
+
+Проверка конфигурации не равна выполнению сборки. В рамках аудита не запускались Gradle build, Minecraft, dedicated server и нагрузочные тесты.
+
+### 3.2 Подтверждённые существующие подсистемы
+
+| Подсистема | Файлы | Что подтверждено |
+|---|---|---|
+| NPC Entity | `entities/NpcEntity.java`, `ModEntities.java` | PathfinderMob, атрибуты, профиль, инвентарь, save/load |
+| Потребности | `NpcNeed`, `NeedType`, `ModConfig` | Нужды, приоритеты, пороги и decay |
+| Utility AI | `NpcBrain`, `MotivationSource` | Score, выбор цели, hysteresis |
+| Поведения | `Behavior`, `BehaviorRegistry` | Lifecycle поведения и конкретные действия |
+| Сенсоры | `NpcSensors` | Сканирование сущностей, POI и block entities |
+| Память | `NpcMemory`, `MemoryEntry`, `MemoryTag` | L0/L1/L2-подобная структура |
+| Социальная память | `SocialMemory`, `SocialEntry` | Ограниченный список отношений/opinion |
+| Личность | `NpcPersonality`, `NpcTrait`, `AttrType`, `SkillType` | Traits, attributes, skills, mood |
+| Сеть | `NpcStateData`, `BulkNpcStatePayload`, `NpcSyncManager` | Bulk clientbound sync |
+| Строительные ресурсы | `building_modules/*.json`, NBT | Контентные модули стен, дверей, углов, опор и т. п. |
+| Клиент | `NpcRenderer`, `NpcRenderState` | Отдельный рендер NPC |
+
+Это достаточный фундамент для эволюции. Наличие NBT и JSON строительных модулей подтверждает контентный задел, но само по себе не доказывает наличие планировщика строительства или экономики материалов.
+
+### 3.3 Замечания по конкретным классам
+
+#### `Foreverlive.java`
+
+Подтверждено: загружает `fl_ai.json`, регистрирует атрибуты NPC и payload, вызывает периодический `NpcSyncManager.flush`, помечает NEEDS dirty при начале tracking.
+
+Проблемы/улучшения:
+- `Files.newBufferedReader` следует закрывать через try-with-resources.
+- Конфигурации нужна schema version, валидация диапазонов и миграции.
+- `printStackTrace()` заменить структурированным логированием.
+- Entry point не должен становиться местом инициализации всех будущих подсистем.
+- INFO-лог на каждое начало tracking лучше понизить или ограничить.
+
+#### `NpcEntity.java`
+
+Подтверждено: сущность содержит `NpcBrain`, `NpcMemory`, `NpcSensors`, `NpcPersonality`, `NpcSyncTracker`, needs map и `SimpleContainer(27)`. Она сохраняет память, brain, personality, потребности, target position, имя и skin index. На серверном tick обновляет потребности, sync, сенсоры, brain и очистку памяти. В `aiStep()` выполняет подбор предметов.
+
+Риски:
+- Entity смешивает доменное состояние, Minecraft runtime и поведение.
+- Инвентарь и будущие семейные/экономические данные не должны зависеть только от загруженной Entity.
+- `pickUpItems()` проверяет предметы каждый `aiStep`; стоит ввести cadence/условия.
+- Имена в `NAMES` выглядят тестовыми; нужен data-driven генератор имён.
+- В `readAdditionalSaveData` для отсутствующих needs создаются значения, которые могут отличаться от текущего конфига.
+- Нужна явная логика unload/materialize, чтобы не терять NPC при выгрузке чанка.
+
+Решение: `NpcEntity` становится Minecraft-адаптером/представлением `AgentAggregate`, а не единственным хранилищем жизни NPC.
+
+#### `NpcBrain.java`
+
+Подтверждено: `EnumMap<NeedType, MotivationSource>`, score для голода/жажды/сна/безопасности, IDLE score 5, hysteresis 1.15. Сон учитывает игровое время. SAFETY использует ближайших монстров и последнего атакующего. Поведение извлекается из `BehaviorRegistry`.
+
+Проблемы:
+1. `tick()` вызывает `updateActiveBehavior()` до проверки `isClientSide()`. Авторитетное AI следует гарантированно исполнять только на сервере.
+2. `reThink()` не имеет явной server-side проверки.
+3. `setCurrentGoal()` меняет цель без lifecycle; для сетевого client projection это допустимо только как визуальное состояние, но не как управление серверным AI.
+4. Utility scoring смешивает needs, угрозы и детали реализации поведения.
+5. Нет формального планирования последовательности задач, приостановки и возобновления.
+
+#### `BehaviorRegistry.java` и `Behavior.java`
+
+`Behavior` задаёт `onStart`, `onUpdate`, `onStop`, `isFinished`. В `BehaviorRegistry` хранятся анонимные реализации, которые имеют mutable поля: `targetPos`, `targetItem`, `drinkTimer`, `isInspectingChest`, `targetBed`, `startSleepVal` и др.
+
+**Критическая проблема:** статический реестр хранит один экземпляр поведения на `NeedType`. Если два NPC выполняют один тип поведения, они потенциально разделяют его изменяемое состояние. Это необходимо исправить до расширения AI.
+
+Предложение:
+```java
+public interface BehaviorDefinition {
+    GoalId id();
+    BehaviorInstance create(AgentId agentId);
+}
+public interface BehaviorInstance {
+    void start(AgentContext context);
+    BehaviorStatus tick(AgentContext context);
+    void stop(AgentContext context, StopReason reason);
+    BehaviorSnapshot snapshot();
+}
+```
+Definition immutable; instance принадлежит одному агенту.
+
+#### `NpcSensors.java`
+
+Подтверждено: сканирует сущности в AABB, при количестве больше 24 сортирует и оставляет ближайшие 20, помнит монстров/полезные предметы/NPC; ищет POI_HOME; перебирает block entities загруженных чанков через `getChunkNow`; запоминает сундуки.
+
+Риски:
+- повторный обход block entities локальных чанков дорог при большом числе NPC;
+- INFO-лог для каждого сундука создаёт шум;
+- факт о найденном предмете не означает, что он всё ещё существует;
+- память должна учитывать источник, confidence, observedAt и актуальность;
+- нужны индексы POI/контейнеров и события изменения блоков вместо полного сканирования.
+
+#### `NpcMemory.java`
+
+Подтверждено: L0 `nearestEntities` хранит ссылки на Entity; L1 — списки MemoryEntry с лимитом 50 на категорию; L2 — `persistentFacts`; `findEntry` проверяет L1 и L2; `getBest` проверяет только L1; `getAllByCategory` отдаёт внутренний mutable list; `hasThreats()` безусловно возвращает `true`. `rememberEntity` при обновлении записи обновляет позицию/время/expiry, но не обновляет tags/importance.
+
+Проблемы:
+- Entity references допустимы только в короткоживущем L0-кэше, не в долговременной памяти;
+- `hasThreats()` — заглушка/ошибка;
+- `getBest` должен учитывать L2 по явной политике запроса;
+- наружу нужно отдавать immutable view/copy;
+- нужны provenance, confidence, observedAt, expiry и правила забывания.
+
+Разделить `PerceptionBuffer`, `WorkingMemory`, `EpisodicMemory`, `SemanticMemory` и `SocialGraph`.
+
+#### `SocialMemory.java`
+
+Подтверждено: до 20 отношений, opinion в диапазоне -100..100, при переполнении удаляется запись с самым старым `lastMet`. Используется `System.currentTimeMillis()`.
+
+Игровые временные метки должны идти от `GameClock`, а не wall-clock. Одного opinion мало: нужны trust, fear, respect, kinship, debt, grievance и история важных событий. В проверенном классе не видно API save/load; полный путь сериализации нужно отдельно проверить тестом.
+
+#### `NpcPersonality.java`
+
+Подтверждено: mood 0..100, traits через EnumSet, attributes/skills через EnumMap. Traits сохраняются битовой маской через `ordinal()`, атрибуты и навыки — по индексам enum.
+
+Риск: перестановка enum-констант меняет значения старых сохранений. Использовать stable string IDs и schema version. Добавить явную систему развития навыков и values.
+
+#### `NpcSyncTracker` / `NpcSyncManager` / `NpcStateData`
+
+Подтверждено: tracker использует `System.currentTimeMillis()` и интервал 1000 мс; есть dirty categories и last synced needs. Manager держит static HashMap player UUID → entity ID → state и flush-ит bulk payload. Payload передаёт needs, mood, goal.
+
+Риски:
+- wall-clock не должен определять игровые cooldown;
+- enqueue/flush должны выполняться на server thread или через безопасную очередь;
+- нужна очистка отключившихся игроков и лимит payload;
+- Entity ID не является доменной идентичностью;
+- клиенту следует отправлять projection, не внутреннюю модель.
+
+### 3.4 Не найдено в проверенном дереве
+
+Не обнаружены отдельные доменные модули Settlement/State, population/households, production recipes/workplaces, market/trade routes, governance/taxation/diplomacy, armies/wars, offline simulation scheduler, LLM provider/gateway и versioned world-level persistence. Это утверждение ограничено проверенным деревом `main`; оно не говорит о локальных незакоммиченных экспериментах.
+
+## 4. Архитектурные принципы и модули
+
+Предлагаемая структура:
+```text
+foreverlive/
+├── bootstrap/       # composition root, регистрация модулей
+├── domain/
+│   ├── agent/       # identity, needs, skills, memory, relations
+│   ├── society/     # household, family, population
+│   ├── settlement/ # territory, buildings, governance
+│   ├── economy/     # resources, recipes, markets, logistics
+│   ├── politics/    # states, laws, diplomacy, factions
+│   ├── military/    # armies, wars, battles, supply
+│   └── shared/      # IDs, time, value objects
+├── simulation/
+│   ├── agent/ settlement/ economy/ politics/ military/
+│   ├── construction/ offline/ scheduler/
+├── intelligence/   # behavior, planning, dialogue, llm, validation
+├── infrastructure/ # persistence, events, threading, config, metrics
+├── minecraft/      # entity/block/world/network adapters
+├── client/         # rendering, screens, HUD
+└── api/             # extension points
+```
+
+Зависимости направлены внутрь: Minecraft adapters вызывают simulation services; simulation использует domain; infrastructure реализует repository/clock/event interfaces; domain не импортирует Minecraft/Fabric и не зависит от LLM.
+
+### Основные value objects
+```java
+record AgentId(UUID value) {}
+record SettlementId(UUID value) {}
+record StateId(UUID value) {}
+record BuildingId(UUID value) {}
+record WorldPosition(String dimension, int x, int y, int z) {}
+record GameInstant(long tick) {}
+```
+
+`Entity#getId()` использовать только для runtime/network адресации. Доменная идентичность — UUID, который переживает unload и materialize.
+
+## 5. Доменная модель
+
+### Agent
+
+`AgentAggregate` включает identity, возраст/жизненный статус, body, needs, personality, values, skills, inventory/equipment, household, employment, settlement/state allegiance, memory, social relations, goals и plans. Не сериализовать весь объект каждый tick: хранить snapshots компонентов и revision.
+
+```java
+record AgentSnapshot(
+    AgentId id, Identity identity, NeedsSnapshot needs,
+    PersonalitySnapshot personality, SkillsSnapshot skills,
+    Employment employment, HouseholdId householdId,
+    SettlementId settlementId, StateId stateId,
+    AgentLifeState lifeState, long revision
+) {}
+```
+
+### Household и population
+
+Household — семья/домохозяйство с членами, родством, жильём, общими запасами, бюджетом и иждивенцами. Рождение, взросление, брак, смерть, миграция и наследование — доменные события.
+
+Для удалённых поселений использовать cohorts (возрастные группы, профессии, рабочая сила, иждивенцы, здоровье), а не индивидуальный AI для каждого жителя. Важные личности сохраняют AgentId и биографию даже при агрегировании.
+
+### Settlement
+
+Settlement содержит население, домохозяйства, территорию, зоны землепользования, здания, склады, профессии, work orders, производство, потребление, рынок, общественные услуги, управление и безопасность. Типы: hamlet, village, town, city; capital — политическая роль, а не просто размер.
+
+### Building и строительство
+
+```java
+record Building(
+    BuildingId id, SettlementId settlementId, BuildingType type,
+    WorldPosition anchor, Rotation rotation, BuildingStatus status,
+    Map<ResourceId, Integer> requiredMaterials,
+    Map<ResourceId, Integer> deliveredMaterials
+) {}
+```
+
+Статусы: PLANNED, RESERVED, FOUNDATION, UNDER_CONSTRUCTION, COMPLETED, DAMAGED, ABANDONED. NBT-модуль материализует проект в мире, но доменная запись существует и без загруженного чанка. Строительство — work order с материалами, бригадой, сроками и этапами.
+
+### Economy
+
+Сущности: ResourceDefinition, InventoryAccount, ProductionRecipe, Workplace, WorkOrder, Market, TradeRoute, Contract, LedgerEntry. У каждого ресурса должен быть один канонический владелец. Нельзя считать и сундук Minecraft, и доменный склад независимыми источниками истины.
+
+### State и military
+
+State хранит территорию, население/подданство, правительство, правителя, столицу, законы, налоги, казну, легитимность, фракции, дипломатию, армию и вассалов. Military включает Army, Unit, Commander, SupplyLine, War, Battle, Siege, PeaceTreaty; важны численность, обучение, экипировка, мораль, снабжение, потери и последствия для экономики.
+
+## 6. NPC AI и профессии
+
+Разделить решения на три слоя:
+1. Reactive: опасность, уклонение, срочная потребность.
+2. Task: добыть еду, отработать смену, доставить товар, построить объект.
+3. Strategic: сменить профессию, переехать, накопить капитал, поддержать фракцию.
+
+Goal описывает желаемое состояние, Plan — шаги достижения. Пример: `HouseholdHasFoodFor(3 days)` → проверить запасы → произвести/купить → доставить → положить на склад. При недоступности ресурса план перестраивается.
+
+Utility scoring должен учитывать urgency, дефицит, риск, доступность ресурсов, обязательства, стоимость переключения, текущий план и личные предпочтения. Вынести scorer/consideration из `NpcBrain`.
+
+Профессия описывает навыки, workplace, допустимые work orders, инструменты, расписание, оплату и карьерное развитие. Примеры: farmer, shepherd, miner, charcoal burner, forester, carpenter, mason, blacksmith, armorer, cook, merchant, guard, soldier, courier, healer, administrator. Выбор профессии учитывает навыки, рабочие места, потребность поселения, возраст, семью и предпочтения.
+
+## 7. Экономика и производство
+
+Пример железной цепочки:
+```text
+ore deposit → mining work order → iron ore
+→ charcoal + smelting → iron bloom/ingot
+→ smithing → tools / weapon components
+→ blacksmith/armorer → armor and weapons
+→ household / market / army
+```
+
+Рецепт задаёт входы, выходы, побочные продукты, инструменты/износ, трудозатраты, skill requirement, workplace, сезонность и качество. Земледелие учитывает почву, биом, сезон, воду, семена, урожайность, труд, хранение и порчу. Удалённые поля моделируются агрегированно, без тика каждого crop block.
+
+Рынок MVP: локальный запас, спрос, предложение, базовая стоимость, транспортные расходы, пошлина и риск маршрута. Каждая операция должна быть транзакционной и защищена idempotency key, чтобы повтор work order не удваивал ресурсы.
+
+## 8. Поселения, политика и войны
+
+### Settlement cycle
+
+Один цикл поселения: обновить население/потребности → спрогнозировать запасы → сформировать work orders → распределить труд → выполнить производство → обновить склады/рынок → проверить стройку/ремонт → обновить удовлетворённость/безопасность/миграцию → передать события управлению и дипломатии.
+
+Управление MVP: староста/совет и правила приоритета еды, ремонта, труда, защиты, налогов и общественных проектов. Позже — фракции, обещания, коррупция, конфликт интересов, смена лидеров.
+
+### Дипломатия
+
+Отношения между государствами хранят trust, opinion, threat perception, trade dependency, border tension, grievances и treaty status. Дипломатические действия — команды с предусловиями: ProposeAlliance, DeclareEmbargo, DemandTribute, RecognizeClaim, DeclareWar, OfferPeace.
+
+Война должна иметь объяснимые причины: территориальная претензия, ресурс/маршрут, нарушение договора, независимость, защита союзника или внутренняя политическая выгода. Решение учитывает снабжение, стоимость, мораль, легитимность, поддержку элит и шанс успеха.
+
+Вдали битвы агрегируются по силе, местности, снабжению, укреплениям, командованию, погоде, усталости, болезням и морали. Рядом с игроком армия может материализоваться в Minecraft NPC/отряды. Игрок использует те же доменные команды и проверки, что и AI.
+
+## 9. Offline и multi-scale simulation
+
+| Уровень | Контекст | Симуляция |
+|---|---|---|
+| L0 | NPC рядом с игроком | Полная Entity AI, навигация, block interaction |
+| L1 | Активное поселение | Индивидуальные агенты, редкие тики, упрощённое перемещение |
+| L2 | Удалённое поселение | Population cohorts, агрегированное производство/потребление |
+| L3 | Удалённый регион/государство | Макроэкономика, миграция, политика, дипломатия, война |
+
+Переходы должны сохранять UUID, историю, семью, профессию и важные отношения. Нельзя загружать чанки только ради удалённого AI или читать произвольные block states в unloaded chunks. Использовать последний известный snapshot местности/ресурсов и абстрактные модели.
+
+Политика времени после остановки сервера: `PAUSE_WHEN_OFFLINE`, `CATCH_UP_LIMITED`, `CATCH_UP_FULL`. Рекомендуется `CATCH_UP_LIMITED` по умолчанию, с лимитом длительности и числа событий.
+
+Примерные стартовые частоты (подлежат профилированию): движение активных NPC — tick; needs — 20 ticks; social — 100; work orders — 100–200; поселковое производство — 200–600; рынок — 1200; дипломатия — 2400 или по событию; стратегические решения — event-driven.
+
+## 10. LLM Gateway
+
+LLM полезна для диалога, интерпретации просьб, переговоров, долгосрочных планов, суммаризации памяти и хроник. Не использовать её для pathfinding, голода, каждого торгового обмена, физики, проверки законности или критических транзакций.
+
+```java
+public interface LlmProvider {
+    CompletionStage<LlmResponse> generate(LlmRequest request);
+}
+public interface AgentDecisionService {
+    CompletionStage<AgentDecision> decide(AgentContext context);
+}
+```
+
+Инфраструктура: ProviderRegistry, ModelRouter, PromptTemplateRegistry, ContextBuilder, TokenBudgetManager, RequestQueue, RateLimiter, ResponseValidator, Cache и FallbackDecisionService.
+
+LLM возвращает ограниченный JSON schema response (intent + parameters), не код. Валидация: схема корректна; intent в allowlist; субъект имеет право; цель/ресурсы существуют; параметры в пределах; команда допустима в актуальном состоянии. Только затем команда попадает на server thread.
+
+Нельзя блокировать server thread. Worker получает immutable snapshot; результат попадает в completion queue; сервер повторно валидирует stateVersion и применяет команду. Таймаут/ошибка → deterministic fallback.
+
+Безопасность: никаких произвольных команд, reflection, доступа к файловой системе или прямого изменения мира; API keys только в серверной конфигурации/секретах, не в world save и не в prompt/log/client packet; ограничить контекст и размер входа; защищаться от prompt injection в именах, книгах, табличках и пользовательском тексте; LLM не отменяет игровые правила.
+
+## 11. Потоки и транзакции
+
+Все операции с Minecraft World, Entity, BlockEntity, Navigation и server registries выполняются на server thread. Worker threads получают только immutable snapshots и выполняют чистые вычисления/LLM/макроэкономику.
+
+```java
+public interface SimulationCommand<R> {
+    R apply(SimulationContext context);
+}
+```
+
+Команды должны быть валидируемыми, идемпотентными или иметь request ID, атомарными на уровне агрегата, журналируемыми и безопасными к повтору. Игровое время — `GameClock`; wall-clock разрешён только для измерения реальной latency/performance.
+
+## 12. Persistence и миграции
+
+Долгоживущие данные хранятся в world-level saved data/repositories, не только в NBT Entity. Репозитории: Agent, Household, Settlement, Building, Economy, State, Military, Event. Конкретный persistence adapter следует реализовать по API Minecraft/Fabric 26.1.2 и проверить компиляцией.
+
+Каждая запись имеет `schemaVersion`, `id`, `revision`, `createdAt`, `updatedAt`, payload. Enum ordinal запрещён в persisted schema; использовать stable string IDs. Миграции повторяемы и тестируются. Для событий хранить event ID, aggregate ID, stable event type, game tick, schema version и payload. Snapshots нужны для быстрого старта, event log — для значимой истории, а не каждого тика.
+
+При unload сначала сохранять domain snapshot; при materialize восстанавливать Entity. Не сохранять Entity/BlockEntity references. Использовать atomic snapshot/backup strategy и изолировать повреждение одной записи от всего мира.
+
+## 13. Клиентская синхронизация
+
+Клиент получает только projections: имя/skin, публичную активность, визуальное настроение, экипировку, фракцию/поселение для UI и данные интерфейса по запросу. Не отправлять private memory, prompt, секреты и полную доменную модель.
+
+Payload должны иметь версию, ограничение размера и tracking scope. UUID — доменная идентичность; entity ID допустим для текущей сетевой адресации. Большие bulk payload разбивать на ограниченные пакеты. Не отправлять каждое изменение needs всем игрокам без необходимости.
+
+## 14. Производительность и наблюдаемость
+
+Профилировать CPU per NPC/settlement, активных и удалённых агентов, sensor scans, block entity queries, memory size, save size, network traffic, LLM latency/timeouts. Приоритеты: исправить shared behavior; убрать частые полные scans; throttling item pickup; scheduler phases; spatial indexes; агрегирование удалённых поселений; snapshots; лимиты памяти и payload.
+
+При превышении бюджета снижать частоту второстепенных социальных решений, переводить дальние поселения на агрегаты и откладывать стратегические задачи. Не блокировать server tick и не терять транзакции.
+
+Диагностика должна показывать: goal и score NPC, причины выбора, состояние behavior instance, свежесть наблюдений, причины отказа, ресурсы поселения, bottlenecks, незакрытые work orders, налоги/казну, дипломатическое напряжение, армейское снабжение, LLM latency/timeout/validation errors. Ввести DecisionTrace, SettlementSimulationReport, EconomyLedgerReport и SchedulerMetrics. Не логировать каждый внутренний шаг на INFO.
+
+## 15. Тестирование
+
+Unit tests: utility scoring, hysteresis, behavior isolation, memory expiry/confidence, serialization, resource accounting, recipes, taxes, diplomacy, battle math, migrations.
+
+Property tests: запасы не отрицательны; transfer не превышает баланс; повтор команды не дублирует эффект; L2→L0 сохраняет ID; migration не теряет поля; агенты не делят mutable behavior state.
+
+Integration tests: dedicated server startup; NPC spawn/save/load; world reload; unload/materialize; tracking sync; LLM timeout не блокирует server thread; invalid LLM response не меняет мир; некорректный datapack выдаёт понятную ошибку.
+
+Headless simulation scenarios: деревня переживает зиму; шахта снабжает кузницу; маршрут закрывается при угрозе; миграция меняет население; чрезмерный налог снижает удовлетворённость; война учитывает снабжение; после войны экономика восстанавливается.
+
+CI: сохранить `./gradlew build`, добавить `test`, static analysis, format/lint, datapack validation, migration tests и dedicated-server smoke test при наличии инструментария.
+
+## 16. Совместимость и расширения
+
+Minecraft/Fabric-specific код держать в adapters; common code не должен ссылаться на client classes. Проверять dedicated server и конкретные mappings/API 26.1.2. Рецепты, ресурсы, профессии, здания и законы получают namespaced stable IDs, например `foreverlive:iron_smelting`, `foreverlive:blacksmith`, `foreverlive:village_hall`.
+
+Публичные extension points: регистрация профессий, рецептов/ресурсов, строительных модулей, доменных событий и модификаторов симуляции. Не отдавать наружу внутренние mutable коллекции и агрегаты.
+
+## 17. План реализации
+
+### Phase 0 — стабилизация NPC AI
+1. Разделить BehaviorDefinition/BehaviorInstance.
+2. Перенести mutable поля в instance state каждого NPC.
+3. Гарантировать server-only brain execution.
+4. Исправить `hasThreats()` и L2 lookup.
+5. Защитить память от внешней мутации.
+6. Убрать wall-clock из игровых данных.
+7. Перевести personality save с ordinal на stable IDs.
+8. Добавить тесты изоляции и save/load.
+
+**Выход:** два NPC независимо выполняют одинаковое поведение; клиент не меняет авторитетное AI; старые сохранения читаются.
+
+### Phase 1 — domain core и persistence
+Ввести IDs, GameClock, AgentAggregate/Snapshot, AgentRepository, schema version, migration framework, command queue, domain events. Перенести needs/personality/skills/inventory/social data в domain. `NpcEntity` сделать adapter.
+
+**Выход:** NPC выгружается и восстанавливается без потери доменной идентичности.
+
+### Phase 2 — профессии и production
+Добавить ресурсы, рецепты, workplace, work orders, skills, склады, добычу, фермерство, углежжение, кузницу, торговлю.
+
+**Выход:** группа NPC добывает сырьё, производит инструмент и снабжает домохозяйства.
+
+### Phase 3 — поселения и строительство
+Добавить Settlement, Household, population, territory, building projects, строительные бригады, управление и offline settlement simulation.
+
+**Выход:** деревня самостоятельно производит, потребляет, строит и поддерживает население.
+
+### Phase 4 — общество
+Добавить родство, жизненный цикл, социальный граф, репутацию, миграцию, фракции и локальные конфликты.
+
+### Phase 5 — государства и война
+Добавить State, претензии, налоги, казну, договоры, дипломатические отношения, вассалитет, армии, снабжение, войны, осады и мирные договоры.
+
+### Phase 6 — LLM
+Добавить provider interface, серверные секреты, context builder, schema validation, async queue, timeout, fallback, диалоги и переговоры.
+
+### Phase 7 — масштабирование
+Добавить multi-scale scheduler, spatial indexes, population cohorts, profiling, debug UI, datapack validation и compatibility tests.
+
+## 18. Вопросы, требующие решения
+
+1. Какой темп времени: один Minecraft day — один экономический день или календарь ускорен?
+2. Offline progress: пауза, ограниченный catch-up или полный catch-up?
+3. Целевой масштаб: десятки, сотни или тысячи индивидуальных NPC на регион?
+4. Поселения создаются из vanilla villages, генерируются модом или оба варианта?
+5. Какие контейнеры являются экономическими складами — только зарегистрированные или произвольные сундуки?
+6. Кому принадлежат земля, здания и ресурсы: NPC, household, поселению, государству или игроку?
+7. Насколько историчной должна быть политика, религия, титулы и наследование?
+8. Все ли битвы должны материализоваться в сущностях или удалённые остаются стратегическими?
+9. Какие LLM providers поддерживать первыми? Нужен ли локальный провайдер?
+10. Dedicated server — обязательная цель с первого релиза?
+11. Какие сторонние моды/экосистемы являются приоритетными?
+12. Насколько критично сохранение старых тестовых миров и NPC?
+
+Рекомендуемые defaults MVP: dedicated server поддерживается сразу; `CATCH_UP_LIMITED`; 1–3 небольших поселения и десятки активных NPC; в экономике участвуют только зарегистрированные склады; LLM выключена по умолчанию; удалённые битвы агрегируются.
+
+## 19. Риски
+
+| Риск | Последствие | Снижение |
+|---|---|---|
+| Shared mutable behaviors | NPC влияют друг на друга | Instance per agent |
+| Entity как единственное хранилище | Потеря состояния при unload | Domain persistence |
+| Частые scans | TPS drops | Индексы, события, throttling |
+| Симуляция каждого жителя | Неограниченный CPU | Multi-scale simulation |
+| Сундук и склад — два источника истины | Дублирование ресурсов | Один owner + ledger |
+| LLM на server thread | Зависание сервера | Async queue |
+| Невалидный ответ LLM | Сломанное состояние/эксплойт | Schema + validator |
+| Enum ordinal в save | Несовместимые сохранения | Stable IDs |
+| Слишком широкий scope | Нет играбельного результата | Вертикальные срезы |
+| Нет explainability | Невозможно балансировать AI | Decision traces |
+
+## 20. Definition of Done архитектурного фундамента
+
+- [ ] NPC имеет стабильный UUID независимо от Entity ID.
+- [ ] Поведения изолированы между агентами.
+- [ ] Авторитетные изменения выполняются только на сервере.
+- [ ] Domain не импортирует Minecraft API.
+- [ ] NPC переживает unload/materialize без потери ключевых данных.
+- [ ] Сохранения версионируются и мигрируются.
+- [ ] Игровое время не зависит от системных часов.
+- [ ] Команды валидируются и защищены от повторного применения.
+- [ ] Scheduler имеет лимит работы на tick.
+- [ ] Есть тесты save/load, migration, shared state и resource accounting.
+- [ ] LLM можно отключить без потери базовой функциональности.
+- [ ] Клиент получает только нужные projections.
+- [ ] Есть диагностика причин решений AI.
+
+## 21. Итоговая рекомендация
+
+**Не переписывать проект с нуля.** Сохранить существующие NPC, needs, memory, personality и рендеринг, но сначала исправить lifecycle поведения и вынести долговременное состояние в domain persistence. Затем строить production loop, поселения, общество, государства и только после этого подключать LLM.
+
+Рекомендуемый вертикальный путь: (1) два NPC независимо выполняют одинаковые задачи; (2) NPC переживает unload; (3) группа NPC выполняет производственную цепочку; (4) деревня самостоятельно живёт и строится; (5) поселения торгуют и конкурируют; (6) государства ведут дипломатию и войны; (7) LLM добавляет выразительность, но не становится обязательной частью симуляции.
+
+## Приложение A. Проверенные файлы
+
+- [gradle.properties](https://github.com/CoolName1337/ForeverLiveMod/blob/main/gradle.properties)
+- [build.gradle](https://github.com/CoolName1337/ForeverLiveMod/blob/main/build.gradle)
+- [fabric.mod.json](https://github.com/CoolName1337/ForeverLiveMod/blob/main/src/main/resources/fabric.mod.json)
+- [Foreverlive.java](https://github.com/CoolName1337/ForeverLiveMod/blob/main/src/main/java/foreverlive/modid/Foreverlive.java)
+- [NpcEntity.java](https://github.com/CoolName1337/ForeverLiveMod/blob/main/src/main/java/foreverlive/modid/entities/NpcEntity.java)
+- [NpcBrain.java](https://github.com/CoolName1337/ForeverLiveMod/blob/main/src/main/java/foreverlive/modid/npc/components/proccessing/NpcBrain.java)
+- [NpcSensors.java](https://github.com/CoolName1337/ForeverLiveMod/blob/main/src/main/java/foreverlive/modid/npc/components/proccessing/NpcSensors.java)
+- [NpcMemory.java](https://github.com/CoolName1337/ForeverLiveMod/blob/main/src/main/java/foreverlive/modid/npc/components/memory/NpcMemory.java)
+- [SocialMemory.java](https://github.com/CoolName1337/ForeverLiveMod/blob/main/src/main/java/foreverlive/modid/npc/components/memory/SocialMemory.java)
+- [NpcPersonality.java](https://github.com/CoolName1337/ForeverLiveMod/blob/main/src/main/java/foreverlive/modid/npc/components/personality/NpcPersonality.java)
+- [BehaviorRegistry.java](https://github.com/CoolName1337/ForeverLiveMod/blob/main/src/main/java/foreverlive/modid/npc/logic/BehaviorRegistry.java)
+- [NpcSyncTracker.java](https://github.com/CoolName1337/ForeverLiveMod/blob/main/src/main/java/foreverlive/modid/npc/NpcSyncTracker.java)
+- [NpcSyncManager.java](https://github.com/CoolName1337/ForeverLiveMod/blob/main/src/main/java/foreverlive/modid/S2C/NpcSyncManager.java)
+- [NpcStateData.java](https://github.com/CoolName1337/ForeverLiveMod/blob/main/src/main/java/foreverlive/modid/S2C/NpcStateData.java)
+- [ModConfig.java](https://github.com/CoolName1337/ForeverLiveMod/blob/main/src/main/java/foreverlive/modid/config/ModConfig.java)
+- [build.yml](https://github.com/CoolName1337/ForeverLiveMod/blob/main/.github/workflows/build.yml)
+- [building_modules](https://github.com/CoolName1337/ForeverLiveMod/tree/main/src/main/resources/data/foreverlive/building_modules)
+
+## Приложение B. Ограничения аудита
+
+Аудит выполнен по публичному содержимому ветки `main` и доступным файлам GitHub на момент проверки. Не выполнялись локальная сборка, запуск Minecraft, нагрузочный тест, heap/thread dump и dedicated-server compatibility test. Не проверялись незакоммиченные изменения, приватные ветки и локальные файлы разработчика. Все утверждения «не найдено» относятся только к проверенному дереву исходников. Все новые модули, интерфейсы и roadmap — предложения RFC, а не утверждения о реализованном коде.
