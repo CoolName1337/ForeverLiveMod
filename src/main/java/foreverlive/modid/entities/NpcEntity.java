@@ -1,7 +1,6 @@
 package foreverlive.modid.entities;
 
 import foreverlive.modid.Foreverlive;
-import foreverlive.modid.npc.components.proccessing.NpcNeed;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryTag;
 import foreverlive.modid.npc.components.proccessing.NeedType;
@@ -35,7 +34,6 @@ import net.minecraft.world.level.storage.ValueOutput;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
@@ -43,7 +41,8 @@ public class NpcEntity extends PathfinderMob {
     private static final List<String> NAMES = List.of("Small Dickenson", "Remi Rat", "Harry Sex", "Peter Tvar", "Sigma Shitfun", "Dick Sucker");
     public static final float TICK_MULTIPLIER = 0.013888f;
     public static final int NEEDS_UPDATE_PER_TICK = 20;
-    private final Map<NeedType, NpcNeed> needs = new EnumMap<>(NeedType.class);
+    private final foreverlive.modid.domain.agent.AgentState agentState =
+            new foreverlive.modid.domain.agent.AgentState(foreverlive.modid.domain.agent.AgentId.random());
 
     private BlockPos targetPos;
     private Entity cachedLookTarget;
@@ -65,21 +64,21 @@ public class NpcEntity extends PathfinderMob {
     }
 
     public float getNeedThreshold(NeedType type){
-        var need = this.needs.get(type);
-        return need != null ? need.threshold : 1f;
+        var need = agentState.getNeed(type.getKey());
+        return need != null ? need.getThreshold() : 1f;
     }
     public float getNeedScore(NeedType type){
-        var need = this.needs.get(type);
+        var need = agentState.getNeed(type.getKey());
         return (need != null) ? need.getScore() : 0f;
     }
     public float getNeedValue(NeedType type) {
-        var need = this.needs.get(type);
-        return need != null ? need.value : 0f;
+        var need = agentState.getNeed(type.getKey());
+        return need != null ? need.getValue() : 0f;
     }
     public void setNeedValue(NeedType type, float val) {
-        var need = this.needs.get(type);
+        var need = agentState.getNeed(type.getKey());
         if (need != null)
-            need.value = val;
+            need.setValue(val);
 
         if(!this.level().isClientSide())
             syncTracker.checkNeedThreshold(type, val);
@@ -135,8 +134,7 @@ public class NpcEntity extends PathfinderMob {
 
         if(config != null && config.needs != null){
             config.needs.forEach((type, settings) -> {
-                this.needs.put(type, new NpcNeed(
-                        type,
+                agentState.configureNeed(type.getKey(), new foreverlive.modid.domain.agent.NeedState(
                         settings.priority,
                         settings.threshold + (getRandom().nextFloat() * 10),
                         settings.decay
@@ -164,8 +162,10 @@ public class NpcEntity extends PathfinderMob {
         personality.save(valueOutput);
         valueOutput.putString("agent_id", agentState.id().toString());
 
-        needs.forEach((type,need) ->
-                valueOutput.putFloat(type.getKey(), need.value));
+        for (NeedType type : NeedType.values()) {
+            var need = agentState.getNeed(type.getKey());
+            if (need != null) valueOutput.putFloat(type.getKey(), need.getValue());
+        }
 
 
         if(targetPos != null)
@@ -193,10 +193,10 @@ public class NpcEntity extends PathfinderMob {
         for (NeedType type : NeedType.values()){
             float savedValue = valueInput.getFloatOr(type.getKey(), 100f);
 
-            if(this.needs.containsKey(type))
-                this.needs.get(type).value = savedValue;
+            if(agentState.getNeed(type.getKey()) != null)
+                agentState.getNeed(type.getKey()).value = savedValue;
             else
-                this.needs.put(type, new NpcNeed(type, 1, 40,1));
+                agentState.configureNeed(type.getKey(), new foreverlive.modid.domain.agent.NeedState(1, 40, 1, savedValue));
         }
 
         long posLong = valueInput.getLongOr("target_pos", -1L);
@@ -210,7 +210,7 @@ public class NpcEntity extends PathfinderMob {
 
     private void ensureNeedsInitialized() {
         for (NeedType type : NeedType.values()) {
-            this.needs.computeIfAbsent(type, t -> new NpcNeed(t, 1.0f, 40.0f, 1.0f));
+            agentState.configureNeedIfAbsent(type.getKey(), () -> new foreverlive.modid.domain.agent.NeedState(1.0f, 40.0f, 1.0f));
         }
     }
     @Override
@@ -218,11 +218,11 @@ public class NpcEntity extends PathfinderMob {
         if (!player.level().isClientSide()) {
             StringBuilder status = new StringBuilder("§6NPC [" + this.getNpcName() + "]§r: ");
 
-            needs.forEach((type, need) -> {
-                status.append(need.name).append(": ")
-                        .append(String.format("%.1f", need.value))
-                        .append(" | ");
-            });
+            for (NeedType type : NeedType.values()) {
+                var need = agentState.getNeed(type.getKey());
+                if (need != null) status.append(type).append(": ")
+                        .append(String.format("%.1f", need.getValue())).append(" | ");
+            }
             status.append("Nearest entities: \n");
             status.append(memory.nearestEntities.size());
             status.append("Best block: \n");
@@ -309,15 +309,12 @@ public class NpcEntity extends PathfinderMob {
         // Тикаем по фазе, чтобы не грузить проц
         if ((this.tickCount + this.getId()) % NEEDS_UPDATE_PER_TICK != 0) return;
 
-        for (Map.Entry<NeedType, NpcNeed> entry : needs.entrySet()) {
-            // Обновляем только те нужды, которые помечены как накапливаемые
-            if (entry.getKey().isPersistent()) {
-                NpcNeed need = entry.getValue();
-                float totalDecay = need.decay * TICK_MULTIPLIER * NEEDS_UPDATE_PER_TICK;
-
-                // Уменьшаем значение (Григорий становится голоднее/хочет спать)
-                setNeedValue(entry.getKey(), Math.max(0, need.value - totalDecay));
-            }
+        for (NeedType type : NeedType.values()) {
+            if (!type.isPersistent()) continue;
+            var need = agentState.getNeed(type.getKey());
+            if (need == null) continue;
+            float totalDecay = need.getDecay() * TICK_MULTIPLIER * NEEDS_UPDATE_PER_TICK;
+            setNeedValue(type, Math.max(0, need.getValue() - totalDecay));
         }
     }
 }
