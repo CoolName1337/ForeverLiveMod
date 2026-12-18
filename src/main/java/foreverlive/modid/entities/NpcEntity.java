@@ -4,13 +4,16 @@ import foreverlive.modid.Foreverlive;
 import foreverlive.modid.domain.agent.AgentId;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.agent.NeedState;
+import foreverlive.modid.domain.agent.AgentPersonality;
+import foreverlive.modid.domain.agent.PersonalityTrait;
+import foreverlive.modid.domain.agent.AttributeType;
+import foreverlive.modid.domain.agent.SkillType;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryTag;
 import foreverlive.modid.npc.components.proccessing.NeedType;
 import foreverlive.modid.npc.*;
 import foreverlive.modid.npc.components.proccessing.NpcBrain;
 import foreverlive.modid.npc.components.memory.NpcMemory;
-import foreverlive.modid.npc.components.personality.NpcPersonality;
 import foreverlive.modid.npc.components.proccessing.NpcSensors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -52,7 +55,7 @@ public class NpcEntity extends PathfinderMob {
     public final NpcBrain brain = new NpcBrain(this);
     public final NpcMemory memory = new NpcMemory(this);
     private final NpcSensors sensors = new NpcSensors(this);
-    public final NpcPersonality personality = new NpcPersonality();
+    public final AgentPersonality personality = agentState.personality();
     public final NpcSyncTracker syncTracker = new NpcSyncTracker(this);
     private final SimpleContainer inventory = new SimpleContainer(27);
 
@@ -161,7 +164,7 @@ public class NpcEntity extends PathfinderMob {
 
         memory.save(valueOutput);
         brain.save(valueOutput);
-        personality.save(valueOutput);
+        savePersonality(valueOutput);
         valueOutput.putString("agent_id", agentState.id().toString());
 
         for (NeedType type : NeedType.values()) {
@@ -190,7 +193,7 @@ public class NpcEntity extends PathfinderMob {
             }
         }
         brain.load(valueInput);
-        personality.load(valueInput);
+        loadPersonality(valueInput);
 
         for (NeedType type : NeedType.values()){
             float savedValue = valueInput.getFloatOr(type.getKey(), 100f);
@@ -208,6 +211,41 @@ public class NpcEntity extends PathfinderMob {
 
         setNpcName(valueInput.getStringOr("npc_name", "Greg"));
         setSkinIndex(valueInput.getIntOr("npc_skin_index", 0));
+    }
+
+    /**
+     * Minecraft NBT is an infrastructure concern; the personality aggregate stays pure domain state.
+     * Keep the existing keys so worlds created by earlier mod versions remain readable.
+     */
+    private void savePersonality(ValueOutput out) {
+        out.putFloat("m", personality.getMood());
+        long traitMask = 0L;
+        for (PersonalityTrait trait : personality.getTraits()) {
+            traitMask |= (1L << trait.ordinal());
+        }
+        out.putLong("t", traitMask);
+        for (int i = 0; i < AttributeType.values().length; i++) {
+            out.putFloat("a_" + i, personality.getAttribute(AttributeType.values()[i]));
+        }
+        for (int i = 0; i < SkillType.values().length; i++) {
+            out.putFloat("s_" + i, personality.getSkill(SkillType.values()[i]));
+        }
+    }
+
+    private void loadPersonality(ValueInput in) {
+        personality.setMood(in.getFloatOr("m", 50.0f));
+        long traitMask = in.getLongOr("t", 0L);
+        for (PersonalityTrait trait : PersonalityTrait.values()) {
+            if ((traitMask & (1L << trait.ordinal())) != 0L) {
+                personality.addTrait(trait);
+            }
+        }
+        for (int i = 0; i < AttributeType.values().length; i++) {
+            personality.setAttribute(AttributeType.values()[i], in.getFloatOr("a_" + i, 0.0f));
+        }
+        for (int i = 0; i < SkillType.values().length; i++) {
+            personality.setSkill(SkillType.values()[i], in.getFloatOr("s_" + i, 0.0f));
+        }
     }
 
     private void ensureNeedsInitialized() {

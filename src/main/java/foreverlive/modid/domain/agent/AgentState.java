@@ -8,8 +8,10 @@ import java.util.function.Supplier;
 public final class AgentState {
  private AgentId id;
  private final Map<String,NeedState> needs=new LinkedHashMap<>();
+ private final AgentPersonality personality = new AgentPersonality();
  public AgentState(AgentId id){this.id=Objects.requireNonNull(id,"id");}
  public AgentId id(){return id;}
+ public AgentPersonality personality(){return personality;}
  /** Persistence adapter hook for restoring an existing aggregate. */
  public void restoreIdentity(AgentId restoredId){id=Objects.requireNonNull(restoredId,"restoredId");}
  public NeedState getNeed(String key){return needs.get(Objects.requireNonNull(key,"key"));}
