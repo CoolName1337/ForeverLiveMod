@@ -1,6 +1,7 @@
 package foreverlive.modid.npc.components.proccessing;
 
 import foreverlive.modid.npc.SyncCategory;
+import foreverlive.modid.domain.agent.GoalId;
 import foreverlive.modid.domain.agent.GoalIntent;
 import foreverlive.modid.domain.agent.GoalSelectionPolicy;
 import foreverlive.modid.domain.agent.AgentDecisionEngine;
@@ -11,7 +12,12 @@ import foreverlive.modid.npc.logic.BehaviorRegistry;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
-
+/**
+ * Minecraft-side adapter for agent decisions.
+ *
+ * <p>The domain engine selects a GoalId. This class alone translates that intent into the
+ * legacy Minecraft behavior implementation and owns its runtime lifecycle.</p>
+ */
 public class NpcBrain {
     private final AgentDecisionEngine decisionEngine = new AgentDecisionEngine();
     private final NpcEntity npc;
@@ -22,7 +28,7 @@ public class NpcBrain {
     public void setCurrentGoal(NeedType goal) {
         this.currentActiveGoal = goal;
         if (goal == null) npc.agentState().setActiveGoal(null);
-        else npc.agentState().setActiveGoal(new GoalIntent(goal.getKey(), lastGoalScore, npc.level().getGameTime()));
+        else npc.agentState().setActiveGoal(new GoalIntent(GoalId.of(goal.getKey()), lastGoalScore, npc.level().getGameTime()));
     }
 
     public NeedType getCurrentGoal() {
@@ -32,7 +38,7 @@ public class NpcBrain {
     public NpcBrain(NpcEntity npc) {
         this.npc = npc;
         this.currentActiveGoal = NeedType.IDLE;
-        this.npc.agentState().setActiveGoal(new GoalIntent(NeedType.IDLE.getKey(), 5.0f, npc.level().getGameTime()));
+        this.npc.agentState().setActiveGoal(new GoalIntent(GoalId.IDLE, 5.0f, npc.level().getGameTime()));
     }
 
     public void save(ValueOutput out) {
@@ -52,24 +58,24 @@ public class NpcBrain {
         }
         this.lastGoalScore = in.getFloatOr("last_goal_score", 0);
         if (currentActiveGoal != null) {
-            npc.agentState().setActiveGoal(new GoalIntent(currentActiveGoal.getKey(), lastGoalScore, npc.level().getGameTime()));
+            npc.agentState().setActiveGoal(new GoalIntent(
+                    GoalId.of(currentActiveGoal.getKey()), lastGoalScore, npc.level().getGameTime()));
         }
     }
 
     public void tick() {
-        // The server owns decisions and behavior side effects. Clients only render synchronized state.
         if (npc.level().isClientSide()) return;
-
         updateActiveBehavior();
-
         if (BrainController.isPhase(this.npc, 5)) return;
         think();
     }
-    public void reThink(){
+
+    public void reThink() {
         if (npc.level().isClientSide()) return;
         stopActiveBehavior();
         think();
     }
+
     public void think() {
         if (npc.level().isClientSide()) return;
         long worldTime = npc.level().getGameTime();
@@ -80,7 +86,7 @@ public class NpcBrain {
                 recentlyHurt
         );
 
-        NeedType winner = resolveGoal(evaluation.bestGoalKey());
+        NeedType winner = resolveGoal(evaluation.bestGoalId());
         if (winner == currentActiveGoal) {
             lastGoalScore = evaluation.currentGoalScore();
             return;
@@ -93,15 +99,15 @@ public class NpcBrain {
         }
     }
 
-    private NeedType resolveGoal(String key) {
+    /** Translate a domain goal into an available Minecraft behavior. */
+    private NeedType resolveGoal(GoalId goalId) {
         for (NeedType type : NeedType.values()) {
-            if (type.getKey().equals(key)) return type;
+            if (GoalId.of(type.getKey()).equals(goalId)) return type;
         }
         return NeedType.IDLE;
     }
 
     private void startBehavior(NeedType type, float score) {
-        // Detach the previous instance before calling user code; callbacks may re-enter the brain.
         Behavior previous = activeBehavior;
         activeBehavior = null;
         if (previous != null) previous.onStop(npc);
@@ -114,19 +120,16 @@ public class NpcBrain {
 
         currentActiveGoal = type;
         lastGoalScore = score;
-        npc.agentState().setActiveGoal(new GoalIntent(type.getKey(), score, npc.level().getGameTime()));
+        npc.agentState().setActiveGoal(new GoalIntent(
+                GoalId.of(type.getKey()), score, npc.level().getGameTime()));
         activeBehavior = next;
 
-        if (next != null) {
-            next.onStart(npc);
-        }
-
+        if (next != null) next.onStart(npc);
         npc.syncTracker.markDirty(SyncCategory.GOAL);
     }
 
     private void updateActiveBehavior() {
         if (activeBehavior == null) {
-            // A loaded goal is restored lazily so its runtime state is always fresh.
             activeBehavior = BehaviorRegistry.create(currentActiveGoal);
             if (activeBehavior != null) activeBehavior.onStart(npc);
         }
@@ -134,13 +137,11 @@ public class NpcBrain {
         Behavior behavior = activeBehavior;
         if (behavior == null) {
             currentActiveGoal = NeedType.IDLE;
-            npc.agentState().setActiveGoal(new GoalIntent(NeedType.IDLE.getKey(), 0.0f, npc.level().getGameTime()));
+            npc.agentState().setActiveGoal(new GoalIntent(GoalId.IDLE, 0.0f, npc.level().getGameTime()));
             return;
         }
 
         behavior.onUpdate(npc);
-
-        // A behavior may stop or replace itself from inside a callback.
         if (behavior != activeBehavior) return;
 
         if (behavior.isFinished(npc) && currentActiveGoal != NeedType.IDLE) {
@@ -152,7 +153,7 @@ public class NpcBrain {
         Behavior previous = activeBehavior;
         activeBehavior = null;
         currentActiveGoal = NeedType.IDLE;
-        npc.agentState().setActiveGoal(new GoalIntent(NeedType.IDLE.getKey(), 0.0f, npc.level().getGameTime()));
+        npc.agentState().setActiveGoal(new GoalIntent(GoalId.IDLE, 0.0f, npc.level().getGameTime()));
         if (previous != null) previous.onStop(npc);
     }
 }

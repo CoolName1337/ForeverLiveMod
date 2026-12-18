@@ -10,49 +10,45 @@ import java.util.Objects;
  * facts; all agent needs and sensed actors come from the domain aggregate.
  */
 public final class AgentDecisionEngine {
-    private static final String SLEEP_GOAL = "need_sleep";
-    private static final String SAFETY_GOAL = "need_safety";
-    private static final String IDLE_GOAL = "need_idle";
-
     public GoalEvaluation evaluate(AgentState agent, long timeOfDay, boolean recentlyHurt) {
         Objects.requireNonNull(agent, "agent");
-        String currentKey = agent.activeGoal() == null ? null : agent.activeGoal().key();
-        String bestKey = IDLE_GOAL;
+        GoalId currentGoal = agent.activeGoal() == null ? null : agent.activeGoal().id();
+        GoalId bestGoal = GoalId.IDLE;
         float bestScore = 5.0f;
-        float currentScore = IDLE_GOAL.equals(currentKey) ? bestScore : 0.0f;
+        float currentScore = GoalId.IDLE.equals(currentGoal) ? bestScore : 0.0f;
 
         boolean night = timeOfDay >= 13_000L && timeOfDay <= 23_000L;
         for (Map.Entry<String, NeedState> entry : agent.needs().entrySet()) {
-            String key = entry.getKey();
+            GoalId candidate = GoalId.of(entry.getKey());
             NeedState need = entry.getValue();
             float score;
 
-            if (SLEEP_GOAL.equals(key)) {
+            if (GoalId.SLEEP.equals(candidate)) {
                 float value = need.getValue();
                 float deficit = 100.0f - value;
-                if (SLEEP_GOAL.equals(currentKey)) {
+                if (GoalId.SLEEP.equals(currentGoal)) {
                     score = value < 95.0f ? 80.0f : 0.0f;
                 } else if (night) {
                     score = deficit > 30.0f ? deficit + 40.0f : 0.0f;
                 } else {
                     score = Math.max(0.0f, deficit - 50.0f);
                 }
-            } else if (SAFETY_GOAL.equals(key)) {
+            } else if (GoalId.SAFETY.equals(candidate)) {
                 score = threatScore(agent, recentlyHurt);
-            } else if (IDLE_GOAL.equals(key)) {
+            } else if (GoalId.IDLE.equals(candidate)) {
                 score = 5.0f;
             } else {
                 score = need.getScore();
             }
 
             if (!Float.isFinite(score) || score < 0.0f) score = 0.0f;
-            if (key.equals(currentKey)) currentScore = score;
+            if (candidate.equals(currentGoal)) currentScore = score;
             if (score > bestScore) {
                 bestScore = score;
-                bestKey = key;
+                bestGoal = candidate;
             }
         }
-        return new GoalEvaluation(bestKey, bestScore, currentScore);
+        return new GoalEvaluation(bestGoal, bestScore, currentScore);
     }
 
     private static float threatScore(AgentState agent, boolean recentlyHurt) {
