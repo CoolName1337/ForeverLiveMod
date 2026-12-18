@@ -1,6 +1,10 @@
 package foreverlive.modid.npc.components.proccessing;
 
 import foreverlive.modid.Foreverlive;
+import foreverlive.modid.domain.perception.ObservedActor;
+import foreverlive.modid.domain.perception.PerceptionSnapshot;
+import foreverlive.modid.domain.perception.WorldPosition;
+import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryTag;
 import foreverlive.modid.entities.NpcEntity;
@@ -10,6 +14,8 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
@@ -64,6 +70,7 @@ public class NpcSensors {
 
         if (entities.isEmpty()) {
             npc.memory.updateL0(Collections.emptyList());
+            npc.agentState().updatePerception(PerceptionSnapshot.emptyAt(npc.level().getGameTime()));
             return;
         }
 
@@ -74,6 +81,7 @@ public class NpcSensors {
         }
 
         npc.memory.updateL0(entities);
+        updateDomainPerception(entities);
 
         for (Entity e : entities) {
             if (e instanceof Monster) {
@@ -92,6 +100,30 @@ public class NpcSensors {
             }
         }
     }
+    private void updateDomainPerception(List<Entity> entities) {
+        List<ObservedActor> observations = new java.util.ArrayList<>(Math.min(entities.size(), PerceptionSnapshot.MAX_ACTORS));
+        String dimension = npc.level().dimension().location().toString();
+        for (Entity entity : entities) {
+            java.util.Set<String> capabilities = new java.util.HashSet<>(4);
+            capabilities.add("entity");
+            if (entity instanceof LivingEntity) capabilities.add("living");
+            if (entity instanceof Monster) capabilities.add("hostile");
+            if (entity instanceof Player) capabilities.add("player");
+            if (entity instanceof NpcEntity) capabilities.add("social-participant");
+            if (entity instanceof ItemEntity item) {
+                capabilities.add("item");
+                if (item.getItem().has(DataComponents.FOOD)) capabilities.add("food");
+                if (item.getItem().is(Items.POTION)) capabilities.add("drink");
+            }
+            ActorId actorId = entity instanceof NpcEntity otherNpc ? otherNpc.actorId() : ActorId.fromUuid(entity.getUUID());
+            BlockPos pos = entity.blockPosition();
+            observations.add(new ObservedActor(actorId,
+                    new WorldPosition(dimension, pos.getX(), pos.getY(), pos.getZ()),
+                    npc.distanceToSqr(entity), capabilities));
+        }
+        npc.agentState().updatePerception(new PerceptionSnapshot(npc.level().getGameTime(), observations));
+    }
+
     private boolean isUsefulItem(ItemStack stack) {
         return stack.is(Items.POTION) || stack.has(DataComponents.FOOD);
     }

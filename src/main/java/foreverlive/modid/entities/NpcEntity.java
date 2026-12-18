@@ -64,6 +64,11 @@ public class NpcEntity extends PathfinderMob {
     private static final EntityDataAccessor<Integer> SKIN_INDEX =
             SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.INT);
 
+    /** Stable domain identity, distinct from the Minecraft entity UUID. */
+    public ActorId actorId() { return agentState.id(); }
+    /** Access to the Minecraft-independent agent aggregate for adapters. */
+    public AgentState agentState() { return agentState; }
+
     public SimpleContainer getInventory(){
         return inventory;
     }

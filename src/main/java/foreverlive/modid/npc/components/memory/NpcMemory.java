@@ -19,7 +19,7 @@ public class NpcMemory {
     private static final int MAX_ENTRIES_PER_CAT = 50;
     private final NpcEntity npc;
     private long lastScanTick = -1;
-    public SocialMemory socialMemory = new SocialMemory();
+    public final SocialMemory socialMemory;
 
     // L0: Instant data
     public final List<Entity> nearestEntities = new ArrayList<>();
@@ -39,6 +39,7 @@ public class NpcMemory {
             readOnlyStorage.put(cat, Collections.unmodifiableList(entries));
         }
         this.npc = npc;
+        this.socialMemory = npc.agentState().socialMemory();
     }
     private boolean isNewScanTick() {
         long now = npc.level().getGameTime();
