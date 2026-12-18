@@ -68,8 +68,10 @@ public class BehaviorRegistry {
                     isInspectingChest = knownSource.get().hasTag(MemoryTag.CHEST);
                 } else {
                     // 4. РАЗВЕДКА: Ищем любой сундук, который мы ЕЩЕ НЕ ПРОВЕРЯЛИ на наличие воды
-                    var unknownChest = npc.memory.getBest(MemoryCategory.BLOCKS, npc.blockPosition(), MemoryTag.CHEST);
-                    if (unknownChest.isPresent() && !unknownChest.get().hasTag(MemoryTag.EMPTY_WATER)) {
+                    var unknownChest = npc.memory.getAllByCategory(MemoryCategory.BLOCKS).stream()
+                            .filter(entry -> entry.hasTag(MemoryTag.CHEST) && !entry.hasTag(MemoryTag.EMPTY_WATER))
+                            .min(Comparator.comparingDouble(entry -> entry.getPosition().distSqr(npc.blockPosition())));
+                    if (unknownChest.isPresent()) {
                         targetPos = unknownChest.get().getPosition();
                         isInspectingChest = true;
                     }
