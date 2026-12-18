@@ -132,6 +132,7 @@ public class BehaviorRegistry {
         BEHAVIORS.put(NeedType.SLEEP, () -> new Behavior() {
             private BlockPos targetBed;
             private boolean targetIsBed;
+            private int searchRetryTicks;
             private float startSleepVal; // Чтобы знать, сколько мы реально проспали
 
             @Override
@@ -144,11 +145,9 @@ public class BehaviorRegistry {
                 targetIsBed = targetBed != null;
 
                 if (targetBed == null) {
-                    targetBed = NpcUtils.findQuietSpot(npc);
+                    targetBed = findOutdoorRestSpot(npc);
                     targetIsBed = false;
-                    if (targetBed != null && !NpcUtils.validateSleepingSpot(npc, targetBed)) {
-                        targetBed = null;
-                    }
+                    searchRetryTicks = 100;
                 }
 
                 if (targetBed != null) {
@@ -157,9 +156,23 @@ public class BehaviorRegistry {
                 }
             }
 
+            private BlockPos findOutdoorRestSpot(NpcEntity npc) {
+                BlockPos candidate = NpcUtils.findQuietSpot(npc);
+                return candidate != null && NpcUtils.validateSleepingSpot(npc, candidate) ? candidate : null;
+            }
+
             @Override
             public void onUpdate(NpcEntity npc) {
-                if (targetBed == null) return;
+                if (targetBed == null) {
+                    if (--searchRetryTicks <= 0) {
+                        targetBed = findOutdoorRestSpot(npc);
+                        searchRetryTicks = 100;
+                        if (targetBed != null) {
+                            npc.getNavigation().moveTo(targetBed.getX() + 0.5, targetBed.getY(), targetBed.getZ() + 0.5, 0.8f);
+                        }
+                    }
+                    return;
+                }
 
                 if (npc.getPose() == Pose.SLEEPING) {
                     if (npc.tickCount % 20 == 0) {
@@ -170,10 +183,20 @@ public class BehaviorRegistry {
                 }
 
                 double distSqr = npc.blockPosition().distSqr(targetBed);
+                if (npc.getNavigation().isDone() && distSqr >= 2) {
+                    targetBed = targetIsBed ? null : findOutdoorRestSpot(npc);
+                    targetIsBed = false;
+                    searchRetryTicks = 100;
+                    if (targetBed != null) {
+                        npc.getNavigation().moveTo(targetBed.getX() + 0.5, targetBed.getY(), targetBed.getZ() + 0.5, 0.8f);
+                    }
+                    return;
+                }
                 if (distSqr < 2) {
                     // Re-check outdoor spots on arrival: another NPC may have occupied it while we travelled.
                     if (!targetIsBed && !NpcUtils.validateSleepingSpot(npc, targetBed)) {
-                        targetBed = NpcUtils.findQuietSpot(npc);
+                        targetBed = findOutdoorRestSpot(npc);
+                        searchRetryTicks = 100;
                         if (targetBed != null) {
                             npc.getNavigation().moveTo(targetBed.getX() + 0.5, targetBed.getY(), targetBed.getZ() + 0.5, 0.8f);
                         }
@@ -201,7 +224,7 @@ public class BehaviorRegistry {
             @Override
             public boolean isFinished(NpcEntity npc) {
                 // Спим до победного
-                return targetBed == null || npc.getNeedValue(NeedType.SLEEP) >= 95.0f;
+                return npc.getNeedValue(NeedType.SLEEP) >= 95.0f;
             }
         });
 
