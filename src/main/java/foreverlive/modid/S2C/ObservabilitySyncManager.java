@@ -14,8 +14,8 @@ import java.util.*;
 
 /** Server-thread-only, per-world dashboard subscriptions. Dashboard access is read-only. */
 public final class ObservabilitySyncManager {
-    private static final int MAX_AGENTS_PER_PACKET = 256;
-    private static final int MAX_EVENTS_PER_PACKET = 128;
+    private static final int MAX_AGENTS_PER_PACKET = 64;
+    private static final int MAX_EVENTS_PER_PACKET = 64;
     private static final Map<ServerLevel, Map<UUID, Long>> SUBSCRIPTIONS = new WeakHashMap<>();
 
     private ObservabilitySyncManager() {}
