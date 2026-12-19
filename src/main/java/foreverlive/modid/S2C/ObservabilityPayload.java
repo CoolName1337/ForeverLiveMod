@@ -13,12 +13,12 @@ import java.util.List;
 public record ObservabilityPayload(boolean fullSnapshot, long cursor,
                                    List<AgentData> agents, List<EventData> events)
         implements CustomPacketPayload {
-    private static final int MAX_AGENTS = 256;
-    private static final int MAX_EVENTS = 128;
-    private static final int MAX_NEEDS = 32;
-    private static final int MAX_CANDIDATES = 32;
-    private static final int MAX_RESOURCES = 64;
-    private static final int MAX_TEXT = 256;
+    private static final int MAX_AGENTS = 64;
+    private static final int MAX_EVENTS = 64;
+    private static final int MAX_NEEDS = 16;
+    private static final int MAX_CANDIDATES = 16;
+    private static final int MAX_RESOURCES = 32;
+    private static final int MAX_TEXT = 128;
 
     public static final Type<ObservabilityPayload> ID =
             new Type<>(Identifier.fromNamespaceAndPath("forever_live", "observability"));
