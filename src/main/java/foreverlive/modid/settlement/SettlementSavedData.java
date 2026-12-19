@@ -87,6 +87,18 @@ public final class SettlementSavedData extends SavedData implements SettlementRe
     }
 
     @Override
+    public boolean update(Settlement settlement) {
+        if (!entries.containsKey(settlement.id())) return false;
+        Optional<Settlement> duplicateName = findByName(settlement.name());
+        if (duplicateName.isPresent() && !duplicateName.get().id().equals(settlement.id())) {
+            return false;
+        }
+        entries.put(settlement.id(), settlement);
+        setDirty();
+        return true;
+    }
+
+    @Override
     public Optional<Settlement> findByName(String name) {
         if (name == null) return Optional.empty();
         return entries.values().stream()

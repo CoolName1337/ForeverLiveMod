@@ -51,9 +51,8 @@ public final class ForeverLiveCommands {
         int spawned = 0;
 
         for (int i = 0; i < count; i++) {
-            int ring = i == 0 ? 0 : (int) Math.ceil(Math.sqrt(i));
-            int xOffset = i == 0 ? 0 : ((i % 2 == 0) ? ring : -ring);
-            int zOffset = i == 0 ? 0 : ((i % 2 == 0) ? -ring : ring);
+            int xOffset = i == 0 ? 0 : ((i - 1) % 5) - 2;
+            int zOffset = i == 0 ? 0 : ((i - 1) / 5) - 3;
             if (ModEntities.NPC.spawn(level, origin.offset(xOffset, 0, zOffset),
                     EntitySpawnReason.COMMAND) != null) {
                 spawned++;
