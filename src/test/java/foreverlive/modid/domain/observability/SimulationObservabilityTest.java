@@ -1,6 +1,7 @@
 package foreverlive.modid.domain.observability;
 
 import foreverlive.modid.domain.agent.AgentState;
+import foreverlive.modid.domain.agent.DecisionTrace;
 import foreverlive.modid.domain.agent.GoalId;
 import foreverlive.modid.domain.agent.GoalIntent;
 import foreverlive.modid.domain.agent.NeedId;
