@@ -775,3 +775,12 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 - Compensation uses the existing ResourceBundle vocabulary. This does not yet implement a currency, ownership transfer, escrow, payment settlement or a labor market.
 - This commit adds pure domain contracts and unit tests only. Offers are not yet persisted, surfaced to NPC decision-making or executable in Minecraft. The next vertical slice must connect offer evaluation to individual motivation, allow acceptance/refusal without forced behavior, and then bind accepted activities to concrete work execution through Minecraft adapters.
 - Settlement population remains neutral: populating Oakford does not assign employment or roles.
+
+
+## 33. Individual economic motivation
+
+- Each agent owns a WorkMotivation value with independent need-for-income and willingness dimensions. This is individual state, not a job, profession, social class or role assignment.
+- WorkGoalScorer considers the work goal only when the decision context contains a non-zero utility for an actual opportunity. An agent with no available offer does not wander aimlessly in search of a hard-coded job.
+- Opportunity utility is supplied by the simulation boundary; the pure domain scorer does not inspect Minecraft inventories, entities or world state.
+- The initial default disposition is moderate. Future profile generation and persistence can vary it based on personal history, traits, household obligations, wealth and preferences.
+- This commit adds the scoring seam and tests. It does not yet publish work offers to agents, calculate reward utility from a real offer board, persist the new disposition, or start an activity. Those are the next integration steps.

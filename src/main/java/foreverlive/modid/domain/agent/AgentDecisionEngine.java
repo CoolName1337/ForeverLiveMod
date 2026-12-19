@@ -13,6 +13,7 @@ public final class AgentDecisionEngine {
                 new SafetyGoalScorer(),
                 new NeedGoalScorer(NeedId.SOCIAL, GoalId.SOCIALIZE),
                 new NeedGoalScorer(NeedId.EXPLORE, GoalId.EXPLORE),
+                new WorkGoalScorer(),
                 new IdleGoalScorer()
     );
 
@@ -28,8 +29,13 @@ public final class AgentDecisionEngine {
     }
 
     public GoalEvaluation evaluate(AgentState agent, long timeOfDay, boolean recentlyHurt) {
+        return evaluate(agent, timeOfDay, recentlyHurt, 0.0f);
+    }
+
+    public GoalEvaluation evaluate(AgentState agent, long timeOfDay, boolean recentlyHurt,
+                                   float workOpportunityUtility) {
         Objects.requireNonNull(agent, "agent");
-        GoalScoringContext context = new GoalScoringContext(timeOfDay, recentlyHurt);
+        GoalScoringContext context = new GoalScoringContext(timeOfDay, recentlyHurt, workOpportunityUtility);
         GoalId currentGoal = agent.activeGoal() == null ? null : agent.activeGoal().id();
         GoalId bestGoal = GoalId.IDLE;
         float bestScore = 0.0f;
