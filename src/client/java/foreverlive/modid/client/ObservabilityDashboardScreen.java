@@ -19,6 +19,7 @@ public final class ObservabilityDashboardScreen extends Screen {
     private static long cursor;
     private static String selectedActor;
     private int refreshTicks;
+    private int agentScroll;
 
     public ObservabilityDashboardScreen() {
         super(Component.literal("ForeverLive — Simulation"));
@@ -45,6 +46,7 @@ public final class ObservabilityDashboardScreen extends Screen {
         }
         if (!payload.fullSnapshot()) cursor = Math.max(cursor, payload.cursor());
         if (selectedActor == null && !AGENTS.isEmpty()) selectedActor = AGENTS.keySet().iterator().next();
+        agentScroll = Math.min(agentScroll, Math.max(0, AGENTS.size() - visibleRows()));
     }
 
     @Override
@@ -78,14 +80,28 @@ public final class ObservabilityDashboardScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double mouseX = event.x();
         double mouseY = event.y();
-        if (event.button() == 0 && mouseX < width * 0.34 && mouseY >= 48 && mouseY < height - 24) {
-            int index = (int) ((mouseY - 48) / 22);
+        if (event.button() == 0 && mouseX < width * 0.34 && mouseY >= 61 && mouseY < height - 24) {
+            int index = agentScroll + (int) ((mouseY - 61) / 22);
             if (index >= 0 && index < AGENTS.size()) {
                 selectedActor = AGENTS.keySet().stream().skip(index).findFirst().orElse(selectedActor);
                 return true;
             }
         }
         return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (mouseX < width * 0.34 && mouseY >= 58 && mouseY < height - 12) {
+            int maxScroll = Math.max(0, AGENTS.size() - visibleRows());
+            agentScroll = Math.max(0, Math.min(maxScroll, agentScroll - (int) Math.signum(scrollY) * 3));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    private int visibleRows() {
+        return Math.max(1, (height - 100) / 22);
     }
 
     @Override
@@ -100,9 +116,11 @@ public final class ObservabilityDashboardScreen extends Screen {
         graphics.fill(8, 58, leftWidth, height - 12, 0x99232D39);
         drawText(graphics, "AGENTS", 16, 48, 0xFF8FB6D8);
         int row = 0;
+        int agentIndex = 0;
         for (ObservabilityPayload.AgentData agent : AGENTS.values()) {
+            if (agentIndex++ < agentScroll) continue;
+            if (row >= visibleRows()) break;
             int y = 64 + row * 22;
-            if (y > height - 34) break;
             boolean selected = agent.actorId().equals(selectedActor);
             if (selected) graphics.fill(12, y - 3, leftWidth - 4, y + 16, 0xFF344A60);
             drawText(graphics, trim(agent.name(), 20), 18, y, selected ? 0xFFFFFFFF : 0xFFD0D8E2);
