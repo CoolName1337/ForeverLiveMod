@@ -14,6 +14,7 @@ import foreverlive.modid.npc.*;
 import foreverlive.modid.npc.components.proccessing.NpcBrain;
 import foreverlive.modid.npc.components.memory.NpcMemory;
 import foreverlive.modid.npc.persistence.AgentStatePersistenceAdapter;
+import foreverlive.modid.npc.production.WoodcuttingProcess;
 import foreverlive.modid.npc.components.proccessing.NpcSensors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -58,6 +59,7 @@ public class NpcEntity extends PathfinderMob {
     public final AgentPersonality personality = agentState.personality();
     public final NpcSyncTracker syncTracker = new NpcSyncTracker(this);
     private final SimpleContainer inventory = new SimpleContainer(27);
+    private final WoodcuttingProcess woodcuttingProcess = new WoodcuttingProcess(this);
     private final ResourceStore resourceStore = new InventoryResourceStore(
             inventory, () -> !level().isClientSide());
 
@@ -81,6 +83,15 @@ public class NpcEntity extends PathfinderMob {
      */
     public ResourceStore resourceStore() {
         return resourceStore;
+    }
+
+    /** Starts an explicitly assigned woodcutting work order. */
+    public void startWoodcutting() {
+        woodcuttingProcess.start();
+    }
+
+    public void stopWoodcutting() {
+        woodcuttingProcess.stop();
     }
 
     public float getNeedThreshold(NeedType type){
@@ -292,6 +303,7 @@ public class NpcEntity extends PathfinderMob {
         this.sensors.senseWorld();
 
         this.brain.tick(); // <- тут updateBehavior() + think()
+        this.woodcuttingProcess.tick();
 
         // Память чистит старые записи
         if(isPhase(200)){
