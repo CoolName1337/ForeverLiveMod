@@ -7,6 +7,9 @@ import foreverlive.modid.domain.agent.GoalIntent;
 import foreverlive.modid.domain.agent.NeedId;
 import foreverlive.modid.domain.agent.NeedState;
 import foreverlive.modid.domain.shared.ActorId;
+import foreverlive.modid.domain.economy.resource.ResourceBundle;
+import foreverlive.modid.domain.economy.resource.ResourceId;
+import foreverlive.modid.domain.economy.resource.ResourceSnapshot;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -103,6 +106,27 @@ class SimulationObservabilityTest {
 
         assertTrue(observability.readModel().find(actorId).isEmpty());
         assertEquals(SimulationEventType.AGENT_REMOVED,
+                observability.eventJournal().readAfter(1L, 10).getFirst().type());
+    }
+
+    @Test
+    void economicInventoryChangesArePublishedAndJournaled() {
+        ActorId actorId = ActorId.random();
+        AgentState agent = new AgentState(actorId);
+        ResourceId logs = new ResourceId("minecraft:oak_log");
+        SimulationObservability observability = new SimulationObservability(8);
+
+        observability.observeAgent(agent, "Marek", 10L,
+                new ResourceSnapshot(1L, ResourceBundle.of(java.util.Map.of(logs, 12L))));
+        assertEquals(12L, observability.readModel().find(actorId).orElseThrow()
+                .resources().orElseThrow().amountOf(logs));
+
+        observability.observeAgent(agent, "Marek", 20L,
+                new ResourceSnapshot(2L, ResourceBundle.of(java.util.Map.of(logs, 7L))));
+
+        assertEquals(7L, observability.readModel().find(actorId).orElseThrow()
+                .resources().orElseThrow().amountOf(logs));
+        assertEquals(SimulationEventType.RESOURCE_CHANGED,
                 observability.eventJournal().readAfter(1L, 10).getFirst().type());
     }
 }
