@@ -70,6 +70,15 @@ public final class SimulationObservability {
         }
     }
 
+    /** Remove an unloaded runtime agent from this world's live read model. */
+    public void removeAgent(ActorId actorId, long gameTime) {
+        Objects.requireNonNull(actorId, "actorId");
+        if (readModel.remove(actorId)) {
+            eventJournal.append(gameTime, actorId, SimulationEventType.AGENT_REMOVED,
+                    "agent", "Agent removed from the loaded-world simulation read model");
+        }
+    }
+
     /** Update the latest decision every arbitration, but journal only meaningful decision transitions. */
     public void recordDecision(AgentState agent, String displayName, DecisionTrace trace) {
         Objects.requireNonNull(agent, "agent");
