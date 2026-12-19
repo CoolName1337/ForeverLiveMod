@@ -52,12 +52,13 @@ public final class AgentDecisionEngine {
                     candidate, scorer.getClass().getSimpleName(), score, false, explanation));
         }
 
+        GoalId selectedGoal = bestGoal;
         List<GoalCandidateEvaluation> candidates = evaluated.stream()
                 .map(candidate -> new GoalCandidateEvaluation(
                         candidate.goalId(),
                         candidate.scorerId(),
                         candidate.score(),
-                        candidate.goalId().equals(bestGoal),
+                        candidate.goalId().equals(selectedGoal),
                         candidate.explanation()))
                 .toList();
 
