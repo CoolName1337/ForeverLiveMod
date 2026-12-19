@@ -44,13 +44,13 @@ public record ObservabilityPayload(boolean fullSnapshot, long cursor,
 
     public record NeedData(String id, float value, float priority, float threshold) {
         static final StreamCodec<RegistryFriendlyByteBuf, NeedData> CODEC = StreamCodec.of(
-                (b, v) -> { b.writeUtf(v.id(), MAX_TEXT); b.writeFloat(v.value()); b.writeFloat(v.priority()); b.writeFloat(v.threshold()); },
+                (b, v) -> { b.writeUtf(shortText(v.id()), MAX_TEXT); b.writeFloat(v.value()); b.writeFloat(v.priority()); b.writeFloat(v.threshold()); },
                 b -> new NeedData(b.readUtf(MAX_TEXT), b.readFloat(), b.readFloat(), b.readFloat()));
     }
 
     public record CandidateData(String goal, String scorer, float score, boolean selected, String explanation) {
         static final StreamCodec<RegistryFriendlyByteBuf, CandidateData> CODEC = StreamCodec.of(
-                (b, v) -> { b.writeUtf(v.goal(), MAX_TEXT); b.writeUtf(v.scorer(), MAX_TEXT); b.writeFloat(v.score()); b.writeBoolean(v.selected()); b.writeUtf(v.explanation(), MAX_TEXT); },
+                (b, v) -> { b.writeUtf(shortText(v.goal()), MAX_TEXT); b.writeUtf(shortText(v.scorer()), MAX_TEXT); b.writeFloat(v.score()); b.writeBoolean(v.selected()); b.writeUtf(shortText(v.explanation()), MAX_TEXT); },
                 b -> new CandidateData(b.readUtf(MAX_TEXT), b.readUtf(MAX_TEXT), b.readFloat(), b.readBoolean(), b.readUtf(MAX_TEXT)));
     }
 
@@ -59,9 +59,9 @@ public record ObservabilityPayload(boolean fullSnapshot, long cursor,
                                String explanation, List<CandidateData> candidates) {
         static final StreamCodec<RegistryFriendlyByteBuf, DecisionData> CODEC = StreamCodec.of(
                 (b, v) -> {
-                    b.writeLong(v.gameTime()); b.writeUtf(v.incumbent(), MAX_TEXT); b.writeUtf(v.preferred(), MAX_TEXT);
-                    b.writeUtf(v.activeAfter(), MAX_TEXT); b.writeFloat(v.preferredScore()); b.writeFloat(v.incumbentScore());
-                    b.writeUtf(v.outcome(), MAX_TEXT); b.writeUtf(v.explanation(), MAX_TEXT);
+                    b.writeLong(v.gameTime()); b.writeUtf(shortText(v.incumbent()), MAX_TEXT); b.writeUtf(shortText(v.preferred()), MAX_TEXT);
+                    b.writeUtf(shortText(v.activeAfter()), MAX_TEXT); b.writeFloat(v.preferredScore()); b.writeFloat(v.incumbentScore());
+                    b.writeUtf(shortText(v.outcome()), MAX_TEXT); b.writeUtf(shortText(v.explanation()), MAX_TEXT);
                     writeList(b, v.candidates(), MAX_CANDIDATES, CandidateData.CODEC);
                 },
                 b -> new DecisionData(b.readLong(), b.readUtf(MAX_TEXT), b.readUtf(MAX_TEXT), b.readUtf(MAX_TEXT),
@@ -71,7 +71,7 @@ public record ObservabilityPayload(boolean fullSnapshot, long cursor,
 
     public record ResourceData(String id, long amount) {
         static final StreamCodec<RegistryFriendlyByteBuf, ResourceData> CODEC = StreamCodec.of(
-                (b, v) -> { b.writeUtf(v.id(), MAX_TEXT); b.writeLong(v.amount()); },
+                (b, v) -> { b.writeUtf(shortText(v.id()), MAX_TEXT); b.writeLong(v.amount()); },
                 b -> new ResourceData(b.readUtf(MAX_TEXT), b.readLong()));
     }
 
@@ -80,8 +80,8 @@ public record ObservabilityPayload(boolean fullSnapshot, long cursor,
                             List<ResourceData> resources) {
         static final StreamCodec<RegistryFriendlyByteBuf, AgentData> CODEC = StreamCodec.of(
                 (b, v) -> {
-                    b.writeUtf(v.actorId(), MAX_TEXT); b.writeUtf(v.name(), MAX_TEXT);
-                    b.writeUtf(v.activeGoal(), MAX_TEXT); b.writeLong(v.observedAt());
+                    b.writeUtf(shortText(v.actorId()), MAX_TEXT); b.writeUtf(shortText(v.name()), MAX_TEXT);
+                    b.writeUtf(shortText(v.activeGoal()), MAX_TEXT); b.writeLong(v.observedAt());
                     writeList(b, v.needs(), MAX_NEEDS, NeedData.CODEC);
                     b.writeBoolean(v.decision() != null);
                     if (v.decision() != null) DecisionData.CODEC.encode(b, v.decision());
@@ -103,7 +103,7 @@ public record ObservabilityPayload(boolean fullSnapshot, long cursor,
     public record EventData(long sequence, long gameTime, String actorId, String type,
                             String subject, String summary) {
         static final StreamCodec<RegistryFriendlyByteBuf, EventData> CODEC = StreamCodec.of(
-                (b, v) -> { b.writeLong(v.sequence()); b.writeLong(v.gameTime()); b.writeUtf(v.actorId(), MAX_TEXT); b.writeUtf(v.type(), MAX_TEXT); b.writeUtf(v.subject(), MAX_TEXT); b.writeUtf(v.summary(), MAX_TEXT); },
+                (b, v) -> { b.writeLong(v.sequence()); b.writeLong(v.gameTime()); b.writeUtf(shortText(v.actorId()), MAX_TEXT); b.writeUtf(shortText(v.type()), MAX_TEXT); b.writeUtf(shortText(v.subject()), MAX_TEXT); b.writeUtf(shortText(v.summary()), MAX_TEXT); },
                 b -> new EventData(b.readLong(), b.readLong(), b.readUtf(MAX_TEXT), b.readUtf(MAX_TEXT), b.readUtf(MAX_TEXT), b.readUtf(MAX_TEXT)));
     }
 
@@ -134,6 +134,11 @@ public record ObservabilityPayload(boolean fullSnapshot, long cursor,
     public static EventData from(SimulationEvent event) {
         return new EventData(event.sequence(), event.gameTime(), event.actorId().toString(),
                 event.type().name(), event.subject(), event.summary());
+    }
+
+    private static String shortText(String value) {
+        if (value == null) return "";
+        return value.length() <= MAX_TEXT ? value : value.substring(0, MAX_TEXT);
     }
 
     private static <T> void writeList(RegistryFriendlyByteBuf buf, List<T> values, int max,
