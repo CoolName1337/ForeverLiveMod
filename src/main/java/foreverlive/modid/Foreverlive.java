@@ -4,6 +4,9 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import foreverlive.modid.S2C.BulkNpcStatePayload;
 import foreverlive.modid.S2C.NpcSyncManager;
+import foreverlive.modid.S2C.ObservabilityPayload;
+import foreverlive.modid.S2C.ObservabilityRequestPayload;
+import foreverlive.modid.S2C.ObservabilitySyncManager;
 import foreverlive.modid.npc.SyncCategory;
 import foreverlive.modid.config.ModConfig;
 import foreverlive.modid.entities.NpcEntity;
@@ -13,6 +16,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
@@ -53,10 +57,16 @@ public class Foreverlive implements ModInitializer {
 
 		FabricDefaultAttributeRegistry.register(ModEntities.NPC, NpcEntity.createAttributes());
 		PayloadTypeRegistry.clientboundPlay().register(BulkNpcStatePayload.ID, BulkNpcStatePayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(ObservabilityPayload.ID, ObservabilityPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(ObservabilityRequestPayload.ID, ObservabilityRequestPayload.CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(ObservabilityRequestPayload.ID,
+				(payload, context) -> context.server().execute(() ->
+						ObservabilitySyncManager.request(context.player(), payload)));
 
 		ServerTickEvents.END_SERVER_TICK.register(world -> {
 			if (world.getTickCount() % 5 == 0) {
 				NpcSyncManager.flush(world);
+				ObservabilitySyncManager.flush(world);
 			}
 		});
 
