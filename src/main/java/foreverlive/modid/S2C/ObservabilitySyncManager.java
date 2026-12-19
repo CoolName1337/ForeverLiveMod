@@ -68,7 +68,7 @@ public final class ObservabilitySyncManager {
         boolean full = cursor < 0L || journal.hasGapAfter(cursor);
         List<ObservabilityPayload.AgentData> agents = new ArrayList<>();
         List<ObservabilityPayload.EventData> events = new ArrayList<>();
-        long latest = journal.latestSequence();
+        long latest = full ? journal.latestSequence() : Math.max(0L, cursor);
 
         if (full) {
             for (AgentSimulationSnapshot snapshot : observability.readModel().agents()) {
