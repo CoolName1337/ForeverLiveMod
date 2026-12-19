@@ -1,18 +1,16 @@
 package foreverlive.modid.domain.employment;
 
 import foreverlive.modid.domain.shared.ActorId;
-
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * Domain aggregate for published work opportunities and accepted agreements.
- * Mutations are intended to run on the authoritative simulation thread.
- */
+/** Bounded domain aggregate for published work opportunities and accepted agreements. */
 public final class WorkOfferBoard {
+    public static final int MAX_PUBLISHED_OFFERS = 1024;
     private final Map<WorkOfferId, WorkOffer> offers = new LinkedHashMap<>();
     private final Map<EmploymentContractId, EmploymentContract> contracts = new LinkedHashMap<>();
     private final Map<ActorId, EmploymentContractId> activeContractByEmployee = new LinkedHashMap<>();
@@ -20,7 +18,7 @@ public final class WorkOfferBoard {
 
     public boolean publish(WorkOffer offer) {
         Objects.requireNonNull(offer, "offer");
-        if (offers.containsKey(offer.id())) return false;
+        if (offers.containsKey(offer.id()) || offers.size() >= MAX_PUBLISHED_OFFERS) return false;
         offers.put(offer.id(), offer);
         return true;
     }
@@ -29,30 +27,31 @@ public final class WorkOfferBoard {
         return Optional.ofNullable(offers.get(Objects.requireNonNull(id, "id")));
     }
 
-    /** Returns a bounded immutable view of currently open offers for this agent. */
+    /** Returns a bounded immutable view and stops once the caller's budget is met. */
     public List<WorkOffer> availableTo(ActorId agent, long now, int limit) {
         Objects.requireNonNull(agent, "agent");
-        if (limit <= 0) return List.of();
-        return offers.values().stream()
-                .filter(offer -> offer.canBeAcceptedBy(agent, now))
-                .limit(limit)
-                .toList();
+        if (limit <= 0 || offers.isEmpty()) return List.of();
+        List<WorkOffer> result = new ArrayList<>(Math.min(limit, 16));
+        for (WorkOffer offer : offers.values()) {
+            if (offer.canBeAcceptedBy(agent, now)) {
+                result.add(offer);
+                if (result.size() >= limit) break;
+            }
+        }
+        return List.copyOf(result);
     }
 
-    /**
-     * Accepts an offer atomically. An offer can be accepted once, and an agent can
-     * hold at most one active employment contract in this initial model.
-     */
+    /** Stable snapshot for persistence adapters. */
+    public List<WorkOffer> offers() { return List.copyOf(offers.values()); }
+
+    /** An offer can be accepted once; an agent can hold one active contract in this initial model. */
     public Optional<EmploymentContract> accept(WorkOfferId offerId, ActorId employee, long now) {
         Objects.requireNonNull(offerId, "offerId");
         Objects.requireNonNull(employee, "employee");
         WorkOffer offer = offers.get(offerId);
         if (offer == null || acceptedOfferContracts.containsKey(offerId)
                 || activeContractByEmployee.containsKey(employee)
-                || !offer.canBeAcceptedBy(employee, now)) {
-            return Optional.empty();
-        }
-
+                || !offer.canBeAcceptedBy(employee, now)) return Optional.empty();
         EmploymentContract contract = EmploymentContract.fromAcceptedOffer(offer, employee, now);
         contracts.put(contract.id(), contract);
         activeContractByEmployee.put(employee, contract.id());
@@ -88,9 +87,7 @@ public final class WorkOfferBoard {
         return Optional.of(closed);
     }
 
-    public List<EmploymentContract> contracts() {
-        return List.copyOf(contracts.values());
-    }
+    public List<EmploymentContract> contracts() { return List.copyOf(contracts.values()); }
 
     public int openOfferCount(long now) {
         int count = 0;

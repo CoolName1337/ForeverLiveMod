@@ -2,6 +2,7 @@ package foreverlive.modid.npc.persistence;
 
 import foreverlive.modid.domain.agent.AgentPersonality;
 import foreverlive.modid.domain.agent.AgentState;
+import foreverlive.modid.domain.agent.WorkMotivation;
 import foreverlive.modid.domain.agent.AttributeType;
 import foreverlive.modid.domain.agent.NeedState;
 import foreverlive.modid.domain.agent.PersonalityTrait;
@@ -28,6 +29,8 @@ public final class AgentStatePersistenceAdapter {
             }
         }
 
+        output.putFloat("work_need_income", state.workMotivation().needForIncome());
+        output.putFloat("work_willingness", state.workMotivation().willingness());
         savePersonality(state.personality(), output);
     }
 
@@ -52,6 +55,9 @@ public final class AgentStatePersistenceAdapter {
             }
         }
 
+        state.setWorkMotivation(new WorkMotivation(
+                input.getFloatOr("work_need_income", 50.0f),
+                input.getFloatOr("work_willingness", 50.0f)));
         loadPersonality(state.personality(), input);
     }
 

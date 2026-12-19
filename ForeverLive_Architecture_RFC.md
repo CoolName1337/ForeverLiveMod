@@ -794,3 +794,11 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 - Completion and termination close the agreement and release the employee for another offer. Failed transitions do not mutate the board.
 - The one-active-contract rule is an initial invariant, not a permanent limitation. Future contracts may support concurrent household work, gigs, obligations and offices through explicit workload/compatibility rules.
 - This aggregate is currently in-memory domain state. Persistence and Minecraft integration are deliberately separate adapters to be added next; no command or NPC behavior should bypass the board to manufacture contracts directly.
+
+
+## 35. Work opportunity query bounds and agent persistence
+
+- WorkOfferBoard now has a hard maximum of 1,024 published offers and rejects additional publication rather than allowing unbounded growth.
+- The per-agent query stops as soon as its requested result limit is reached; it no longer materializes an unbounded stream before applying the limit.
+- AgentStatePersistenceAdapter saves and restores the two independent WorkMotivation values. Old NPC saves remain compatible: missing fields receive moderate defaults.
+- The board itself is not yet persisted or automatically connected to active NPC goal selection. Those remain the next integration steps.
