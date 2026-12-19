@@ -5,7 +5,7 @@ import foreverlive.modid.domain.economy.resource.ResourceId;
 import foreverlive.modid.domain.economy.resource.ResourceSnapshot;
 import foreverlive.modid.domain.economy.resource.ResourceStore;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -106,7 +106,7 @@ public final class InventoryResourceStore implements ResourceStore {
             if (item == null || item == Items.AIR) return false;
             resolvedItems.put(entry.getKey(), item);
 
-            ItemStack remainder = staged.addItem(new ItemStack(item, amount.intValue()));
+            ItemStack remainder = staged.addItem(new ItemStack(item, Math.toIntExact(amount)));
             if (!remainder.isEmpty()) return false;
         }
 
@@ -157,9 +157,9 @@ public final class InventoryResourceStore implements ResourceStore {
     }
 
     private static Item resolveItem(ResourceId id) {
-        ResourceLocation location;
+        Identifier location;
         try {
-            location = ResourceLocation.parse(id.value());
+            location = Identifier.parse(id.value());
         } catch (IllegalArgumentException exception) {
             return null;
         }
