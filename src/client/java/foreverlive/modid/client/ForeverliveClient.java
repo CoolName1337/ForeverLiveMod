@@ -6,13 +6,16 @@ import foreverlive.modid.S2C.ObservabilityPayload;
 import foreverlive.modid.entities.NpcEntity;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.EntityHitResult;
 
 public class ForeverliveClient implements ClientModInitializer {
+    private static boolean useKeyWasDown;
     @Override
     public void onInitializeClient() {
         EntityRenderers.register(ModEntities.NPC, NpcRenderer::new);
@@ -30,6 +33,17 @@ public class ForeverliveClient implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(ObservabilityPayload.ID, (payload, context) ->
                 context.client().execute(() -> ObservabilityDashboardScreen.accept(payload)));
+
+        // Open the read-only dashboard with the normal use/interact key while targeting an NPC.
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            boolean useKeyDown = client.options.keyUse.isDown();
+            if (useKeyDown && !useKeyWasDown && client.screen == null
+                    && client.hitResult instanceof EntityHitResult hit
+                    && hit.getEntity() instanceof NpcEntity) {
+                client.setScreen(new ObservabilityDashboardScreen());
+            }
+            useKeyWasDown = useKeyDown;
+        });
 
         // Client-only command; it opens diagnostics but cannot issue NPC behavior commands.
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
