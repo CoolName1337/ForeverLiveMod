@@ -21,7 +21,7 @@ public final class ObservabilitySyncManager {
     private ObservabilitySyncManager() {}
 
     public static void request(ServerPlayer player, ObservabilityRequestPayload request) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = (ServerLevel) player.level();
         Map<UUID, Long> subscribers = SUBSCRIPTIONS.computeIfAbsent(level, ignored -> new HashMap<>());
         if (!request.open()) {
             subscribers.remove(player.getUUID());
@@ -43,7 +43,7 @@ public final class ObservabilitySyncManager {
             while (players.hasNext()) {
                 var subscription = players.next();
                 ServerPlayer player = server.getPlayerList().getPlayer(subscription.getKey());
-                if (player == null || player.serverLevel() != level) {
+                if (player == null || player.level() != level) {
                     players.remove();
                     continue;
                 }
