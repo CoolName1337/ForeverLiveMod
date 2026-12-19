@@ -33,8 +33,8 @@ public class ForeverliveClient implements ClientModInitializer {
 
         // Client-only command; it opens diagnostics but cannot issue NPC behavior commands.
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
-                dispatcher.register(ClientCommandManager.literal("foreverlive")
-                        .then(ClientCommandManager.literal("dashboard").executes(context -> {
+                dispatcher.register(ClientCommands.literal("foreverlive")
+                        .then(ClientCommands.literal("dashboard").executes(context -> {
                             Minecraft.getInstance().setScreen(new ObservabilityDashboardScreen());
                             return 1;
                         }))));
