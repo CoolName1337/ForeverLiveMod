@@ -296,6 +296,16 @@ public class NpcEntity extends PathfinderMob {
         }
     }
     @Override
+    public void remove(Entity.RemovalReason reason) {
+        if (observabilityRegistered && this.level() instanceof ServerLevel serverLevel) {
+            ServerSimulationObservability.get(serverLevel)
+                    .removeAgent(agentState.id(), serverLevel.getGameTime());
+            observabilityRegistered = false;
+        }
+        super.remove(reason);
+    }
+
+    @Override
     public void tick() {
         super.tick();
         if (this.level().isClientSide()) return;
