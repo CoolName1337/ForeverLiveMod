@@ -1,0 +1,91 @@
+package foreverlive.modid.S2C;
+
+import foreverlive.modid.domain.observability.AgentSimulationSnapshot;
+import foreverlive.modid.domain.observability.SimulationEvent;
+import foreverlive.modid.domain.observability.SimulationObservability;
+import foreverlive.modid.domain.shared.ActorId;
+import foreverlive.modid.npc.observability.ServerSimulationObservability;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.util.*;
+
+/** Server-thread-only, per-world dashboard subscriptions. Dashboard access is read-only. */
+public final class ObservabilitySyncManager {
+    private static final int MAX_AGENTS_PER_PACKET = 256;
+    private static final int MAX_EVENTS_PER_PACKET = 128;
+    private static final Map<ServerLevel, Map<UUID, Long>> SUBSCRIPTIONS = new WeakHashMap<>();
+
+    private ObservabilitySyncManager() {}
+
+    public static void request(ServerPlayer player, ObservabilityRequestPayload request) {
+        ServerLevel level = player.serverLevel();
+        Map<UUID, Long> subscribers = SUBSCRIPTIONS.computeIfAbsent(level, ignored -> new HashMap<>());
+        subscribers.put(player.getUUID(), request.fullSnapshot() ? -1L : Math.max(0L, request.cursor()));
+        send(level, player, subscribers.get(player.getUUID()));
+    }
+
+    public static void flush(MinecraftServer server) {
+        Iterator<Map.Entry<ServerLevel, Map<UUID, Long>>> worlds = SUBSCRIPTIONS.entrySet().iterator();
+        while (worlds.hasNext()) {
+            var worldEntry = worlds.next();
+            ServerLevel level = worldEntry.getKey();
+            Map<UUID, Long> subscribers = worldEntry.getValue();
+            Iterator<Map.Entry<UUID, Long>> players = subscribers.entrySet().iterator();
+            while (players.hasNext()) {
+                var subscription = players.next();
+                ServerPlayer player = server.getPlayerList().getPlayer(subscription.getKey());
+                if (player == null || player.serverLevel() != level) {
+                    players.remove();
+                    continue;
+                }
+                long cursor = subscription.getValue();
+                if (cursor < 0L) {
+                    send(level, player, cursor);
+                    continue;
+                }
+                SimulationObservability observability = ServerSimulationObservability.get(level);
+                if (observability.eventJournal().latestSequence() > cursor) {
+                    long next = send(level, player, cursor);
+                    subscription.setValue(next);
+                }
+            }
+            if (subscribers.isEmpty()) worlds.remove();
+        }
+    }
+
+    private static long send(ServerLevel level, ServerPlayer player, long cursor) {
+        SimulationObservability observability = ServerSimulationObservability.get(level);
+        var journal = observability.eventJournal();
+        boolean full = cursor < 0L || journal.hasGapAfter(cursor);
+        List<ObservabilityPayload.AgentData> agents = new ArrayList<>();
+        List<ObservabilityPayload.EventData> events = new ArrayList<>();
+        long latest = journal.latestSequence();
+
+        if (full) {
+            for (AgentSimulationSnapshot snapshot : observability.readModel().agents()) {
+                if (agents.size() == MAX_AGENTS_PER_PACKET) break;
+                agents.add(ObservabilityPayload.from(snapshot));
+            }
+        } else {
+            List<SimulationEvent> changes = journal.readAfter(cursor, MAX_EVENTS_PER_PACKET);
+            Set<ActorId> changedActors = new LinkedHashSet<>();
+            for (SimulationEvent event : changes) {
+                events.add(ObservabilityPayload.from(event));
+                if (event.type() != foreverlive.modid.domain.observability.SimulationEventType.AGENT_REMOVED)
+                    changedActors.add(event.actorId());
+                latest = Math.max(latest, event.sequence());
+            }
+            for (ActorId actorId : changedActors) {
+                if (agents.size() == MAX_AGENTS_PER_PACKET) break;
+                observability.readModel().find(actorId).ifPresent(snapshot ->
+                        agents.add(ObservabilityPayload.from(snapshot)));
+            }
+        }
+
+        ServerPlayNetworking.send(player, new ObservabilityPayload(full, latest, agents, events));
+        return latest;
+    }
+}
