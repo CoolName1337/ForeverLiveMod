@@ -83,10 +83,20 @@ public final class ObservabilitySyncManager {
                     changedActors.add(event.actorId());
                 latest = Math.max(latest, event.sequence());
             }
+            Map<ActorId, AgentSimulationSnapshot> changedSnapshots = new LinkedHashMap<>();
+            long recentBoundary = Math.max(0L, level.getGameTime() - 20L);
+            for (AgentSimulationSnapshot snapshot : observability.readModel().agents()) {
+                if (snapshot.observedAtGameTime() >= recentBoundary) {
+                    changedSnapshots.put(snapshot.actorId(), snapshot);
+                }
+            }
             for (ActorId actorId : changedActors) {
-                if (agents.size() == MAX_AGENTS_PER_PACKET) break;
                 observability.readModel().find(actorId).ifPresent(snapshot ->
-                        agents.add(ObservabilityPayload.from(snapshot)));
+                        changedSnapshots.put(actorId, snapshot));
+            }
+            for (AgentSimulationSnapshot snapshot : changedSnapshots.values()) {
+                if (agents.size() == MAX_AGENTS_PER_PACKET) break;
+                agents.add(ObservabilityPayload.from(snapshot));
             }
         }
 
