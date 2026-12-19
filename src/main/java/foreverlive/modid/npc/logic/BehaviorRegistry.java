@@ -490,6 +490,53 @@ public class BehaviorRegistry {
             public boolean isFinished(NpcEntity npc) { return false; }
         });
 
+        BEHAVIORS.put(NeedType.SOCIAL, () -> new Behavior() {
+            private LivingEntity partner;
+            private int searchCooldown;
+            private int interactionTicks;
+            @Override public void onStart(NpcEntity npc) {
+                partner = null; searchCooldown = 0; interactionTicks = 0; findPartner(npc);
+            }
+            private void findPartner(NpcEntity npc) {
+                partner = null;
+                double bestDistance = 144.0;
+                for (Entity candidate : npc.memory.nearestEntities) {
+                    if (!(candidate instanceof NpcEntity || candidate instanceof net.minecraft.world.entity.player.Player)
+                            || !(candidate instanceof LivingEntity living) || !living.isAlive()) continue;
+                    double distance = npc.distanceToSqr(candidate);
+                    if (distance < bestDistance) { bestDistance = distance; partner = living; }
+                }
+                if (partner != null) npc.getNavigation().moveTo(partner, 1.0);
+                else {
+                    Vec3 search = DefaultRandomPos.getPos(npc, 12, 6);
+                    if (search != null) npc.getNavigation().moveTo(search.x, search.y, search.z, 0.9);
+                }
+            }
+            @Override public void onUpdate(NpcEntity npc) {
+                if (--searchCooldown <= 0) {
+                    if (partner == null || !partner.isAlive() || npc.distanceToSqr(partner) > 196.0) findPartner(npc);
+                    searchCooldown = 20;
+                }
+                if (partner == null || !partner.isAlive()) return;
+                if (npc.distanceToSqr(partner) > 6.25) {
+                    if (npc.getNavigation().isDone()) npc.getNavigation().moveTo(partner, 1.0);
+                    return;
+                }
+                npc.getNavigation().stop();
+                npc.getLookControl().setLookAt(partner, 20.0f, 20.0f);
+                interactionTicks++;
+                if (interactionTicks % 20 == 0)
+                    npc.setNeedValue(NeedType.SOCIAL, npc.getNeedValue(NeedType.SOCIAL) + 2.0f);
+                if (partner instanceof NpcEntity other && interactionTicks % 100 == 0) {
+                    long now = npc.level().getGameTime();
+                    npc.agentState().socialMemory().recordInteraction(other.actorId(), 0.5f, 0.25f, 0.0f, 0.25f, now);
+                    other.agentState().socialMemory().recordInteraction(npc.actorId(), 0.5f, 0.25f, 0.0f, 0.25f, now);
+                }
+            }
+            @Override public void onStop(NpcEntity npc) { partner = null; }
+            @Override public boolean isFinished(NpcEntity npc) { return npc.getNeedValue(NeedType.SOCIAL) >= 90.0f; }
+        });
+
         BEHAVIORS.put(NeedType.SAFETY, () -> new Behavior() {
             private LivingEntity primaryThreat;
             private int rethinkTimer;

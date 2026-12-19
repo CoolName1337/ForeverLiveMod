@@ -26,6 +26,7 @@ public class ModConfig {
         config.needs.put(NeedType.HUNGER, new NeedSettings(2, 30, 1));
         config.needs.put(NeedType.SLEEP, new NeedSettings(3, 10, 1));
         config.needs.put(NeedType.SAFETY, new NeedSettings(10.0f, 0, 0));
+        config.needs.put(NeedType.SOCIAL, new NeedSettings(0.8f, 35, 0.25f));
 
         config.needs.put(NeedType.IDLE, new NeedSettings(5f, 0, 1));
         return config;

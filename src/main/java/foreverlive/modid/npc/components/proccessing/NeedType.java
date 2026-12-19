@@ -8,7 +8,7 @@ import net.minecraft.network.codec.StreamCodec;
 /** Minecraft-side registry/configuration and network representation of available needs. */
 public enum NeedType {
     HUNGER(true), THIRST(true), SLEEP(true), POOP(true),
-    SAFETY(false), SOCIAL(false), EXPLORE(false), IDLE(false);
+    SAFETY(false), SOCIAL(true), EXPLORE(false), IDLE(false);
 
     private final boolean persistent;
     NeedType(boolean persistent) { this.persistent = persistent; }

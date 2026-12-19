@@ -754,3 +754,12 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 - `HouseholdSavedData` persists records in Overworld SavedData and maintains a reverse `ActorId -> HouseholdId` index rebuilt from aggregate records on load.
 - Moderator commands: `/fl household create <name>`, `list`, `inspect <name>`, `join <name> <npcUuid>`, `leave <name> <npcUuid>`. Entity UUID resolves a loaded NPC in the command dimension; only ActorId crosses into Domain.
 - This is an administrative integration slice. Household needs, shared property, pooled resources, kinship, dependants, housing assignment, and household economic decisions are not implemented. No in-game verification is claimed.
+
+
+## 31. Social need and first in-world interaction loop
+
+- SOCIAL now decays over domain time and has a configurable default priority, threshold and rate. Survival and safety goals can preempt it through the shared decision engine.
+- The Minecraft behavior adapter searches the bounded local perception list for a nearby NPC or player, approaches with vanilla navigation, looks toward the participant and gradually satisfies the social need while nearby.
+- NPC-to-NPC encounters record small positive opinion, trust and respect deltas in each agent's bounded SocialMemory. This is an initial interaction signal, not a full conversation, friendship, family, faction or diplomacy model.
+- Added /fl npc inspect <entityUuid> as an on-demand server query for needs, need scores, current behavior and goal motivation, social-memory size, household and settlement. It resolves only a currently loaded NPC in the command dimension and does not poll agents continuously.
+- This is a lightweight first slice. It does not yet negotiate, exchange goods, create obligations or coordinate work. No in-game verification is claimed.

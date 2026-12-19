@@ -28,6 +28,7 @@ public final class ForeverLiveCommands {
 
     public static void register(com.mojang.brigadier.CommandDispatcher<CommandSourceStack> dispatcher) {
         HouseholdCommands.register(dispatcher);
+        NpcInspectionCommands.register(dispatcher);
         dispatcher.register(Commands.literal("fl")
                 .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
                 .then(Commands.literal("npc")
