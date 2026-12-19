@@ -27,6 +27,19 @@ class SettlementMembershipServiceTest {
     }
 
     @Test
+    void repositoryRejectsDuplicatePrimaryMembershipAcrossSettlements() {
+        InMemoryRepository repository = new InMemoryRepository();
+        Settlement first = Settlement.create("Oakford", new WorldPosition("minecraft:overworld", 0, 64, 0), 32);
+        Settlement second = Settlement.create("Pinewatch", new WorldPosition("minecraft:overworld", 200, 64, 0), 32);
+        ActorId resident = ActorId.random();
+        repository.add(first.withResident(resident));
+
+        assertFalse(repository.add(second.withResident(resident)));
+        assertFalse(repository.update(second.withResident(resident)));
+        assertEquals(first.id(), repository.findByResident(resident).orElseThrow().id());
+    }
+
+    @Test
     void leavingRequiresTheCurrentSettlement() {
         InMemoryRepository repository = new InMemoryRepository();
         Settlement settlement = Settlement.create("Oakford", new WorldPosition("minecraft:overworld", 0, 64, 0), 32);
@@ -45,10 +58,13 @@ class SettlementMembershipServiceTest {
         private final List<Settlement> values = new ArrayList<>();
         @Override public boolean add(Settlement settlement) {
             if (findById(settlement.id()).isPresent() || findByName(settlement.name()).isPresent()) return false;
+            if (settlement.residents().stream().anyMatch(id -> findByResident(id).isPresent())) return false;
             values.add(settlement);
             return true;
         }
         @Override public boolean update(Settlement settlement) {
+            if (settlement.residents().stream().anyMatch(id -> findByResident(id)
+                    .filter(owner -> !owner.id().equals(settlement.id())).isPresent())) return false;
             for (int i = 0; i < values.size(); i++) {
                 if (values.get(i).id().equals(settlement.id())) {
                     values.set(i, settlement);

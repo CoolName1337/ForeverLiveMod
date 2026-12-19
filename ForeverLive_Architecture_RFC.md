@@ -723,3 +723,13 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 - Leaving is accepted only for the current settlement. No entity is spawned, despawned, teleported, assigned work or otherwise controlled by membership changes.
 - The repository lookup currently scans the bounded settlement collection. This is an administrative/domain operation, not a per-tick hot path. If profiling shows the need, a resident-to-settlement index can be maintained by the persistence adapter without changing the domain contract.
 - Tests cover idempotent join, duplicate-primary-membership rejection and guarded leave operations.
+
+
+## 28. Primary membership index and repository invariant
+
+- A primary resident membership is unique across all settlements, not merely within an individual `Settlement` set.
+- `SettlementSavedData` maintains a reverse `ActorId -> SettlementId` index. Resident lookup is O(1), avoiding a full scan of every settlement when resolving an agent's primary community.
+- Add/update validate every resident before mutating either the aggregate map or reverse index. Failed operations leave both structures unchanged.
+- Loading older or malformed data with duplicate primary memberships keeps the first valid persisted assignment deterministically and skips conflicting later records. This is a defensive recovery policy, not a replacement for save validation.
+- The index is rebuilt from persisted aggregates at load and is not separately serialized, so the aggregate records remain the source of truth.
+- Unit tests exercise the repository contract for duplicate membership rejection in addition to service-level join/leave behavior.

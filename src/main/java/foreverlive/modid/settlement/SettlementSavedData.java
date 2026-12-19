@@ -59,6 +59,8 @@ public final class SettlementSavedData extends SavedData implements SettlementRe
     );
 
     private final Map<SettlementId, Settlement> entries = new LinkedHashMap<>();
+    /** Reverse index keeps resident membership lookup constant-time outside entity tick paths. */
+    private final Map<ActorId, SettlementId> settlementByResident = new java.util.HashMap<>();
 
     public SettlementSavedData() {
     }
@@ -66,7 +68,15 @@ public final class SettlementSavedData extends SavedData implements SettlementRe
     private SettlementSavedData(List<Entry> stored) {
         for (Entry entry : stored) {
             Settlement settlement = entry.toDomain();
+            // Older/corrupt saves may contain duplicate primary memberships. Keep the first
+            // persisted assignment deterministically rather than creating an ambiguous index.
+            if (entries.containsKey(settlement.id())
+                    || findByName(settlement.name()).isPresent()
+                    || conflictsWithExistingResidents(settlement, null)) {
+                continue;
+            }
             entries.put(settlement.id(), settlement);
+            indexResidents(settlement);
         }
     }
 
@@ -76,20 +86,48 @@ public final class SettlementSavedData extends SavedData implements SettlementRe
 
     @Override
     public boolean add(Settlement settlement) {
-        if (entries.containsKey(settlement.id()) || findByName(settlement.name()).isPresent()) return false;
+        if (entries.containsKey(settlement.id())
+                || findByName(settlement.name()).isPresent()
+                || conflictsWithExistingResidents(settlement, null)) return false;
         entries.put(settlement.id(), settlement);
+        indexResidents(settlement);
         setDirty();
         return true;
     }
 
     @Override
     public boolean update(Settlement settlement) {
-        if (!entries.containsKey(settlement.id())) return false;
+        Settlement previous = entries.get(settlement.id());
+        if (previous == null) return false;
         Optional<Settlement> duplicateName = findByName(settlement.name());
         if (duplicateName.isPresent() && !duplicateName.get().id().equals(settlement.id())) return false;
+        if (conflictsWithExistingResidents(settlement, settlement.id())) return false;
+
+        removeResidentIndex(previous);
         entries.put(settlement.id(), settlement);
+        indexResidents(settlement);
         setDirty();
         return true;
+    }
+
+    private boolean conflictsWithExistingResidents(Settlement candidate, SettlementId ignoredSettlement) {
+        for (ActorId resident : candidate.residents()) {
+            SettlementId owner = settlementByResident.get(resident);
+            if (owner != null && !owner.equals(ignoredSettlement)) return true;
+        }
+        return false;
+    }
+
+    private void indexResidents(Settlement settlement) {
+        for (ActorId resident : settlement.residents()) {
+            settlementByResident.put(resident, settlement.id());
+        }
+    }
+
+    private void removeResidentIndex(Settlement settlement) {
+        for (ActorId resident : settlement.residents()) {
+            settlementByResident.remove(resident, settlement.id());
+        }
     }
 
     @Override
@@ -108,9 +146,8 @@ public final class SettlementSavedData extends SavedData implements SettlementRe
     @Override
     public Optional<Settlement> findByResident(ActorId resident) {
         if (resident == null) return Optional.empty();
-        return entries.values().stream()
-                .filter(value -> value.residents().contains(resident))
-                .findFirst();
+        SettlementId settlementId = settlementByResident.get(resident);
+        return settlementId == null ? Optional.empty() : findById(settlementId);
     }
 
     @Override
