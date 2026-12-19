@@ -33,7 +33,7 @@ public final class WorkOfferBoard {
         if (limit <= 0 || offers.isEmpty()) return List.of();
         List<WorkOffer> result = new ArrayList<>(Math.min(limit, 16));
         for (WorkOffer offer : offers.values()) {
-            if (offer.canBeAcceptedBy(agent, now)) {
+            if (!acceptedOfferContracts.containsKey(offer.id()) && offer.canBeAcceptedBy(agent, now)) {
                 result.add(offer);
                 if (result.size() >= limit) break;
             }

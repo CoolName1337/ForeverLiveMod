@@ -802,3 +802,10 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 - The per-agent query stops as soon as its requested result limit is reached; it no longer materializes an unbounded stream before applying the limit.
 - AgentStatePersistenceAdapter saves and restores the two independent WorkMotivation values. Old NPC saves remain compatible: missing fields receive moderate defaults.
 - The board itself is not yet persisted or automatically connected to active NPC goal selection. Those remain the next integration steps.
+
+
+## 36. Accepted offers are no longer discoverable
+
+- The bounded offer query excludes offers that have already produced an active or historical contract. An accepted opportunity is consumed and cannot continue appearing as an available job.
+- Regression coverage verifies that acceptance removes the offer from discovery as well as preventing a second acceptance.
+- This corrects a behavioral inconsistency found by CI before adding the board to the live NPC decision loop.

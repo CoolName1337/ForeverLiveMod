@@ -41,6 +41,7 @@ class WorkOfferBoardTest {
         assertEquals(EmploymentContract.Status.ACTIVE, accepted.status());
         assertEquals(accepted, board.findActiveContract(WORKER).orElseThrow());
         assertTrue(board.availableTo(WORKER, 21L, 8).isEmpty());
+        assertEquals(0, board.openOfferCount(21L));
         assertTrue(board.accept(offer.id(), WORKER, 21L).isEmpty());
     }
 
