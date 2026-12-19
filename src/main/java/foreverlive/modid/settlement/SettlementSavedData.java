@@ -12,12 +12,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 /** Overworld-scoped persistence adapter; settlement data is not tied to loaded chunks. */
 public final class SettlementSavedData extends SavedData implements SettlementRepository {
@@ -35,9 +33,8 @@ public final class SettlementSavedData extends SavedData implements SettlementRe
         ).apply(instance, Entry::new));
 
         static Entry from(Settlement settlement) {
-            return new Entry(settlement.id().toString(), settlement.name(),
-                    settlement.center().dimension(), settlement.center().x(),
-                    settlement.center().y(), settlement.center().z(),
+            return new Entry(settlement.id().toString(), settlement.name(), settlement.center().dimension(),
+                    settlement.center().x(), settlement.center().y(), settlement.center().z(),
                     settlement.radiusBlocks(),
                     settlement.residents().stream().map(ActorId::toString).toList());
         }
@@ -51,7 +48,8 @@ public final class SettlementSavedData extends SavedData implements SettlementRe
     }
 
     private static final Codec<SettlementSavedData> CODEC = Entry.CODEC.listOf()
-            .xmap(SettlementSavedData::new, data -> data.entries.values().stream().map(Entry::from).toList());
+            .xmap(SettlementSavedData::new,
+                    data -> data.entries.values().stream().map(Entry::from).toList());
 
     private static final SavedDataType<SettlementSavedData> TYPE = new SavedDataType<>(
             Identifier.fromNamespaceAndPath("forever_live", "settlements"),
@@ -78,9 +76,7 @@ public final class SettlementSavedData extends SavedData implements SettlementRe
 
     @Override
     public boolean add(Settlement settlement) {
-        if (entries.containsKey(settlement.id()) || findByName(settlement.name()).isPresent()) {
-            return false;
-        }
+        if (entries.containsKey(settlement.id()) || findByName(settlement.name()).isPresent()) return false;
         entries.put(settlement.id(), settlement);
         setDirty();
         return true;
@@ -90,12 +86,15 @@ public final class SettlementSavedData extends SavedData implements SettlementRe
     public boolean update(Settlement settlement) {
         if (!entries.containsKey(settlement.id())) return false;
         Optional<Settlement> duplicateName = findByName(settlement.name());
-        if (duplicateName.isPresent() && !duplicateName.get().id().equals(settlement.id())) {
-            return false;
-        }
+        if (duplicateName.isPresent() && !duplicateName.get().id().equals(settlement.id())) return false;
         entries.put(settlement.id(), settlement);
         setDirty();
         return true;
+    }
+
+    @Override
+    public Optional<Settlement> findById(SettlementId id) {
+        return Optional.ofNullable(entries.get(id));
     }
 
     @Override
@@ -103,6 +102,14 @@ public final class SettlementSavedData extends SavedData implements SettlementRe
         if (name == null) return Optional.empty();
         return entries.values().stream()
                 .filter(value -> value.name().equalsIgnoreCase(name.trim()))
+                .findFirst();
+    }
+
+    @Override
+    public Optional<Settlement> findByResident(ActorId resident) {
+        if (resident == null) return Optional.empty();
+        return entries.values().stream()
+                .filter(value -> value.residents().contains(resident))
                 .findFirst();
     }
 

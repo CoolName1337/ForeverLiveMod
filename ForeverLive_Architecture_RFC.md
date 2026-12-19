@@ -712,3 +712,14 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 
 Эти системы не должны быть замаскированы под «назначение NPC в поселение». Следующий vertical slice должен связать участника с поселением через явное доменное отношение, а экономические действия — через стимулы и добровольно принимаемые обязательства.
 
+
+
+## 27. Membership coordination: primary community relationship
+
+- `SettlementMembershipService` coordinates the primary settlement membership invariant without becoming a settlement AI or command dispatcher.
+- `SettlementRepository` exposes lookup by stable ID and by resident identity. The Minecraft adapter implements these lookups over its persisted aggregate collection.
+- An agent may have at most one primary settlement membership in this first model. This is deliberately narrower than all social relationships: visitors, traders, guests, employees, household ties, citizenship and allegiance must not be conflated with residence.
+- Joining the same settlement repeatedly is idempotent. Joining another settlement while a primary membership exists is rejected; relocation must be an explicit leave/move workflow rather than an accidental overwrite.
+- Leaving is accepted only for the current settlement. No entity is spawned, despawned, teleported, assigned work or otherwise controlled by membership changes.
+- The repository lookup currently scans the bounded settlement collection. This is an administrative/domain operation, not a per-tick hot path. If profiling shows the need, a resident-to-settlement index can be maintained by the persistence adapter without changing the domain contract.
+- Tests cover idempotent join, duplicate-primary-membership rejection and guarded leave operations.
