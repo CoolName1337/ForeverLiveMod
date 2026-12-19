@@ -784,3 +784,13 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 - Opportunity utility is supplied by the simulation boundary; the pure domain scorer does not inspect Minecraft inventories, entities or world state.
 - The initial default disposition is moderate. Future profile generation and persistence can vary it based on personal history, traits, household obligations, wealth and preferences.
 - This commit adds the scoring seam and tests. It does not yet publish work offers to agents, calculate reward utility from a real offer board, persist the new disposition, or start an activity. Those are the next integration steps.
+
+
+## 34. Work offer board and agreement lifecycle
+
+- WorkOfferBoard is the first domain aggregate coordinating published offers and accepted contracts. It is independent of Minecraft entities, inventories and command APIs.
+- Publishing is idempotent by offer identity. The board exposes a bounded immutable list of currently eligible offers; expired, addressed-to-someone-else and already accepted offers are not available.
+- Acceptance is atomic on the authoritative simulation thread: an offer can be accepted once, and an agent can hold at most one active employment contract in this initial model.
+- Completion and termination close the agreement and release the employee for another offer. Failed transitions do not mutate the board.
+- The one-active-contract rule is an initial invariant, not a permanent limitation. Future contracts may support concurrent household work, gigs, obligations and offices through explicit workload/compatibility rules.
+- This aggregate is currently in-memory domain state. Persistence and Minecraft integration are deliberately separate adapters to be added next; no command or NPC behavior should bypass the board to manufacture contracts directly.
