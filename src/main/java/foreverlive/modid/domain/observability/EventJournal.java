@@ -45,6 +45,16 @@ public final class EventJournal {
         return nextSequence - 1L;
     }
 
+    /** Oldest retained sequence, or the next sequence when the journal is empty. */
+    public synchronized long oldestSequence() {
+        return events.isEmpty() ? nextSequence : events.getFirst().sequence();
+    }
+
+    /** True when a consumer's cursor predates entries already evicted from this bounded journal. */
+    public synchronized boolean hasGapAfter(long sequence) {
+        return !events.isEmpty() && sequence < events.getFirst().sequence() - 1L;
+    }
+
     public synchronized int size() {
         return events.size();
     }
