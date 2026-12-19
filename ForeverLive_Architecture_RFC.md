@@ -743,3 +743,14 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 - Membership operations are administrative relationship changes only. They do not teleport, spawn, despawn, change goals, assign work, or override the NPC's autonomous decision process.
 - This first adapter workflow requires the NPC to be loaded in the current dimension. Cross-dimension/offline agent lookup and reconciliation are deferred until an agent directory/lifecycle port exists.
 - This provides a real in-game vertical slice for settlement membership while keeping command parsing and Entity resolution outside the Domain.
+
+
+## 30. Household Domain: primary domestic association
+
+- `HouseholdId` is stable and independent of display names and Minecraft entities.
+- `Household` records a named association of `ActorId` members. It does not encode kinship, ownership, shared inventory, employment, residence, or authority; these are distinct relationships.
+- `HouseholdRepository` is the persistence port. `HouseholdMembershipService` coordinates at most one primary household per agent. Rejoining the same household is idempotent; a second membership is rejected until explicit leave.
+- Household membership is independent of settlement residency. It does not teleport, spawn, despawn, assign work, or change agent goals.
+- `HouseholdSavedData` persists records in Overworld SavedData and maintains a reverse `ActorId -> HouseholdId` index rebuilt from aggregate records on load.
+- Moderator commands: `/fl household create <name>`, `list`, `inspect <name>`, `join <name> <npcUuid>`, `leave <name> <npcUuid>`. Entity UUID resolves a loaded NPC in the command dimension; only ActorId crosses into Domain.
+- This is an administrative integration slice. Household needs, shared property, pooled resources, kinship, dependants, housing assignment, and household economic decisions are not implemented. No in-game verification is claimed.
