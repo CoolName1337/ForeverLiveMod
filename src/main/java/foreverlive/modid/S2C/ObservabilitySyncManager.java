@@ -74,6 +74,9 @@ public final class ObservabilitySyncManager {
             for (AgentSimulationSnapshot snapshot : observability.readModel().agents()) {
                 agents.add(ObservabilityPayload.from(snapshot));
             }
+            for (SimulationEvent event : journal.readAfter(journal.oldestSequence() - 1L, MAX_EVENTS)) {
+                events.add(ObservabilityPayload.from(event));
+            }
         } else {
             List<SimulationEvent> changes = journal.readAfter(cursor, MAX_EVENTS_PER_PACKET);
             Set<ActorId> changedActors = new LinkedHashSet<>();
@@ -104,7 +107,7 @@ public final class ObservabilitySyncManager {
             for (int start = 0; start < agents.size(); start += MAX_AGENTS_PER_PACKET) {
                 int end = Math.min(start + MAX_AGENTS_PER_PACKET, agents.size());
                 ServerPlayNetworking.send(player, new ObservabilityPayload(
-                        start == 0, latest, agents.subList(start, end), List.of()));
+                        start == 0, latest, agents.subList(start, end), start == 0 ? events : List.of()));
             }
         } else {
             ServerPlayNetworking.send(player, new ObservabilityPayload(full, latest, agents, events));
