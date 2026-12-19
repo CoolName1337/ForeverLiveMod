@@ -14,6 +14,7 @@ import net.minecraft.world.item.Items;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -30,24 +31,37 @@ import java.util.function.BooleanSupplier;
 public final class InventoryResourceStore implements ResourceStore {
     private final SimpleContainer inventory;
     private final BooleanSupplier serverSide;
+    private final Consumer<ResourceSnapshot> snapshotListener;
 
     private long revision;
     private ResourceBundle lastObservedContents;
 
     public InventoryResourceStore(SimpleContainer inventory, BooleanSupplier serverSide) {
+        this(inventory, serverSide, ignored -> {});
+    }
+
+    public InventoryResourceStore(
+            SimpleContainer inventory,
+            BooleanSupplier serverSide,
+            Consumer<ResourceSnapshot> snapshotListener
+    ) {
         this.inventory = Objects.requireNonNull(inventory, "inventory");
         this.serverSide = Objects.requireNonNull(serverSide, "serverSide");
+        this.snapshotListener = Objects.requireNonNull(snapshotListener, "snapshotListener");
     }
 
     @Override
     public ResourceSnapshot snapshot() {
         ensureServerSide();
         ResourceBundle contents = readContents();
-        if (lastObservedContents != null && !lastObservedContents.equals(contents)) {
-            revision++;
-        }
+        boolean changed = lastObservedContents == null
+                ? !contents.isEmpty()
+                : !lastObservedContents.equals(contents);
+        if (changed) revision++;
         lastObservedContents = contents;
-        return new ResourceSnapshot(revision, contents);
+        ResourceSnapshot snapshot = new ResourceSnapshot(revision, contents);
+        if (changed) snapshotListener.accept(snapshot);
+        return snapshot;
     }
 
     @Override
@@ -169,6 +183,7 @@ public final class InventoryResourceStore implements ResourceStore {
     private void markMutated() {
         revision++;
         lastObservedContents = readContents();
+        snapshotListener.accept(new ResourceSnapshot(revision, lastObservedContents));
     }
 
     private void ensureServerSide() {
