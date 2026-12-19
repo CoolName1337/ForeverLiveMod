@@ -19,4 +19,18 @@ public final class SafetyGoalScorer implements GoalScorer {
         if (context.recentlyHurt()) score += 50.0f;
         return Math.min(score, 150.0f);
     }
+
+    @Override
+    public String explain(AgentState agent, GoalScoringContext context, float score) {
+        int hostileCount = 0;
+        int closeHostileCount = 0;
+        for (ObservedActor actor : agent.perception().actors()) {
+            if (!actor.hasCapability("hostile")) continue;
+            hostileCount++;
+            if (actor.distanceSquared() < 16.0) closeHostileCount++;
+        }
+        return "Observed " + hostileCount + " hostile actor(s), " + closeHostileCount
+                + " within 4 blocks" + (context.recentlyHurt() ? "; recent damage adds 50" : "; no recent damage")
+                + "; safety score is capped at 150";
+    }
 }
