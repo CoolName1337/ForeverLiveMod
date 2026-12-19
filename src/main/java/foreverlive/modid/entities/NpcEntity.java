@@ -66,7 +66,14 @@ public class NpcEntity extends PathfinderMob {
     private boolean observabilityRegistered;
     private DecisionTrace lastObservedDecisionTrace;
     private final ResourceStore resourceStore = new InventoryResourceStore(
-            inventory, () -> !level().isClientSide());
+            inventory,
+            () -> !level().isClientSide(),
+            snapshot -> {
+                if (level() instanceof ServerLevel serverLevel) {
+                    ServerSimulationObservability.get(serverLevel).observeAgent(
+                            agentState, getNpcName(), serverLevel.getGameTime(), snapshot);
+                }
+            });
 
     private static final EntityDataAccessor<String> NPC_NAME =
             SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.STRING);
@@ -255,21 +262,27 @@ public class NpcEntity extends PathfinderMob {
         }
     }
     public void pickUpItems() {
-        // Ищем предметы в радиусе 1.5 блоков (чтобы не пылесосило через стены)
-        List<ItemEntity> items = level().getEntitiesOfClass(ItemEntity.class, getBoundingBox().inflate(1.5, 1.0, 1.5));
+        List<ItemEntity> items = level().getEntitiesOfClass(
+                ItemEntity.class, getBoundingBox().inflate(1.5, 1.0, 1.5));
+        boolean inventoryChanged = false;
 
         for (ItemEntity itemEntity : items) {
             ItemStack stack = itemEntity.getItem();
-
-            // Пытаемся засунуть в наш кастомный инвентарь
-            ItemStack remainder = inventory.addItem(stack); // Метод addItem должен быть в твоем классе инвентаря
+            int originalCount = stack.getCount();
+            ItemStack remainder = inventory.addItem(stack);
 
             if (remainder.isEmpty()) {
-                itemEntity.discard(); // Подобрали всё
+                inventoryChanged = true;
+                itemEntity.discard();
                 playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1.5f);
             } else {
-                itemEntity.setItem(remainder); // Если инвентарь забит, часть останется на земле
+                if (remainder.getCount() < originalCount) inventoryChanged = true;
+                itemEntity.setItem(remainder);
             }
+        }
+
+        if (inventoryChanged && !level().isClientSide()) {
+            resourceStore.snapshot();
         }
     }
 
