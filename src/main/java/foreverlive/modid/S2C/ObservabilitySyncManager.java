@@ -74,7 +74,7 @@ public final class ObservabilitySyncManager {
             for (AgentSimulationSnapshot snapshot : observability.readModel().agents()) {
                 agents.add(ObservabilityPayload.from(snapshot));
             }
-            for (SimulationEvent event : journal.readAfter(journal.oldestSequence() - 1L, MAX_EVENTS)) {
+            for (SimulationEvent event : journal.readAfter(journal.oldestSequence() - 1L, MAX_EVENTS_PER_PACKET)) {
                 events.add(ObservabilityPayload.from(event));
             }
         } else {
