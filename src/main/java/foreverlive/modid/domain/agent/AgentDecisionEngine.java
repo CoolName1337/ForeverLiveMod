@@ -48,8 +48,10 @@ public final class AgentDecisionEngine {
                 bestScore = score;
                 bestGoal = candidate;
             }
+            String scorerId = scorer.getClass().getSimpleName();
+            if (scorerId.isBlank()) scorerId = scorer.getClass().getName();
             evaluated.add(new GoalCandidateEvaluation(
-                    candidate, scorer.getClass().getSimpleName(), score, false, explanation));
+                    candidate, scorerId, score, false, explanation));
         }
 
         GoalId selectedGoal = bestGoal;
