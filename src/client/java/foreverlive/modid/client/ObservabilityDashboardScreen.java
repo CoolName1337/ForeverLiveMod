@@ -3,7 +3,8 @@ package foreverlive.modid.client;
 import foreverlive.modid.S2C.ObservabilityPayload;
 import foreverlive.modid.S2C.ObservabilityRequestPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -74,22 +75,24 @@ public final class ObservabilityDashboardScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && mouseX < width * 0.34 && mouseY >= 48 && mouseY < height - 24) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        if (event.button() == 0 && mouseX < width * 0.34 && mouseY >= 48 && mouseY < height - 24) {
             int index = (int) ((mouseY - 48) / 22);
             if (index >= 0 && index < AGENTS.size()) {
                 selectedActor = AGENTS.keySet().stream().skip(index).findFirst().orElse(selectedActor);
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         graphics.fill(0, 0, width, height, 0xE910141B);
         graphics.fill(0, 0, width, 34, 0xFF202A36);
-        graphics.drawString(font, "FOREVERLIVE  /  SIMULATION OBSERVABILITY", 12, 12, 0xFFE7EDF5);
+        drawText(graphics, "FOREVERLIVE  /  SIMULATION OBSERVABILITY", 12, 12, 0xFFE7EDF5);
         graphics.drawString(font, "Loaded agents: " + AGENTS.size() + "   Event cursor: " + cursor,
                 12, 39, 0xFF9EADBD);
 
@@ -168,7 +171,11 @@ public final class ObservabilityDashboardScreen extends Screen {
         }
         graphics.drawString(font, "Read-only dashboard  •  Updates while this screen is open  •  ESC to close",
                 12, height - 10, 0xFF7F8D9B);
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    }
+
+    private void drawText(GuiGraphicsExtractor graphics, String value, int x, int y, int color) {
+        graphics.text(font, value, x, y, color, true);
     }
 
     private static String trim(String value, int max) {
