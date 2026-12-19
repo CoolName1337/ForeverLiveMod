@@ -5,6 +5,8 @@ import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.agent.NeedState;
 import foreverlive.modid.domain.agent.AgentPersonality;
+import foreverlive.modid.domain.economy.resource.ResourceStore;
+import foreverlive.modid.npc.economy.InventoryResourceStore;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryTag;
 import foreverlive.modid.npc.components.proccessing.NeedType;
@@ -56,6 +58,8 @@ public class NpcEntity extends PathfinderMob {
     public final AgentPersonality personality = agentState.personality();
     public final NpcSyncTracker syncTracker = new NpcSyncTracker(this);
     private final SimpleContainer inventory = new SimpleContainer(27);
+    private final ResourceStore resourceStore = new InventoryResourceStore(
+            inventory, () -> !level().isClientSide());
 
     private static final EntityDataAccessor<String> NPC_NAME =
             SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.STRING);
@@ -69,6 +73,14 @@ public class NpcEntity extends PathfinderMob {
 
     public SimpleContainer getInventory(){
         return inventory;
+    }
+
+    /**
+     * Server-authoritative economic view of this NPC's physical inventory.
+     * Call only from the logical server thread.
+     */
+    public ResourceStore resourceStore() {
+        return resourceStore;
     }
 
     public float getNeedThreshold(NeedType type){
