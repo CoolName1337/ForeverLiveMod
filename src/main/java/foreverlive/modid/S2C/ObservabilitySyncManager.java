@@ -98,16 +98,16 @@ public final class ObservabilitySyncManager {
                         changedSnapshots.put(actorId, snapshot));
             }
             for (AgentSimulationSnapshot snapshot : changedSnapshots.values()) {
-                if (agents.size() == MAX_AGENTS_PER_PACKET) break;
                 agents.add(ObservabilityPayload.from(snapshot));
             }
         }
 
-        if (full && agents.size() > MAX_AGENTS_PER_PACKET) {
+        if (agents.size() > MAX_AGENTS_PER_PACKET) {
             for (int start = 0; start < agents.size(); start += MAX_AGENTS_PER_PACKET) {
                 int end = Math.min(start + MAX_AGENTS_PER_PACKET, agents.size());
                 ServerPlayNetworking.send(player, new ObservabilityPayload(
-                        start == 0, latest, agents.subList(start, end), start == 0 ? events : List.of()));
+                        full && start == 0, latest, agents.subList(start, end),
+                        start == 0 ? events : List.of()));
             }
         } else {
             ServerPlayNetworking.send(player, new ObservabilityPayload(full, latest, agents, events));
