@@ -23,8 +23,14 @@ public final class ObservabilitySyncManager {
     public static void request(ServerPlayer player, ObservabilityRequestPayload request) {
         ServerLevel level = player.serverLevel();
         Map<UUID, Long> subscribers = SUBSCRIPTIONS.computeIfAbsent(level, ignored -> new HashMap<>());
-        subscribers.put(player.getUUID(), request.fullSnapshot() ? -1L : Math.max(0L, request.cursor()));
-        send(level, player, subscribers.get(player.getUUID()));
+        if (!request.open()) {
+            subscribers.remove(player.getUUID());
+            if (subscribers.isEmpty()) SUBSCRIPTIONS.remove(level);
+            return;
+        }
+        long cursor = request.fullSnapshot() ? -1L : Math.max(0L, request.cursor());
+        long next = send(level, player, cursor);
+        subscribers.put(player.getUUID(), next);
     }
 
     public static void flush(MinecraftServer server) {
@@ -43,7 +49,7 @@ public final class ObservabilitySyncManager {
                 }
                 long cursor = subscription.getValue();
                 if (cursor < 0L) {
-                    send(level, player, cursor);
+                    subscription.setValue(send(level, player, cursor));
                     continue;
                 }
                 SimulationObservability observability = ServerSimulationObservability.get(level);
