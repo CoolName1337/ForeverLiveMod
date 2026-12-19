@@ -129,4 +129,17 @@ class SimulationObservabilityTest {
         assertEquals(SimulationEventType.RESOURCE_CHANGED,
                 observability.eventJournal().readAfter(1L, 10).getFirst().type());
     }
+
+    @Test
+    void journalSignalsWhenAClientCursorHasExpired() {
+        EventJournal journal = new EventJournal(2);
+        ActorId actorId = ActorId.random();
+        journal.append(1L, actorId, SimulationEventType.AGENT_REGISTERED, "agent", "registered");
+        journal.append(2L, actorId, SimulationEventType.GOAL_CHANGED, "goal", "changed");
+        journal.append(3L, actorId, SimulationEventType.DECISION_CHANGED, "decision", "selected");
+
+        assertTrue(journal.hasGapAfter(0L));
+        assertFalse(journal.hasGapAfter(1L));
+        assertEquals(2L, journal.oldestSequence());
+    }
 }
