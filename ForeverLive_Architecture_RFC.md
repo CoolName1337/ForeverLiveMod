@@ -733,3 +733,13 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 - Loading older or malformed data with duplicate primary memberships keeps the first valid persisted assignment deterministically and skips conflicting later records. This is a defensive recovery policy, not a replacement for save validation.
 - The index is rebuilt from persisted aggregates at load and is not separately serialized, so the aggregate records remain the source of truth.
 - Unit tests exercise the repository contract for duplicate membership rejection in addition to service-level join/leave behavior.
+
+
+## 29. Explicit Minecraft-to-domain membership workflow
+
+- Added moderator commands `/fl settlement join <name> <npcUuid>` and `/fl settlement leave <name> <npcUuid>`.
+- The command resolves a loaded NPC by its Minecraft entity UUID in the command source dimension, then passes only the NPC's stable domain `ActorId` to `SettlementMembershipService`.
+- Minecraft UUID and domain ActorId are deliberately not conflated: the former locates a currently loaded runtime Entity; the latter identifies the persistent agent across runtime materialization.
+- Membership operations are administrative relationship changes only. They do not teleport, spawn, despawn, change goals, assign work, or override the NPC's autonomous decision process.
+- This first adapter workflow requires the NPC to be loaded in the current dimension. Cross-dimension/offline agent lookup and reconciliation are deferred until an agent directory/lifecycle port exists.
+- This provides a real in-game vertical slice for settlement membership while keeping command parsing and Entity resolution outside the Domain.

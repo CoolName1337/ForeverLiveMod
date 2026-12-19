@@ -6,6 +6,8 @@ import com.mojang.brigadier.context.CommandContext;
 import foreverlive.modid.ModEntities;
 import foreverlive.modid.domain.perception.WorldPosition;
 import foreverlive.modid.domain.settlement.Settlement;
+import foreverlive.modid.domain.settlement.SettlementMembershipService;
+import foreverlive.modid.entities.NpcEntity;
 import foreverlive.modid.settlement.SettlementSavedData;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -14,6 +16,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.EntitySpawnReason;
+
+import java.util.UUID;
 
 public final class ForeverLiveCommands {
     private static final int DEFAULT_SETTLEMENT_RADIUS = 32;
@@ -36,6 +40,14 @@ public final class ForeverLiveCommands {
                                 .then(Commands.argument("name", StringArgumentType.greedyString())
                                         .executes(context -> createSettlement(context,
                                                 StringArgumentType.getString(context, "name")))))
+                        .then(Commands.literal("join")
+                                .then(Commands.argument("name", StringArgumentType.word())
+                                        .then(Commands.argument("npcUuid", StringArgumentType.word())
+                                                .executes(context -> changeMembership(context, true)))))
+                        .then(Commands.literal("leave")
+                                .then(Commands.argument("name", StringArgumentType.word())
+                                        .then(Commands.argument("npcUuid", StringArgumentType.word())
+                                                .executes(context -> changeMembership(context, false)))))
                         .then(Commands.literal("list").executes(ForeverLiveCommands::listSettlements))
                         .then(Commands.literal("inspect")
                                 .then(Commands.argument("name", StringArgumentType.greedyString())
@@ -89,6 +101,54 @@ public final class ForeverLiveCommands {
                 + "' [" + settlement.id() + "] at " + center.dimension() + " "
                 + center.x() + " " + center.y() + " " + center.z()
                 + " (radius " + settlement.radiusBlocks() + ")."), true);
+        return 1;
+    }
+
+    /**
+     * Administrative membership operation. It changes a domain relationship only:
+     * it never teleports, spawns, despawns, or assigns work to the NPC.
+     * The UUID argument is the NPC's Minecraft entity UUID; ActorId remains the domain identity.
+     */
+    private static int changeMembership(CommandContext<CommandSourceStack> context, boolean joining) {
+        CommandSourceStack source = context.getSource();
+        String name = StringArgumentType.getString(context, "name");
+        UUID entityUuid;
+        try {
+            entityUuid = UUID.fromString(StringArgumentType.getString(context, "npcUuid"));
+        } catch (IllegalArgumentException exception) {
+            source.sendFailure(Component.literal("Invalid NPC entity UUID."));
+            return 0;
+        }
+
+        var repository = SettlementSavedData.get(source.getServer());
+        var settlement = repository.findByName(name);
+        if (settlement.isEmpty()) {
+            source.sendFailure(Component.literal("Settlement not found: " + name));
+            return 0;
+        }
+
+        var entity = source.getLevel().getEntity(entityUuid);
+        if (!(entity instanceof NpcEntity npc)) {
+            source.sendFailure(Component.literal(
+                    "NPC not found in the current dimension. Use its Minecraft entity UUID."));
+            return 0;
+        }
+
+        SettlementMembershipService membership = new SettlementMembershipService(repository);
+        boolean changed = joining
+                ? membership.join(settlement.get().id(), npc.actorId())
+                : membership.leave(settlement.get().id(), npc.actorId());
+        if (!changed) {
+            source.sendFailure(Component.literal(joining
+                    ? "NPC already belongs to another settlement, or membership could not be saved."
+                    : "NPC is not a member of that settlement."));
+            return 0;
+        }
+
+        source.sendSuccess(() -> Component.literal((joining ? "Added " : "Removed ")
+                + npc.getNpcName() + " (" + npc.actorId() + ") "
+                + (joining ? "to " : "from ") + settlement.get().name()
+                + ". No AI order or teleport was issued."), true);
         return 1;
     }
 
