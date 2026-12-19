@@ -66,4 +66,43 @@ class SimulationObservabilityTest {
 
         assertThrows(UnsupportedOperationException.class, () -> readModel.agents().clear());
     }
+
+    @Test
+    void decisionScoresRefreshReadModelWithoutFloodingTheEventJournal() {
+        ActorId actorId = ActorId.random();
+        AgentState agent = new AgentState(actorId);
+        GoalId work = GoalId.of("goal_work");
+        agent.setActiveGoal(new GoalIntent(work, 20.0f, 10L));
+        SimulationObservability observability = new SimulationObservability(16);
+        observability.observeAgent(agent, "Marek", 10L);
+
+        DecisionTrace first = new DecisionTrace(20L, work, work, work,
+                50.0f, 50.0f, DecisionTrace.Outcome.ALREADY_ACTIVE,
+                java.util.List.of(), "Work remains the active intention");
+        observability.recordDecision(agent, "Marek", first);
+        int eventsAfterFirstDecision = observability.eventJournal().size();
+
+        DecisionTrace refreshed = new DecisionTrace(25L, work, work, work,
+                54.0f, 54.0f, DecisionTrace.Outcome.ALREADY_ACTIVE,
+                java.util.List.of(), "Work remains the active intention");
+        observability.recordDecision(agent, "Marek", refreshed);
+
+        assertEquals(eventsAfterFirstDecision, observability.eventJournal().size());
+        assertEquals(54.0f, observability.readModel().find(actorId).orElseThrow()
+                .latestDecision().preferredScore());
+    }
+
+    @Test
+    void removingAnAgentClearsItsLiveSnapshotAndAddsAnEvent() {
+        ActorId actorId = ActorId.random();
+        AgentState agent = new AgentState(actorId);
+        SimulationObservability observability = new SimulationObservability(8);
+        observability.observeAgent(agent, "Marek", 10L);
+
+        observability.removeAgent(actorId, 20L);
+
+        assertTrue(observability.readModel().find(actorId).isEmpty());
+        assertEquals(SimulationEventType.AGENT_REMOVED,
+                observability.eventJournal().readAfter(1L, 10).getFirst().type());
+    }
 }
