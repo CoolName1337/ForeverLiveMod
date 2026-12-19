@@ -6,10 +6,12 @@ import foreverlive.modid.domain.agent.GoalId;
 import foreverlive.modid.domain.agent.NeedId;
 import foreverlive.modid.domain.agent.NeedState;
 import foreverlive.modid.domain.shared.ActorId;
+import foreverlive.modid.domain.economy.resource.ResourceSnapshot;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Per-simulation observability facade. It receives changes from the simulation
@@ -30,6 +32,12 @@ public final class SimulationObservability {
 
     /** Publish the agent's current domain state. Call on registration and meaningful state updates. */
     public void observeAgent(AgentState agent, String displayName, long gameTime) {
+        observeAgent(agent, displayName, gameTime, null);
+    }
+
+    /** Publish agent state and an optional economic snapshot supplied by its inventory adapter. */
+    public void observeAgent(
+            AgentState agent, String displayName, long gameTime, ResourceSnapshot resourceSnapshot) {
         Objects.requireNonNull(agent, "agent");
         ActorId actorId = agent.id();
         AgentSimulationSnapshot previous = readModel.find(actorId).orElse(null);
@@ -37,9 +45,12 @@ public final class SimulationObservability {
         agent.needs().forEach((id, need) -> needs.put(id, snapshot(need)));
         GoalId activeGoal = agent.activeGoal() == null ? GoalId.IDLE : agent.activeGoal().id();
         DecisionTrace latestDecision = previous == null ? null : previous.latestDecision();
+        Optional<ResourceSnapshot> resources = resourceSnapshot != null
+                ? Optional.of(resourceSnapshot)
+                : previous == null ? Optional.empty() : previous.resources();
 
         AgentSimulationSnapshot current = new AgentSimulationSnapshot(
-                actorId, displayName, needs, activeGoal, latestDecision, gameTime);
+                actorId, displayName, needs, activeGoal, latestDecision, resources, gameTime);
         readModel.upsert(current);
 
         if (previous == null) {
@@ -51,6 +62,14 @@ public final class SimulationObservability {
         if (!previous.activeGoal().equals(activeGoal)) {
             eventJournal.append(gameTime, actorId, SimulationEventType.GOAL_CHANGED,
                     "active_goal", "Active goal changed from " + previous.activeGoal() + " to " + activeGoal);
+        }
+
+        long previousResourceRevision = previous.resources().map(ResourceSnapshot::revision).orElse(-1L);
+        long currentResourceRevision = resources.map(ResourceSnapshot::revision).orElse(-1L);
+        if (currentResourceRevision >= 0L && currentResourceRevision != previousResourceRevision) {
+            eventJournal.append(gameTime, actorId, SimulationEventType.RESOURCE_CHANGED,
+                    "inventory", "Inventory revision changed to " + currentResourceRevision
+                            + "; contents: " + resources.orElseThrow().contents());
         }
 
         for (Map.Entry<NeedId, AgentNeedSnapshot> entry : needs.entrySet()) {
@@ -90,7 +109,7 @@ public final class SimulationObservability {
         DecisionTrace before = previous.latestDecision();
         AgentSimulationSnapshot updated = new AgentSimulationSnapshot(
                 previous.actorId(), previous.displayName(), previous.needs(),
-                trace.activeGoalAfterDecision(), trace, trace.gameTime());
+                trace.activeGoalAfterDecision(), trace, previous.resources(), trace.gameTime());
         readModel.upsert(updated);
 
         boolean meaningfulChange = before == null
