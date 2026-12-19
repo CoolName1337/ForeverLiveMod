@@ -1,16 +1,15 @@
 package foreverlive.modid.client;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
 import foreverlive.modid.ModEntities;
 import foreverlive.modid.S2C.BulkNpcStatePayload;
 import foreverlive.modid.S2C.ObservabilityPayload;
 import foreverlive.modid.entities.NpcEntity;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRenderers;
-import net.minecraft.commands.Commands;
 import net.minecraft.world.entity.Entity;
 
 public class ForeverliveClient implements ClientModInitializer {
@@ -34,8 +33,8 @@ public class ForeverliveClient implements ClientModInitializer {
 
         // Client-only command; it opens diagnostics but cannot issue NPC behavior commands.
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
-                dispatcher.register(Commands.literal("foreverlive")
-                        .then(Commands.literal("dashboard").executes(context -> {
+                dispatcher.register(ClientCommandManager.literal("foreverlive")
+                        .then(ClientCommandManager.literal("dashboard").executes(context -> {
                             Minecraft.getInstance().setScreen(new ObservabilityDashboardScreen());
                             return 1;
                         }))));
