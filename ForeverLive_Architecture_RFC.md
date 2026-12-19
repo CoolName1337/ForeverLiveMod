@@ -763,3 +763,15 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 - NPC-to-NPC encounters record small positive opinion, trust and respect deltas in each agent's bounded SocialMemory. This is an initial interaction signal, not a full conversation, friendship, family, faction or diplomacy model.
 - Added /fl npc inspect <entityUuid> as an on-demand server query for needs, need scores, current behavior and goal motivation, social-memory size, household and settlement. It resolves only a currently loaded NPC in the command dimension and does not poll agents continuously.
 - This is a lightweight first slice. It does not yet negotiate, exchange goods, create obligations or coordinate work. No in-game verification is claimed.
+
+
+## 32. Work offers and voluntary employment: first domain contract
+
+- A work offer is a proposal with an employer, an optional named candidate, an activity identity, compensation and a validity window. It is not an instruction and does not alter an agent's current goal.
+- WorkActivityId is an extensible namespaced identity, not a closed profession enum. The same agent can accept different activities over time; activity does not define the agent's kind or permanently assigned role.
+- An offer can be public or addressed to one agent. Acceptance is valid only within its time window, by an eligible agent other than the employer.
+- EmploymentContract is created from an accepted offer and preserves the agreed activity and compensation. Completion and termination are explicit immutable lifecycle transitions; a closed agreement cannot be closed again.
+- The initial employer identity is ActorId to provide a concrete individual-to-individual contract. Organization-backed employers, offices/authority and collective budgets are separate future relationships; they must not be encoded as NPC subclasses or a profession enum.
+- Compensation uses the existing ResourceBundle vocabulary. This does not yet implement a currency, ownership transfer, escrow, payment settlement or a labor market.
+- This commit adds pure domain contracts and unit tests only. Offers are not yet persisted, surfaced to NPC decision-making or executable in Minecraft. The next vertical slice must connect offer evaluation to individual motivation, allow acceptance/refusal without forced behavior, and then bind accepted activities to concrete work execution through Minecraft adapters.
+- Settlement population remains neutral: populating Oakford does not assign employment or roles.
