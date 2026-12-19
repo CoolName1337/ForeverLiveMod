@@ -18,6 +18,8 @@ import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.EntitySpawnReason;
 
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class ForeverLiveCommands {
     private static final int DEFAULT_SETTLEMENT_RADIUS = 32;
@@ -42,6 +44,12 @@ public final class ForeverLiveCommands {
                                 .then(Commands.argument("name", StringArgumentType.greedyString())
                                         .executes(context -> createSettlement(context,
                                                 StringArgumentType.getString(context, "name")))))
+                        .then(Commands.literal("populate")
+                                .then(Commands.argument("name", StringArgumentType.word())
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1, MAX_NPC_SPAWN_COUNT))
+                                                .executes(context -> populateSettlement(context,
+                                                        StringArgumentType.getString(context, "name"),
+                                                        IntegerArgumentType.getInteger(context, "count"))))))
                         .then(Commands.literal("join")
                                 .then(Commands.argument("name", StringArgumentType.word())
                                         .then(Commands.argument("npcUuid", StringArgumentType.word())
@@ -63,18 +71,67 @@ public final class ForeverLiveCommands {
         BlockPos origin = BlockPos.containing(source.getPosition().x, source.getPosition().y,
                 source.getPosition().z);
         int spawned = 0;
+        List<String> spawnedIds = new ArrayList<>();
 
         for (int i = 0; i < count; i++) {
             int xOffset = i == 0 ? 0 : ((i - 1) % 5) - 2;
             int zOffset = i == 0 ? 0 : ((i - 1) / 5) - 3;
-            if (ModEntities.NPC.spawn(level, origin.offset(xOffset, 0, zOffset),
-                    EntitySpawnReason.COMMAND) != null) {
+            NpcEntity npc = ModEntities.NPC.spawn(level, origin.offset(xOffset, 0, zOffset),
+                    EntitySpawnReason.COMMAND);
+            if (npc != null) {
                 spawned++;
+                spawnedIds.add(npc.getUUID().toString());
             }
         }
 
         int result = spawned;
-        source.sendSuccess(() -> Component.literal("Spawned " + result + " / " + count + " NPC(s)."), true);
+        source.sendSuccess(() -> Component.literal("Spawned " + result + " / " + count
+                + " NPC(s). Entity UUIDs: " + String.join(", ", spawnedIds)), true);
+        return spawned;
+    }
+
+
+    /**
+     * Creates a small, immediately observable settlement population. This only establishes
+     * residence; it deliberately does not assign jobs or override individual goals.
+     */
+    private static int populateSettlement(CommandContext<CommandSourceStack> context, String name, int count) {
+        CommandSourceStack source = context.getSource();
+        var repository = SettlementSavedData.get(source.getServer());
+        var settlement = repository.findByName(name);
+        if (settlement.isEmpty()) {
+            source.sendFailure(Component.literal("Settlement not found: " + name));
+            return 0;
+        }
+        var value = settlement.get();
+        ServerLevel level = source.getLevel();
+        if (!level.dimension().identifier().toString().equals(value.center().dimension())) {
+            source.sendFailure(Component.literal("Travel to the settlement's dimension before populating it."));
+            return 0;
+        }
+
+        SettlementMembershipService membership = new SettlementMembershipService(repository);
+        int spawned = 0;
+        List<String> ids = new ArrayList<>();
+        BlockPos center = new BlockPos(value.center().x(), value.center().y(), value.center().z());
+        for (int i = 0; i < count; i++) {
+            int xOffset = ((i % 6) - 2) * 2;
+            int zOffset = ((i / 6) - 2) * 2;
+            NpcEntity npc = ModEntities.NPC.spawn(level, center.offset(xOffset, 0, zOffset),
+                    EntitySpawnReason.COMMAND);
+            if (npc == null) continue;
+            if (!membership.join(value.id(), npc.actorId())) {
+                npc.discard();
+                continue;
+            }
+            spawned++;
+            ids.add(npc.getUUID().toString());
+        }
+
+        int result = spawned;
+        source.sendSuccess(() -> Component.literal("Populated " + value.name() + ": "
+                + result + " / " + count + " resident NPC(s). They remain autonomous; no jobs were forced. "
+                + "Entity UUIDs: " + String.join(", ", ids)), true);
         return spawned;
     }
 
