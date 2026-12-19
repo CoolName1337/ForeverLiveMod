@@ -27,6 +27,8 @@ public final class ObservabilityDashboardScreen extends Screen {
         if (payload.fullSnapshot()) {
             AGENTS.clear();
             EVENTS.clear();
+            selectedActor = null;
+            cursor = payload.cursor();
         }
         for (ObservabilityPayload.AgentData agent : payload.agents()) {
             AGENTS.put(agent.actorId(), agent);
@@ -40,7 +42,7 @@ public final class ObservabilityDashboardScreen extends Screen {
             EVENTS.addLast(event);
             while (EVENTS.size() > 80) EVENTS.removeFirst();
         }
-        cursor = Math.max(cursor, payload.cursor());
+        if (!payload.fullSnapshot()) cursor = Math.max(cursor, payload.cursor());
         if (selectedActor == null && !AGENTS.isEmpty()) selectedActor = AGENTS.keySet().iterator().next();
     }
 
