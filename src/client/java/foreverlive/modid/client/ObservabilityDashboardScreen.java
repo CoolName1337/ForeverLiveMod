@@ -46,7 +46,6 @@ public final class ObservabilityDashboardScreen extends Screen {
         }
         if (!payload.fullSnapshot()) cursor = Math.max(cursor, payload.cursor());
         if (selectedActor == null && !AGENTS.isEmpty()) selectedActor = AGENTS.keySet().iterator().next();
-        agentScroll = Math.min(agentScroll, Math.max(0, AGENTS.size() - visibleRows()));
     }
 
     @Override
@@ -106,6 +105,7 @@ public final class ObservabilityDashboardScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        agentScroll = Math.min(agentScroll, Math.max(0, AGENTS.size() - visibleRows()));
         graphics.fill(0, 0, width, height, 0xE910141B);
         graphics.fill(0, 0, width, 34, 0xFF202A36);
         drawText(graphics, "FOREVERLIVE  /  SIMULATION OBSERVABILITY", 12, 12, 0xFFE7EDF5);
