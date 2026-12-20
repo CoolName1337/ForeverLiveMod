@@ -35,4 +35,17 @@ class IntentBoardTest {
   Intent intent=Intent.create(ActorId.random(),"need.food","obtain_food","",10,1,0); IntentBoard board=new IntentBoard();
   assertThrows(IllegalArgumentException.class,()->board.restore(List.of(intent,intent)));
  }
+ @Test void snapshotCanBeRestoredWithoutLosingLifecycleOrMotivation() {
+  ActorId owner=ActorId.random(); IntentBoard original=new IntentBoard();
+  Intent active=original.raise(Intent.create(owner,"need.food","obtain_food","Hungry",72,10,500));
+  original.transition(active.id(),IntentStatus.SUSPENDED,20);
+  Intent completed=original.raise(Intent.create(owner,"personal.goal","build_home","Long term",35,12,0));
+  original.transition(completed.id(),IntentStatus.COMPLETED,30);
+  IntentBoard restored=new IntentBoard();
+  restored.restore(original.all());
+  assertEquals(original.all(),restored.all());
+  assertEquals(IntentStatus.SUSPENDED,restored.find(active.id()).orElseThrow().status());
+  assertEquals(72.0f,restored.find(active.id()).orElseThrow().motivation());
+ }
+
 }
