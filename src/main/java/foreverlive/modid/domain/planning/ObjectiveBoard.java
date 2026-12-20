@@ -6,11 +6,19 @@ public final class ObjectiveBoard {
  private final Map<ObjectiveId,Objective> objectives=new LinkedHashMap<>();
  public Optional<Objective> find(ObjectiveId id){return Optional.ofNullable(objectives.get(Objects.requireNonNull(id)));}
  public List<Objective> all(){return objectives.values().stream().sorted(Comparator.comparingLong(Objective::createdAt).thenComparing(o->o.id().toString())).toList();}
+ public List<Objective> childrenOf(ObjectiveId parent){return objectives.values().stream().filter(o->Objects.equals(o.parentId(),parent)).toList();}
+ public List<Objective> roots(){return objectives.values().stream().filter(o->o.parentId()==null).toList();}
  public List<Objective> active(){return objectives.values().stream().filter(o->o.status()==ObjectiveStatus.ACTIVE)
   .sorted(Comparator.comparingDouble(Objective::priority).reversed().thenComparingLong(Objective::createdAt)).toList();}
  /** Deduplicates equivalent non-terminal objectives for the same owner and parent. */
  public Objective raise(Objective candidate){
   Objects.requireNonNull(candidate); if(objectives.containsKey(candidate.id()))throw new IllegalArgumentException("Duplicate objective id");
+  if(candidate.parentId()!=null){
+   Objective parent=objectives.get(candidate.parentId());
+   if(parent==null)throw new IllegalArgumentException("Parent objective is not on this agent's board");
+   if(!parent.ownerId().equals(candidate.ownerId()))throw new IllegalArgumentException("Parent objective belongs to another agent");
+   if(parent.status().isTerminal())throw new IllegalStateException("Cannot add a child to a terminal objective");
+  }
   Optional<Objective> existing=objectives.values().stream().filter(o->!o.status().isTerminal())
    .filter(o->o.ownerId().equals(candidate.ownerId())&&Objects.equals(o.parentId(),candidate.parentId())
     &&o.desiredOutcome().equals(candidate.desiredOutcome())).findFirst();

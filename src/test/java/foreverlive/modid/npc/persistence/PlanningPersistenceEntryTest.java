@@ -1,15 +1,18 @@
 package foreverlive.modid.npc.persistence;
 import foreverlive.modid.domain.planning.*;
+import foreverlive.modid.domain.intent.IntentId;
 import foreverlive.modid.domain.shared.ActorId;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 class PlanningPersistenceEntryTest{
- @Test void objectiveRoundTripsAllFields(){
-  Objective o=Objective.create(ActorId.random(),null,"Expand wheat production","wheat-output:increase",
+ @Test void objectiveRoundTripsAllFieldsIncludingSourceIntentAndParent(){
+  ActorId owner=ActorId.random();
+  Objective parent=Objective.create(owner,null,"Grow food","food:more","",PlanningHorizon.STRATEGIC,90,10,500);
+  Objective source=Objective.create(owner,parent.id(),IntentId.create(),"Expand wheat production","wheat-output:increase",
    "Forecast indicates future demand",PlanningHorizon.STRATEGIC,87.5f,100,500).withStatus(ObjectiveStatus.SUSPENDED,200);
-  assertEquals(o,ObjectivePersistenceEntry.from(o).toDomain());
+  assertEquals(source,ObjectivePersistenceEntry.from(source).toDomain());
  }
  @Test void planRoundTripsStepsDependenciesAndStatuses(){
   Plan p=Plan.draft(ActorId.random(),ObjectiveId.create(),"Establish new field",List.of(
