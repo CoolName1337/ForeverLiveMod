@@ -98,7 +98,8 @@ public class NpcBrain {
 
         NeedType winner = resolveGoal(evaluation.bestGoalId());
         GoalId incumbentGoal = goalIdFor(currentActiveGoal == null ? NeedType.IDLE : currentActiveGoal);
-        if (winner == NeedType.HUNGER && currentActiveGoal != NeedType.HUNGER && worldTime < hungerRetryAfterTick) {
+        if (winner == NeedType.HUNGER && currentActiveGoal != NeedType.HUNGER
+                && worldTime < hungerRetryAfterTick && !hasKnownFoodSource()) {
             lastDecisionTrace = new DecisionTrace(worldTime, incumbentGoal, evaluation.bestGoalId(), incumbentGoal,
                     evaluation.bestScore(), evaluation.currentGoalScore(), DecisionTrace.Outcome.HELD_BY_HYSTERESIS,
                     evaluation.candidates(), "Food acquisition is temporarily backed off after no known source was available");
@@ -173,6 +174,17 @@ public class NpcBrain {
             if (goalIdFor(type).equals(goalId)) return type;
         }
         return NeedType.IDLE;
+    }
+
+    private boolean hasKnownFoodSource() {
+        return npc.memory.getBest(foreverlive.modid.npc.components.memory.MemoryCategory.DROP,
+                        foreverlive.modid.npc.components.memory.MemoryTag.FOOD).isPresent()
+                || npc.memory.getBest(foreverlive.modid.npc.components.memory.MemoryCategory.BLOCKS,
+                        foreverlive.modid.npc.components.memory.MemoryTag.BERRY_BUSH,
+                        foreverlive.modid.npc.components.memory.MemoryTag.FOOD).isPresent()
+                || npc.memory.getAllByCategory(foreverlive.modid.npc.components.memory.MemoryCategory.BLOCKS).stream()
+                        .anyMatch(entry -> entry.hasTag(foreverlive.modid.npc.components.memory.MemoryTag.CHEST)
+                                && !entry.hasTag(foreverlive.modid.npc.components.memory.MemoryTag.EMPTY_FOOD));
     }
 
     private void startBehavior(NeedType type, float score) {
