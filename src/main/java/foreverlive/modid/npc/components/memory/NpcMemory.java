@@ -234,6 +234,8 @@ public class NpcMemory {
     }
 
     public List<MemoryEntry> getAllByCategory(MemoryCategory category){
+        long now = npc.level().getGameTime();
+        storage.get(category).removeIf(entry -> entry.isExpired(now));
         return readOnlyStorage.get(category);
     }
     public void tick(long currentTick) {
@@ -241,6 +243,7 @@ public class NpcMemory {
         for (List<MemoryEntry> list : storage.values()) {
             list.removeIf(e -> e.isExpired(currentTick));
         }
+        persistentFacts.entrySet().removeIf(entry -> entry.getValue().isExpired(currentTick));
         // L0 выметаем только если сенсоры долго не работали (страховка)
         if ((currentTick - lastScanTick) > 100) {
             nearestEntities.clear();
