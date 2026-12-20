@@ -113,8 +113,9 @@ public final class TakeFoodFromContainerActionPort implements AgentActionPort {
             source.shrink(inserted);
             container.setChanged();
             npc.getInventory().setChanged();
+            MemoryTag stockTag = hasFood(container) ? MemoryTag.FOOD : MemoryTag.EMPTY_FOOD;
             npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, target,
-                    STOCK_KNOWLEDGE_TTL, MemoryTag.CHEST, MemoryTag.FOOD);
+                    STOCK_KNOWLEDGE_TTL, MemoryTag.CHEST, stockTag);
             npc.resourceStore().snapshot();
             dispatcher.complete(activeAction, now,
                     "Transferred " + inserted + " food item(s) from container at " + target);
@@ -145,6 +146,14 @@ public final class TakeFoodFromContainerActionPort implements AgentActionPort {
                 .filter(pos -> !attemptedTargets.contains(pos.asLong()) && isKnownContainer(pos))
                 .min(java.util.Comparator.comparingDouble(npc.blockPosition()::distSqr))
                 .orElse(null);
+    }
+
+    private boolean hasFood(Container container) {
+        for (int slot = 0; slot < container.getContainerSize(); slot++) {
+            var stack = container.getItem(slot);
+            if (!stack.isEmpty() && stack.has(DataComponents.FOOD)) return true;
+        }
+        return false;
     }
 
     private boolean isKnownContainer(BlockPos pos) {

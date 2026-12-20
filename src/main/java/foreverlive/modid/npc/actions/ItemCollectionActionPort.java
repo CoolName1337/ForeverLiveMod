@@ -121,7 +121,11 @@ public final class ItemCollectionActionPort implements AgentActionPort {
         }
 
         target.getItem().shrink(inserted);
-        if (target.getItem().isEmpty()) target.discard();
+        if (target.getItem().isEmpty()) {
+            UUID collectedEntityId = target.getUUID();
+            target.discard();
+            npc.memory.forgetEntity(MemoryCategory.DROP, collectedEntityId);
+        }
         npc.getInventory().setChanged();
         npc.resourceStore().snapshot();
 
