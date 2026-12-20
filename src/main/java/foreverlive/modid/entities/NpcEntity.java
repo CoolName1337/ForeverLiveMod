@@ -153,7 +153,12 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     public boolean startAction(AgentAction action, long now, String reason) {
         if (activeRuntimeAction != null && activeRuntimeAction.status() == AgentAction.Status.RUNNING) return false;
         boolean dispatched = actionDispatcher.start(action, now, reason);
-        if (!dispatched) return false;
+        if (!dispatched) {
+            if (action.status() == AgentAction.Status.FAILED) {
+                recordActionEvent(action, SimulationEventType.ACTION_FAILED, now, action.explanation());
+            }
+            return false;
+        }
         if (action.status() != AgentAction.Status.RUNNING) {
             SimulationEventType eventType = action.status() == AgentAction.Status.FAILED
                     ? SimulationEventType.ACTION_FAILED : null;

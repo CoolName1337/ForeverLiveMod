@@ -66,13 +66,6 @@ class AgentActionDispatcherTest {
     private static final class FakePort implements AgentActionPort {
         int starts;
         int ticks;
-        @Override public boolean canExecute(AgentAction action) { return true; }
-        @Override public void start(AgentAction action) { starts++; }
-        @Override public void tick(AgentAction action) { ticks++; }
-        @Override public void stop(AgentAction action, String reason) { }
-    }    private static final class FakePort implements AgentActionPort {
-        int starts;
-        int ticks;
         int stops;
         boolean failOnStart;
         boolean failOnTick;
