@@ -19,6 +19,24 @@ public final class AgentState{
  public AgentState(ActorId id){this.id=Objects.requireNonNull(id);}
  public ActorId id(){return id;}public AgentPersonality personality(){return personality;}public AgentMemory memory(){return memory;}
  public IntentBoard intents(){return intents;}public ObjectiveBoard objectives(){return objectives;}public PlanBoard plans(){return plans;}
+ /** Register an objective only when its owner and optional source intent belong to this agent. */
+ public Objective raiseObjective(Objective objective){
+  Objects.requireNonNull(objective);
+  if(!id.equals(objective.ownerId()))throw new IllegalArgumentException("Objective belongs to another agent");
+  if(objective.sourceIntentId()!=null){
+   var source=intents.find(objective.sourceIntentId()).orElseThrow(()->new IllegalArgumentException("Unknown source intent"));
+   if(!source.ownerId().equals(id))throw new IllegalArgumentException("Source intent belongs to another agent");
+  }
+  return objectives.raise(objective);
+ }
+ /** A plan must reference one of this agent's non-terminal objectives. */
+ public Plan addPlan(Plan plan){
+  Objects.requireNonNull(plan);
+  if(!id.equals(plan.ownerId()))throw new IllegalArgumentException("Plan belongs to another agent");
+  Objective objective=objectives.find(plan.objectiveId()).orElseThrow(()->new IllegalArgumentException("Unknown objective"));
+  if(objective.status().isTerminal())throw new IllegalStateException("Cannot plan a terminal objective");
+  return plans.add(plan);
+ }
  public GoalIntent activeGoal(){return activeGoal;}public void setActiveGoal(GoalIntent goal){activeGoal=goal;}
  public PerceptionSnapshot perception(){return perception;}
  public void updatePerception(PerceptionSnapshot snapshot){perception=Objects.requireNonNull(snapshot);}
