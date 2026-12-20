@@ -123,6 +123,30 @@ class WorkExecutionEscrowTest {
         assertEquals(WorkProject.Status.COMPLETED, project.status());
     }
 
+    @Test
+    void agentChoosesHighestUtilityFundedOfferWithoutExternalAssignment() {
+        ActorId worker = ActorId.random();
+        ActorId lowIssuer = ActorId.random();
+        ActorId highIssuer = ActorId.random();
+        WorkOffer low = offer(lowIssuer, ResourceBundle.empty(), ResourceBundle.of(Map.of(COIN, 2L)));
+        WorkOffer high = offer(highIssuer, ResourceBundle.empty(), ResourceBundle.of(Map.of(COIN, 5L)));
+        WorkOfferBoard board = new WorkOfferBoard();
+        board.post(low, 0L);
+        board.post(high, 0L);
+        MemoryStore workerStore = new MemoryStore(Map.of());
+        MemoryStore lowStore = new MemoryStore(Map.of(COIN, 2L));
+        MemoryStore highStore = new MemoryStore(Map.of(COIN, 5L));
+        Map<ActorId, ResourceStore> issuers = Map.of(lowIssuer, lowStore, highIssuer, highStore);
+        WorkExecutionService service = new WorkExecutionService(board, new WorkOfferEvaluator());
+
+        WorkAssignment chosen = service.considerBestOffer(new AgentState(worker), workerStore,
+                id -> java.util.Optional.ofNullable(issuers.get(id)), 10L).orElseThrow();
+
+        assertEquals(high.id(), chosen.contract().offer().id());
+        assertEquals(0L, highStore.snapshot().contents().amountOf(COIN));
+        assertEquals(2L, lowStore.snapshot().contents().amountOf(COIN));
+    }
+
     private static WorkOffer offer(ActorId issuer, ResourceBundle materials, ResourceBundle reward) {
         return new WorkOffer(WorkOfferId.random(), issuer, "action_woodcut", "Gather wood",
                 "Harvest nearby logs", materials, reward, 0L, 1_000L);
