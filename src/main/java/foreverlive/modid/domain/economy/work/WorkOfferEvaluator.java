@@ -2,16 +2,27 @@ package foreverlive.modid.domain.economy.work;
 
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.agent.NeedState;
+import foreverlive.modid.domain.economy.resource.ResourcePriceBook;
 import foreverlive.modid.domain.economy.resource.ResourceSnapshot;
 
 import java.util.Objects;
 
 /**
- * Utility-based offer evaluation. This policy advises an agent; it never accepts
- * an offer or assigns work. The caller supplies the current contract constraint.
+ * Utility-based offer evaluation. It advises an agent; it never accepts an offer
+ * or assigns work. Economic value is compared in common exchange-value units,
+ * not by adding incomparable item counts.
  */
 public final class WorkOfferEvaluator {
     private static final float MINIMUM_ACCEPTANCE_SCORE = 1.0f;
+    private final ResourcePriceBook prices;
+
+    public WorkOfferEvaluator() {
+        this(new ResourcePriceBook());
+    }
+
+    public WorkOfferEvaluator(ResourcePriceBook prices) {
+        this.prices = Objects.requireNonNull(prices, "prices");
+    }
 
     public WorkOfferEvaluation evaluate(
             AgentState agent,
@@ -33,27 +44,32 @@ public final class WorkOfferEvaluator {
                     "Required materials are missing; available inventory does not cover the offer's material cost");
         }
 
-        double rewardUnits = offer.reward().amounts().values().stream()
-                .mapToDouble(Long::doubleValue).sum();
-        double materialUnits = offer.requiredMaterials().amounts().values().stream()
-                .mapToDouble(Long::doubleValue).sum();
+        double rewardValue = prices.valueOf(offer.reward());
+        double materialCost = prices.valueOf(offer.requiredMaterials());
+        double netValue = rewardValue - materialCost;
+        if (netValue <= 0.0) {
+            return new WorkOfferEvaluation(offer.id(), 0.0f, false, true,
+                    "Offer has no positive net exchange value: reward "
+                            + format(rewardValue) + " minus material opportunity cost "
+                            + format(materialCost));
+        }
 
-        // Urgent needs increase the value of earning resources, but do not force acceptance.
+        // Personal need pressure raises the marginal value of earning resources,
+        // but an offer remains optional and can still be rejected.
         float needPressure = 0.0f;
         for (NeedState need : agent.needs().values()) {
             needPressure = Math.max(needPressure, need.getScore());
         }
         float urgencyMultiplier = 1.0f + Math.min(1.0f, needPressure / 100.0f);
         float moodMultiplier = 0.9f + agent.personality().getMood() / 500.0f;
-        float materialPenalty = (float) Math.min(0.75, materialUnits / Math.max(1.0, rewardUnits) * 0.25);
-        float score = (float) Math.min(1000.0,
-                Math.max(0.0, rewardUnits * urgencyMultiplier * moodMultiplier * (1.0f - materialPenalty)));
+        float score = (float) Math.min(1000.0, netValue * urgencyMultiplier * moodMultiplier);
 
         boolean acceptable = score >= MINIMUM_ACCEPTANCE_SCORE;
-        String explanation = "Reward value " + format(rewardUnits)
-                + ", need pressure " + format(needPressure)
+        String explanation = "Reward value " + format(rewardValue)
+                + ", material opportunity cost " + format(materialCost)
+                + ", net exchange value " + format(netValue)
+                + ", personal need pressure " + format(needPressure)
                 + ", mood " + format(agent.personality().getMood())
-                + ", material cost " + format(materialUnits)
                 + "; calculated utility " + format(score)
                 + (acceptable ? " meets the acceptance threshold" : " is below the acceptance threshold");
         return new WorkOfferEvaluation(offer.id(), score, acceptable, true, explanation);
