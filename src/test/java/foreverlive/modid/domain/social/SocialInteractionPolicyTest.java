@@ -36,6 +36,23 @@ class SocialInteractionPolicyTest {
     }
 
     @Test
+    void meetingAndConversationCreateSmallDirectionalRelationshipChanges() {
+        ActorId observer = ActorId.random();
+        ActorId subject = ActorId.random();
+        RelationshipGraph graph = new RelationshipGraph();
+
+        SocialInteractionPolicy.apply(new SocialInteractionEvent(
+                observer, subject, SocialInteractionEvent.Kind.MET, 10L), graph);
+        SocialInteractionPolicy.apply(new SocialInteractionEvent(
+                observer, subject, SocialInteractionEvent.Kind.TALKED, 20L), graph);
+
+        assertEquals(3.0f, graph.find(observer, subject, RelationshipType.TRUST).orElseThrow().strength());
+        assertEquals(3.0f, graph.find(observer, subject, RelationshipType.AFFECTION).orElseThrow().strength());
+        assertEquals(1.0f, graph.find(observer, subject, RelationshipType.RESPECT).orElseThrow().strength());
+        assertTrue(graph.find(subject, observer, RelationshipType.TRUST).isEmpty());
+    }
+
+    @Test
     void graphRestoresAnImmutableSnapshot() {
         ActorId first = ActorId.random();
         ActorId second = ActorId.random();
