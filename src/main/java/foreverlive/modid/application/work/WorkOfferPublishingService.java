@@ -55,9 +55,8 @@ public final class WorkOfferPublishingService {
         }
         long totalRequired = Math.multiplyExact(unitsPerWorker, workerSlots);
         if (project.remaining(output) < totalRequired) return Optional.empty();
-        if (!issuerResources.snapshot().contains(Objects.requireNonNull(reward, "reward"))) {
-            return Optional.empty();
-        }
+        ResourceBundle totalReward = multiply(Objects.requireNonNull(reward, "reward"), workerSlots);
+        if (!issuerResources.snapshot().contains(totalReward)) return Optional.empty();
 
         WorkOffer offer = new WorkOffer(WorkOfferId.random(), issuer, task.value(), title, description,
                 ResourceBundle.empty(), ResourceBundle.of(java.util.Map.of(output, unitsPerWorker)),
@@ -66,6 +65,12 @@ public final class WorkOfferPublishingService {
         return Optional.of(offer);
     }
 
+    private static ResourceBundle multiply(ResourceBundle bundle, int multiplier) {
+        if (bundle.isEmpty()) return ResourceBundle.empty();
+        java.util.Map<ResourceId, Long> amounts = new java.util.LinkedHashMap<>();
+        bundle.amounts().forEach((id, amount) -> amounts.put(id, Math.multiplyExact(amount, multiplier)));
+        return ResourceBundle.of(amounts);
+    }
     /** Publish a privately funded construction job; the worker supplies its listed materials. */
     public Optional<WorkOffer> postConstructionOffer(
             ActorId issuer,
