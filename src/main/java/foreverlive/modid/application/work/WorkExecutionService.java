@@ -73,7 +73,7 @@ public final class WorkExecutionService {
         if (action.status() != AgentAction.Status.COMPLETED) {
             throw new IllegalStateException("Work action must be completed by its executor before contract completion");
         }
-        contract.complete(action.actorId(), now);
+        contract.complete(action.actorId(), now, outcome);
         // The issuer is the observer: the worker's fulfilled promise becomes social evidence.
         SocialInteractionPolicy.apply(new SocialInteractionEvent(
                 contract.issuerId(), contract.workerId(), SocialInteractionEvent.Kind.COOPERATED, now),
