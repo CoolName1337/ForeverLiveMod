@@ -87,7 +87,7 @@ public final class WorkMarketSavedData extends SavedData {
 
     private record ContractEntry(
             String id, String offerId, String worker, long acceptedAt,
-            String status, long finishedAt, String outcome
+            String status, long finishedAt, String outcome, boolean materialsReleased
     ) {
         private static final Codec<ContractEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.STRING.fieldOf("id").forGetter(ContractEntry::id),
@@ -96,18 +96,21 @@ public final class WorkMarketSavedData extends SavedData {
                 Codec.LONG.fieldOf("accepted_at").forGetter(ContractEntry::acceptedAt),
                 Codec.STRING.fieldOf("status").forGetter(ContractEntry::status),
                 Codec.LONG.fieldOf("finished_at").forGetter(ContractEntry::finishedAt),
-                Codec.STRING.fieldOf("outcome").forGetter(ContractEntry::outcome)
+                Codec.STRING.fieldOf("outcome").forGetter(ContractEntry::outcome),
+                Codec.BOOL.optionalFieldOf("materials_released", false).forGetter(ContractEntry::materialsReleased)
         ).apply(instance, ContractEntry::new));
 
         static ContractEntry from(WorkContract contract) {
             return new ContractEntry(contract.id().value().toString(),
                     contract.offer().id().value().toString(), contract.workerId().toString(),
-                    contract.acceptedAt(), contract.status().name(), contract.finishedAt(), contract.outcome());
+                    contract.acceptedAt(), contract.status().name(), contract.finishedAt(), contract.outcome(),
+                    contract.materialsReleased());
         }
 
         WorkContract toDomain(WorkOffer offer) {
             return WorkContract.restore(new WorkContractId(UUID.fromString(id)), offer,
-                    ActorId.parse(worker), acceptedAt, WorkContract.Status.valueOf(status), finishedAt, outcome);
+                    ActorId.parse(worker), acceptedAt, WorkContract.Status.valueOf(status), finishedAt, outcome,
+                    materialsReleased);
         }
     }
 
