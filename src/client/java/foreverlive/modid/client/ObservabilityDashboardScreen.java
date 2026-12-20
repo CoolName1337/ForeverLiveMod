@@ -30,6 +30,7 @@ public final class ObservabilityDashboardScreen extends Screen {
     private int createTemplate;
     private int createAmountIndex = 1;
     private int createRewardIndex = 0;
+    private int createRewardAmountIndex = 1;
     private static final long[] PROJECT_AMOUNTS = {16L, 32L, 64L, 128L};
     private static final String[] REWARD_ITEMS = {"minecraft:emerald", "minecraft:bread", "minecraft:apple", "minecraft:oak_log"};
     private static final long[] REWARD_AMOUNTS = {1L, 2L, 4L};
@@ -178,6 +179,7 @@ public final class ObservabilityDashboardScreen extends Screen {
             if (y >= 190 && y < 234) { createTemplate = (createTemplate + 1) % 2; return true; }
             if (y >= 254 && y < 282) { createAmountIndex = (createAmountIndex + 1) % PROJECT_AMOUNTS.length; return true; }
             if (y >= 300 && y < 330) { createRewardIndex = (createRewardIndex + 1) % REWARD_ITEMS.length; return true; }
+            if (y >= 330 && y < 356) { createRewardAmountIndex = (createRewardAmountIndex + 1) % REWARD_AMOUNTS.length; return true; }
             if (y >= height - 62 && y < height - 28) { createProject(); return true; }
         } else if (view == View.PROJECT) {
             if (y >= 64 && y < 84) {
@@ -203,7 +205,7 @@ public final class ObservabilityDashboardScreen extends Screen {
     private void createProject() {
         if (minecraft == null || minecraft.getConnection() == null || selectedActor == null) return;
         String reward = REWARD_ITEMS[createRewardIndex];
-        long rewardAmount = REWARD_AMOUNTS[createAmountIndex % REWARD_AMOUNTS.length];
+        long rewardAmount = REWARD_AMOUNTS[createRewardAmountIndex];
         ClientPlayNetworking.send(new foreverlive.modid.S2C.WorkProjectCreatePayload(
                 selectedActor, createTemplate, PROJECT_AMOUNTS[createAmountIndex], reward, rewardAmount));
         view = View.BOARD;
@@ -366,16 +368,13 @@ public final class ObservabilityDashboardScreen extends Screen {
         draw(g, "ЦЕЛЕВОЕ КОЛИЧЕСТВО  (нажми, чтобы сменить)", 18, 258, 0xFF8FB6D8);
         draw(g, PROJECT_AMOUNTS[createAmountIndex] + " шт.", 30, 274, 0xFFD5DDE6);
         draw(g, "ОПЛАТА РАБОТНИКУ  (нажми, чтобы сменить предмет)", 18, 306, 0xFF8FB6D8);
-        draw(g, REWARD_ITEMS[createRewardIndex] + " × " + REWARD_AMOUNTS[createAmountIndex % REWARD_AMOUNTS.length]
-                + " за контракт", 30, 322, 0xFFD5DDE6);
-        draw(g, "Основатель должен иметь оплату в инвентаре. Если средств не хватит, проект всё равно",
-                18, 354, 0xFF9EADBD);
-        draw(g, "создастся, но предложение работы не появится. NPC принимают решения самостоятельно.",
-                18, 368, 0xFF9EADBD);
-        draw(g, "Другие доступные действия: строительство убежища/костра и перевозка ресурсов.",
-                18, 394, 0xFF9EADBD);
-        draw(g, "Пока они доступны как отдельные контракты, а не как шаблоны проектов.",
-                18, 408, 0xFF9EADBD);
+        draw(g, REWARD_ITEMS[createRewardIndex], 30, 322, 0xFFD5DDE6);
+        draw(g, "РАЗМЕР ОПЛАТЫ ЗА КОНТРАКТ  (нажми, чтобы сменить)", 18, 340, 0xFF8FB6D8);
+        draw(g, REWARD_AMOUNTS[createRewardAmountIndex] + " шт.", 30, 356, 0xFFD5DDE6);
+        draw(g, "Основатель должен иметь выбранную оплату в инвентаре. Если средств не хватит,",
+                18, 386, 0xFF9EADBD);
+        draw(g, "проект всё равно создастся, но предложение работы не появится. NPC решают сами.",
+                18, 400, 0xFF9EADBD);
         g.fill(18, height - 62, width - 18, height - 28, 0xFF2E604C);
         draw(g, "СОЗДАТЬ ПРОЕКТ И ОПУБЛИКОВАТЬ ОПЛАЧЕННУЮ РАБОТУ", 30, height - 49, 0xFFFFFFFF);
     }
