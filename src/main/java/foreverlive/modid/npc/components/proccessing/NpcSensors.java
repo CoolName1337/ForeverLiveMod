@@ -7,6 +7,7 @@ import foreverlive.modid.domain.perception.WorldPosition;
 import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryTag;
+import foreverlive.modid.npc.social.ServerSocialInteractionAdapter;
 import foreverlive.modid.entities.NpcEntity;
 import foreverlive.modid.npc.BrainController;
 import net.minecraft.core.BlockPos;
@@ -81,6 +82,13 @@ public class NpcSensors {
             entities = entities.subList(0, 20);
         }
 
+        // Preserve the previous observation set before publishing this perception pass.
+        // A newly perceived NPC is a meeting event; staying in range does not
+        // generate a new event every sensor tick.
+        java.util.Set<ActorId> previouslyObserved = npc.agentState().perception().actors().stream()
+                .map(ObservedActor::id)
+                .collect(java.util.stream.Collectors.toSet());
+
         npc.memory.updateL0(entities);
         updateDomainPerception(entities);
 
@@ -96,8 +104,12 @@ public class NpcSensors {
                         npc.memory.rememberEntity(MemoryCategory.DROP, e.blockPosition(), e.getUUID(), MemoryTag.ITEM, MemoryTag.FOOD);
                     }
                 }
-            } else if (e instanceof NpcEntity) {
+            } else if (e instanceof NpcEntity otherNpc) {
                 npc.memory.rememberEntity(MemoryCategory.SOCIAL, e.blockPosition(), e.getUUID(), MemoryTag.NPC);
+                if (!previouslyObserved.contains(otherNpc.actorId())
+                        && npc.level() instanceof ServerLevel serverLevel) {
+                    ServerSocialInteractionAdapter.recordMeeting(serverLevel, npc, otherNpc);
+                }
             }
         }
     }
