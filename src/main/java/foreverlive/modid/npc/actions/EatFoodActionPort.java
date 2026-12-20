@@ -5,7 +5,6 @@ import foreverlive.modid.application.action.AgentActionPort;
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
 import foreverlive.modid.entities.NpcEntity;
-import foreverlive.modid.npc.components.proccessing.NeedType;
 import foreverlive.modid.npc.logic.NpcUtils;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.sounds.SoundEvents;
@@ -40,7 +39,6 @@ public final class EatFoodActionPort implements AgentActionPort {
         startedAt = npc.level().getGameTime();
         lastSoundAt = startedAt;
         npc.getNavigation().stop();
-        npc.getLookControl().setLookAt(npc.getX(), npc.getEyeY(), npc.getZ() + 1.0);
     }
 
     @Override
