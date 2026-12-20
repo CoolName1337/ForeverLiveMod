@@ -46,6 +46,10 @@ public final class BehaviorActionPort implements AgentActionPort {
         if (behavior == null) throw new IllegalStateException("Behavior action was not started");
         behavior.onUpdate(npc);
         if (behavior == activeBehavior && behavior.isFinished(npc)) {
+            // Completion is terminal too: release behavior-owned Minecraft state (sleep pose,
+            // look targets, threat references) before the action leaves the runtime.
+            activeBehavior = null;
+            behavior.onStop(npc);
             dispatcher.complete(action, npc.level().getGameTime(),
                     needType.name().toLowerCase() + " behavior completed");
         }
