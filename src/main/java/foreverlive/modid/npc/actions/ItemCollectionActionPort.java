@@ -108,6 +108,8 @@ public final class ItemCollectionActionPort implements AgentActionPort {
     }
 
     private void collectFromTarget(long now) {
+        String itemName = target.getItem().getHoverName().getString();
+        var sourcePosition = target.blockPosition();
         var offered = target.getItem().copy();
         int offeredCount = offered.getCount();
         var remainder = npc.getInventory().addItem(offered);
@@ -125,8 +127,8 @@ public final class ItemCollectionActionPort implements AgentActionPort {
 
         String category = collectFood ? "food" : "drink";
         dispatcher.complete(activeAction, now,
-                "Collected " + inserted + " " + target.getItem().getHoverName().getString()
-                        + " item(s) from " + target.blockPosition() + " into the NPC inventory");
+                "Collected " + inserted + " " + itemName
+                        + " item(s) from " + sourcePosition + " into the NPC inventory");
         clear();
     }
 
