@@ -3,6 +3,7 @@ package foreverlive.modid;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import foreverlive.modid.S2C.BulkNpcStatePayload;
+import foreverlive.modid.commands.ForeverLiveCommands;
 import foreverlive.modid.S2C.NpcSyncManager;
 import foreverlive.modid.npc.SyncCategory;
 import foreverlive.modid.config.ModConfig;
@@ -11,6 +12,7 @@ import foreverlive.modid.npc.components.memory.MemoryTag;
 import net.fabricmc.api.ModInitializer;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
@@ -47,6 +49,9 @@ public class Foreverlive implements ModInitializer {
 	public void onInitialize() {
 		LOGGER.info("Let's get it");
 		loadConfig();
+
+		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+				ForeverLiveCommands.register(dispatcher));
 
 		ModEntities.NPC.toString();
 		MemoryTag.ENTITY.toString();

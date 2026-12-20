@@ -3,7 +3,7 @@
 **Статус:** Living RFC — architecture baseline implemented in part; next gameplay phase pending discussion  
 **Дата аудита:** 19 декабря 2026  
 **Репозиторий:** [CoolName1337/ForeverLiveMod](https://github.com/CoolName1337/ForeverLiveMod)  
-**Актуальная ветка реализации:** `architecture/agent-ai-foundation` (PR #2 открыт; изменения ещё не влиты в `main`)
+**Актуальная рабочая ветка реализации:** `feature/settlement-domain-commands` (изменения развиваются поверх открытых PR #2 и #3; `main` не изменяется)
 
  > RFC обновлён по фактическому состоянию ветки `architecture/agent-ai-foundation` на commit `a87ebb07125793f6908831ad6e715aca4b628379`. Реализация находится в открытом PR #2 и ещё не влита в `main`. Исторический аудит `main` ниже следует читать как снимок до текущего этапа; актуальный статус реализации приведён в разделе 3.5. CI для последнего commit на момент обновления ещё выполнялся.
 
@@ -572,7 +572,7 @@ Household, population, жильё, потребление, территория,
 
 ## Приложение B. Ограничения аудита
 
-Аудит выполнен по публичному содержимому ветки `main` и доступным файлам GitHub на момент проверки. Не выполнялись локальная сборка, запуск Minecraft, нагрузочный тест, heap/thread dump и dedicated-server compatibility test. Не проверялись незакоммиченные изменения, приватные ветки и локальные файлы разработчика. Все утверждения «не найдено» относятся только к проверенному дереву исходников. Исторический аудит `main` остаётся снимком на дату первоначальной проверки; актуальные факты о реализации сверены с веткой `architecture/agent-ai-foundation`. Roadmap после Phase 1 содержит предлагаемые направления, а не реализованный функционал.
+Аудит выполнен по публичному содержимому ветки `main` и доступным файлам GitHub на момент проверки. Не выполнялись локальная сборка, запуск Minecraft, нагрузочный тест, heap/thread dump и dedicated-server compatibility test. Не проверялись незакоммиченные изменения, приватные ветки и локальные файлы разработчика. Все утверждения «не найдено» относятся только к проверенному дереву исходников. Исторический аудит `main` остаётся снимком на дату первоначальной проверки; актуальные факты о реализации сверяются с рабочими feature-ветками и открытыми PR. Roadmap после Phase 1 содержит предлагаемые направления, а не реализованный функционал.
 
 ## 22. Экономическое ядро: базовые контракты (Phase 1)
 
@@ -644,3 +644,168 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 - Состояние задания пока не сохраняется между unload/reload; persistence work orders добавим вместе с их доменным владельцем.
 - Проверка производительности сейчас обеспечивается фиксированным бюджетом поиска и редкой частотой обновления; нагрузочное профилирование остаётся обязательным перед масштабированием.
 
+
+
+## 25. Индивидуальная автономия и коллективное действие
+
+Это архитектурный инвариант симуляции, а не временное правило поведения.
+
+- NPC не является исполнителем, чья автономия включается или выключается управляющей системой. У агента всегда есть собственные потребности, материальные интересы, личные цели, знания, возможности и социальные обязательства.
+- Поселение не является «AI-командиром». Оно представляет устойчивый социальный агрегат, возникающий из совместной деятельности людей и созданных ими институтов.
+- Governance формирует общественные приоритеты, бюджеты, правила и предложения. Оно не подменяет индивидуальный выбор агента.
+- Трудовые отношения строятся через предложения работы, условия, вознаграждение, обязательства и договоры. NPC должен иметь возможность принять, отклонить или попытаться изменить предложение.
+- Коллективные проекты могут достигаться через взаимную выгоду, сотрудничество, репутацию, родственные/общественные обязательства и, если это допускает модель общества, властное принуждение. Принуждение — отдельное отношение власти, а не скрытый режим поведения по умолчанию.
+- Профессии и социальные роли не являются типами AI и не ограничивают базовые действия. Они влияют на доступные полномочия, знания, стимулы, специализацию и ответственность.
+
+### 25.1 Три взаимодействующих уровня
+
+1. **Individual:** потребности, мотивация, личные цели, навыки, знания, имущество, отношения и решения конкретного агента.
+2. **Social / Economic:** владение, обмен, найм, контракты, домохозяйства, организации, конкуренция и сотрудничество.
+3. **Collective / Governance:** общие ресурсы, общественные проекты, правила, бюджеты, институты и политическая власть.
+
+Ни один уровень не должен поглощать остальные. Коллективные потребности влияют на среду стимулов и возможностей, а индивидуальные решения формируют фактическое состояние поселения.
+
+### 25.2 Границы будущих доменов
+
+- `settlement` — идентичность, территория/местоположение, состав сообщества и жизненный цикл поселения.
+- `economy` — товары, запасы, стоимость, обмен и материальные потоки.
+- `ownership` — права владения, пользования, доступа и распоряжения.
+- `employment` — предложения работы, найм, условия и обязательства.
+- `organization` — устойчивые объединения людей и общие активы.
+- `governance` — коллективные решения, полномочия, общественные бюджеты и институты.
+- `motivation` / `planning` — индивидуальная оценка возможностей и выбор действий.
+
+Это границы ответственности, а не требование создать все подсистемы заранее. Новые контракты вводятся вместе с работающим сценарием, который их использует.
+
+## 26. Settlement Domain: первый фундамент
+
+### 26.1 Доменная модель
+
+- `SettlementId` — устойчивый UUID поселения; имя не является идентификатором.
+- `Settlement` — доменный агрегат с именем, dimension-qualified центром, радиусом и множеством участников `ActorId`.
+- Членство изменяется иммутабельными операциями `withResident` / `withoutResident`; NPC остаётся самостоятельным `AgentState`, а не частью внутреннего списка команд поселения.
+- `SettlementRepository` — порт хранения; доменная модель не зависит от SavedData, Minecraft Level или Entity.
+- Первичная геометрия — центр и радиус. Это ориентир/граница области поселения, а не претензия на полноценный кадастр участков или систему собственности.
+
+### 26.2 Minecraft persistence adapter
+
+- `SettlementSavedData` реализует repository port поверх Minecraft SavedData и хранится в Overworld data storage, поэтому записи доступны независимо от текущего измерения.
+- В записи сохраняются UUID, имя, измерение, центр, радиус и ActorId участников.
+- Домен не хранит ссылку на ServerLevel, Chunk или Entity; выгрузка чанков не удаляет поселение.
+- Текущая версия не материализует жителей автоматически и не восстанавливает отсутствующих NPC: lifecycle/reconciliation агентов будет отдельным этапом.
+
+### 26.3 Команды первого среза
+
+- `/fl npc spawn [count]` — создать от 1 до 32 NPC рядом с источником команды через штатный EntityType spawn pipeline.
+- `/fl settlement create <name>` — создать доменную запись в текущем измерении и позиции источника команды; начальный радиус 32 блока.
+- `/fl settlement list` — показать до 20 первых записей и общее число.
+- `/fl settlement inspect <name>` — показать идентичность, измерение, центр, радиус и число участников.
+- Команды требуют moderator permission. Они являются административными инструментами разработки, а не интерфейсом будущего управления обществом.
+
+### 26.4 Что намеренно не реализовано
+
+- Автоматическое присоединение NPC к поселению, поиск ближайшего поселения и переселение.
+- Домохозяйства, здания как объекты владения, участки, права собственности и доступ.
+- Governance, лидерство, должности, бюджеты и общественные решения.
+- Work opportunities, employment, contracts, labor market и work orders.
+- Генерация физической деревни из строительных NBT-фрагментов.
+
+Эти системы не должны быть замаскированы под «назначение NPC в поселение». Следующий vertical slice должен связать участника с поселением через явное доменное отношение, а экономические действия — через стимулы и добровольно принимаемые обязательства.
+
+
+
+## 27. Membership coordination: primary community relationship
+
+- `SettlementMembershipService` coordinates the primary settlement membership invariant without becoming a settlement AI or command dispatcher.
+- `SettlementRepository` exposes lookup by stable ID and by resident identity. The Minecraft adapter implements these lookups over its persisted aggregate collection.
+- An agent may have at most one primary settlement membership in this first model. This is deliberately narrower than all social relationships: visitors, traders, guests, employees, household ties, citizenship and allegiance must not be conflated with residence.
+- Joining the same settlement repeatedly is idempotent. Joining another settlement while a primary membership exists is rejected; relocation must be an explicit leave/move workflow rather than an accidental overwrite.
+- Leaving is accepted only for the current settlement. No entity is spawned, despawned, teleported, assigned work or otherwise controlled by membership changes.
+- The repository lookup currently scans the bounded settlement collection. This is an administrative/domain operation, not a per-tick hot path. If profiling shows the need, a resident-to-settlement index can be maintained by the persistence adapter without changing the domain contract.
+- Tests cover idempotent join, duplicate-primary-membership rejection and guarded leave operations.
+
+
+## 28. Primary membership index and repository invariant
+
+- A primary resident membership is unique across all settlements, not merely within an individual `Settlement` set.
+- `SettlementSavedData` maintains a reverse `ActorId -> SettlementId` index. Resident lookup is O(1), avoiding a full scan of every settlement when resolving an agent's primary community.
+- Add/update validate every resident before mutating either the aggregate map or reverse index. Failed operations leave both structures unchanged.
+- Loading older or malformed data with duplicate primary memberships keeps the first valid persisted assignment deterministically and skips conflicting later records. This is a defensive recovery policy, not a replacement for save validation.
+- The index is rebuilt from persisted aggregates at load and is not separately serialized, so the aggregate records remain the source of truth.
+- Unit tests exercise the repository contract for duplicate membership rejection in addition to service-level join/leave behavior.
+
+
+## 29. Explicit Minecraft-to-domain membership workflow
+
+- Added moderator commands `/fl settlement join <name> <npcUuid>` and `/fl settlement leave <name> <npcUuid>`.
+- The command resolves a loaded NPC by its Minecraft entity UUID in the command source dimension, then passes only the NPC's stable domain `ActorId` to `SettlementMembershipService`.
+- Minecraft UUID and domain ActorId are deliberately not conflated: the former locates a currently loaded runtime Entity; the latter identifies the persistent agent across runtime materialization.
+- Membership operations are administrative relationship changes only. They do not teleport, spawn, despawn, change goals, assign work, or override the NPC's autonomous decision process.
+- This first adapter workflow requires the NPC to be loaded in the current dimension. Cross-dimension/offline agent lookup and reconciliation are deferred until an agent directory/lifecycle port exists.
+- This provides a real in-game vertical slice for settlement membership while keeping command parsing and Entity resolution outside the Domain.
+
+
+## 30. Household Domain: primary domestic association
+
+- `HouseholdId` is stable and independent of display names and Minecraft entities.
+- `Household` records a named association of `ActorId` members. It does not encode kinship, ownership, shared inventory, employment, residence, or authority; these are distinct relationships.
+- `HouseholdRepository` is the persistence port. `HouseholdMembershipService` coordinates at most one primary household per agent. Rejoining the same household is idempotent; a second membership is rejected until explicit leave.
+- Household membership is independent of settlement residency. It does not teleport, spawn, despawn, assign work, or change agent goals.
+- `HouseholdSavedData` persists records in Overworld SavedData and maintains a reverse `ActorId -> HouseholdId` index rebuilt from aggregate records on load.
+- Moderator commands: `/fl household create <name>`, `list`, `inspect <name>`, `join <name> <npcUuid>`, `leave <name> <npcUuid>`. Entity UUID resolves a loaded NPC in the command dimension; only ActorId crosses into Domain.
+- This is an administrative integration slice. Household needs, shared property, pooled resources, kinship, dependants, housing assignment, and household economic decisions are not implemented. No in-game verification is claimed.
+
+
+## 31. Social need and first in-world interaction loop
+
+- SOCIAL now decays over domain time and has a configurable default priority, threshold and rate. Survival and safety goals can preempt it through the shared decision engine.
+- The Minecraft behavior adapter searches the bounded local perception list for a nearby NPC or player, approaches with vanilla navigation, looks toward the participant and gradually satisfies the social need while nearby.
+- NPC-to-NPC encounters record small positive opinion, trust and respect deltas in each agent's bounded SocialMemory. This is an initial interaction signal, not a full conversation, friendship, family, faction or diplomacy model.
+- Added /fl npc inspect <entityUuid> as an on-demand server query for needs, need scores, current behavior and goal motivation, social-memory size, household and settlement. It resolves only a currently loaded NPC in the command dimension and does not poll agents continuously.
+- This is a lightweight first slice. It does not yet negotiate, exchange goods, create obligations or coordinate work. No in-game verification is claimed.
+
+
+## 32. Work offers and voluntary employment: first domain contract
+
+- A work offer is a proposal with an employer, an optional named candidate, an activity identity, compensation and a validity window. It is not an instruction and does not alter an agent's current goal.
+- WorkActivityId is an extensible namespaced identity, not a closed profession enum. The same agent can accept different activities over time; activity does not define the agent's kind or permanently assigned role.
+- An offer can be public or addressed to one agent. Acceptance is valid only within its time window, by an eligible agent other than the employer.
+- EmploymentContract is created from an accepted offer and preserves the agreed activity and compensation. Completion and termination are explicit immutable lifecycle transitions; a closed agreement cannot be closed again.
+- The initial employer identity is ActorId to provide a concrete individual-to-individual contract. Organization-backed employers, offices/authority and collective budgets are separate future relationships; they must not be encoded as NPC subclasses or a profession enum.
+- Compensation uses the existing ResourceBundle vocabulary. This does not yet implement a currency, ownership transfer, escrow, payment settlement or a labor market.
+- This commit adds pure domain contracts and unit tests only. Offers are not yet persisted, surfaced to NPC decision-making or executable in Minecraft. The next vertical slice must connect offer evaluation to individual motivation, allow acceptance/refusal without forced behavior, and then bind accepted activities to concrete work execution through Minecraft adapters.
+- Settlement population remains neutral: populating Oakford does not assign employment or roles.
+
+
+## 33. Individual economic motivation
+
+- Each agent owns a WorkMotivation value with independent need-for-income and willingness dimensions. This is individual state, not a job, profession, social class or role assignment.
+- WorkGoalScorer considers the work goal only when the decision context contains a non-zero utility for an actual opportunity. An agent with no available offer does not wander aimlessly in search of a hard-coded job.
+- Opportunity utility is supplied by the simulation boundary; the pure domain scorer does not inspect Minecraft inventories, entities or world state.
+- The initial default disposition is moderate. Future profile generation and persistence can vary it based on personal history, traits, household obligations, wealth and preferences.
+- This commit adds the scoring seam and tests. It does not yet publish work offers to agents, calculate reward utility from a real offer board, persist the new disposition, or start an activity. Those are the next integration steps.
+
+
+## 34. Work offer board and agreement lifecycle
+
+- WorkOfferBoard is the first domain aggregate coordinating published offers and accepted contracts. It is independent of Minecraft entities, inventories and command APIs.
+- Publishing is idempotent by offer identity. The board exposes a bounded immutable list of currently eligible offers; expired, addressed-to-someone-else and already accepted offers are not available.
+- Acceptance is atomic on the authoritative simulation thread: an offer can be accepted once, and an agent can hold at most one active employment contract in this initial model.
+- Completion and termination close the agreement and release the employee for another offer. Failed transitions do not mutate the board.
+- The one-active-contract rule is an initial invariant, not a permanent limitation. Future contracts may support concurrent household work, gigs, obligations and offices through explicit workload/compatibility rules.
+- This aggregate is currently in-memory domain state. Persistence and Minecraft integration are deliberately separate adapters to be added next; no command or NPC behavior should bypass the board to manufacture contracts directly.
+
+
+## 35. Work opportunity query bounds and agent persistence
+
+- WorkOfferBoard now has a hard maximum of 1,024 published offers and rejects additional publication rather than allowing unbounded growth.
+- The per-agent query stops as soon as its requested result limit is reached; it no longer materializes an unbounded stream before applying the limit.
+- AgentStatePersistenceAdapter saves and restores the two independent WorkMotivation values. Old NPC saves remain compatible: missing fields receive moderate defaults.
+- The board itself is not yet persisted or automatically connected to active NPC goal selection. Those remain the next integration steps.
+
+
+## 36. Accepted offers are no longer discoverable
+
+- The bounded offer query excludes offers that have already produced an active or historical contract. An accepted opportunity is consumed and cannot continue appearing as an available job.
+- Regression coverage verifies that acceptance removes the offer from discovery as well as preventing a second acceptance.
+- This corrects a behavioral inconsistency found by CI before adding the board to the live NPC decision loop.

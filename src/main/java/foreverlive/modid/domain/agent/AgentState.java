@@ -20,6 +20,7 @@ public final class AgentState {
     private final SocialMemory socialMemory = new SocialMemory();
     private final AgentMemory memory = new AgentMemory();
     private GoalIntent activeGoal;
+    private WorkMotivation workMotivation = new WorkMotivation(50.0f, 50.0f);
     private PerceptionSnapshot perception = PerceptionSnapshot.empty();
 
     public AgentState(ActorId id) { this.id = Objects.requireNonNull(id, "id"); }
@@ -28,6 +29,10 @@ public final class AgentState {
     public SocialMemory socialMemory() { return socialMemory; }
     public AgentMemory memory() { return memory; }
     public GoalIntent activeGoal() { return activeGoal; }
+    public WorkMotivation workMotivation() { return workMotivation; }
+    public void setWorkMotivation(WorkMotivation motivation) {
+        workMotivation = Objects.requireNonNull(motivation, "motivation");
+    }
     public void setActiveGoal(GoalIntent goal) { activeGoal = goal; }
     public PerceptionSnapshot perception() { return perception; }
 
