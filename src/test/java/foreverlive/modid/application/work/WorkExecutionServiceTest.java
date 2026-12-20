@@ -1,6 +1,10 @@
 package foreverlive.modid.application.work;
 
 import foreverlive.modid.domain.agent.AgentState;
+import foreverlive.modid.domain.action.ActionType;
+import foreverlive.modid.domain.action.AgentAction;
+import foreverlive.modid.application.action.AgentActionDispatcher;
+import foreverlive.modid.application.action.AgentActionPort;
 import foreverlive.modid.domain.economy.resource.ResourceBundle;
 import foreverlive.modid.domain.economy.resource.ResourceId;
 import foreverlive.modid.domain.economy.resource.ResourceSnapshot;
@@ -35,8 +39,10 @@ class WorkExecutionServiceTest {
         assertEquals(assignment.contract().id(), assignment.action().contractId());
         assertEquals(worker, assignment.action().actorId());
 
-        assignment.action().start(11L, "Executor started");
-        assignment.action().complete(25L, "Wood delivered");
+        AgentActionDispatcher dispatcher = new AgentActionDispatcher();
+        dispatcher.register(ActionType.WOODCUT, new FakePort());
+        assertTrue(service.start(assignment, dispatcher, 11L));
+        dispatcher.complete(assignment.action(), 25L, "Wood delivered");
         RelationshipGraph graph = new RelationshipGraph();
         service.complete(assignment, 25L, "Wood delivered", graph);
 
@@ -44,5 +50,12 @@ class WorkExecutionServiceTest {
         assertEquals("COMPLETED", assignment.action().status().name());
         assertEquals(5.0f, graph.find(issuer, worker, RelationshipType.TRUST).orElseThrow().strength());
         assertEquals(3.0f, graph.find(issuer, worker, RelationshipType.RESPECT).orElseThrow().strength());
+    }
+
+    private static final class FakePort implements AgentActionPort {
+        @Override public boolean canExecute(AgentAction action) { return true; }
+        @Override public void start(AgentAction action) { }
+        @Override public void tick(AgentAction action) { }
+        @Override public void stop(AgentAction action, String reason) { }
     }
 }
