@@ -176,7 +176,13 @@ public final class WorkExecutionService {
         }
         try {
             if (assignment.escrow() != null) {
-                assignment.escrow().releaseMaterials();
+                try {
+                    assignment.escrow().releaseMaterials();
+                } catch (IllegalStateException inventoryFull) {
+                    // Keep the funded contract active. The worker may retry when
+                    // personal inventory space becomes available.
+                    return false;
+                }
                 assignment.contract().markMaterialsReleased(assignment.contract().workerId());
             }
             boolean started = runtime.start(assignment.action(), now,
