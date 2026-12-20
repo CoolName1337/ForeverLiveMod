@@ -54,7 +54,6 @@ public final class ObservabilityDashboardScreen extends Screen {
                 AGENTS.remove(event.actorId());
                 if (event.actorId().equals(selectedActor)) {
                     selectedActor = null;
-                    if (View.NPC == null) { /* keep the view transition local to the screen */ }
                 }
             }
         }
@@ -138,7 +137,7 @@ public final class ObservabilityDashboardScreen extends Screen {
                     return true;
                 }
             }
-            if (y >= height - 24 && selectedActor != null && selectedOfferId != null) {
+            if (y >= height - 42 && y < height - 18 && selectedActor != null && selectedOfferId != null) {
                 askSelectedNpc();
                 return true;
             }
