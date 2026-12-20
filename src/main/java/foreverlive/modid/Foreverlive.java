@@ -112,10 +112,10 @@ public class Foreverlive implements ModInitializer {
 		var duration = Commands.argument("durationTicks",
 				LongArgumentType.longArg(20, 72000)).then(title);
 		var rewardUnits = Commands.argument("rewardUnits",
-				net.minecraft.commands.arguments.LongArgumentType.longArg(1, 4096)).then(duration);
+				LongArgumentType.longArg(1, 4096)).then(duration);
 		var reward = Commands.argument("reward", StringArgumentType.word()).then(rewardUnits);
 		var units = Commands.argument("units",
-				net.minecraft.commands.arguments.LongArgumentType.longArg(1, 4096)).then(reward);
+				LongArgumentType.longArg(1, 4096)).then(reward);
 		var output = Commands.argument("output", StringArgumentType.word()).then(units);
 		var task = Commands.argument("task", StringArgumentType.word()).then(output);
 		var issuer = Commands.argument("issuer", StringArgumentType.word()).then(task);
@@ -172,9 +172,9 @@ public class Foreverlive implements ModInitializer {
 				StringArgumentType.getString(context, "output"));
 		var rewardId = new foreverlive.modid.domain.economy.resource.ResourceId(
 				StringArgumentType.getString(context, "reward"));
-		long units = net.minecraft.commands.arguments.LongArgumentType.getLong(context, "units");
-		long rewardUnits = net.minecraft.commands.arguments.LongArgumentType.getLong(context, "rewardUnits");
-		long duration = net.minecraft.commands.arguments.LongArgumentType.getLong(context, "durationTicks");
+		long units = LongArgumentType.getLong(context, "units");
+		long rewardUnits = LongArgumentType.getLong(context, "rewardUnits");
+		long duration = LongArgumentType.getLong(context, "durationTicks");
 		var task = switch (taskName) {
 			case "woodcut" -> foreverlive.modid.domain.action.ActionType.WOODCUT;
 			case "gather_berries" -> foreverlive.modid.domain.action.ActionType.GATHER_BERRIES;
