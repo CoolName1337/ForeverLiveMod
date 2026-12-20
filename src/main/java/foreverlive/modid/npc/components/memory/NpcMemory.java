@@ -110,6 +110,28 @@ public class NpcMemory {
             mirrorDomainFact(existing);
         }
     }
+    /** Records a temporary observation about a known block (for example, current container stock). */
+    public void rememberBlockObservation(MemoryCategory category, BlockPos pos, long ttl, MemoryTag... tags) {
+        MemoryEntry existing = findEntry(category, null, pos);
+        long now = npc.level().getGameTime();
+        if (existing == null) {
+            EnumSet<MemoryTag> tagSet = EnumSet.noneOf(MemoryTag.class);
+            Collections.addAll(tagSet, tags);
+            existing = new MemoryEntry(category, tagSet, 60, now, now + Math.max(1L, ttl), pos.immutable(), null);
+            storage.get(category).add(existing);
+        } else {
+            existing.setWhen(now);
+            existing.setExpires(now + Math.max(1L, ttl));
+            for (MemoryTag tag : tags) {
+                if (tag == MemoryTag.FOOD) existing.removeTag(MemoryTag.EMPTY_FOOD);
+                if (tag == MemoryTag.EMPTY_FOOD) existing.removeTag(MemoryTag.FOOD);
+                existing.addTags(tag);
+            }
+            promoteEntityObservationToTransient(existing);
+        }
+        mirrorDomainFact(existing);
+    }
+
     private void promoteEntityObservationToTransient(MemoryEntry entry) {
         persistentFacts.entrySet().removeIf(existing -> existing.getValue() == entry);
         List<MemoryEntry> entries = storage.get(entry.getCategory());
