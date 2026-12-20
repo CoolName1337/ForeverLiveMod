@@ -36,6 +36,7 @@ public class BehaviorRegistry {
             private boolean consumeDrinkOnFinish = true;
             private Vec3 searchWaypoint;
             private int searchAttempts;
+            private int actionTicks;
 
             @Override
             public void onStart(NpcEntity npc) {
@@ -43,6 +44,7 @@ public class BehaviorRegistry {
                 targetPos = null;
                 searchWaypoint = null;
                 searchAttempts = 0;
+                actionTicks = 0;
                 isInspectingChest = false;
                 consumeDrinkOnFinish = true;
 
@@ -91,6 +93,13 @@ public class BehaviorRegistry {
 
             @Override
             public void onUpdate(NpcEntity npc) {
+                if (++actionTicks >= 800) {
+                    npc.getNavigation().stop();
+                    targetPos = null;
+                    searchWaypoint = null;
+                    searchAttempts = 4;
+                    return;
+                }
                 // Search is bounded, but remains active long enough for sensors to discover sources.
                 if (targetPos == null && drinkTimer == 0) {
                     var discoveredWater = npc.memory.getBest(MemoryCategory.BLOCKS, npc.blockPosition(), MemoryTag.WATER);
@@ -129,6 +138,7 @@ public class BehaviorRegistry {
                             npc.memory.rememberBlock(MemoryCategory.BLOCKS, targetPos, MemoryTag.CHEST, MemoryTag.WATER);
                             targetPos = null;
                             isInspectingChest = false;
+                            if (npc.getNeedValue(NeedType.THIRST) < 100f) onStart(npc);
                         } else {
                             // Воды нет — ставим метку, чтобы не проверять этот сундук на жажду какое-то время
                             npc.memory.rememberBlock(MemoryCategory.BLOCKS, targetPos, MemoryTag.CHEST, MemoryTag.EMPTY_WATER);
