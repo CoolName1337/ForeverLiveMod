@@ -8,6 +8,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import foreverlive.modid.domain.economy.resource.ResourceBundle;
+import foreverlive.modid.domain.economy.resource.ResourceId;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.function.Consumer;
@@ -43,6 +46,7 @@ public final class WoodcuttingProcess {
     private Runnable onCompleted;
     private Consumer<String> onFailed;
     private int unsuccessfulSearches;
+    private ResourceBundle expectedOutput = ResourceBundle.empty();
 
     public WoodcuttingProcess(NpcEntity npc) {
         this.npc = npc;
@@ -58,7 +62,13 @@ public final class WoodcuttingProcess {
 
     /** Starts one bounded work action and reports only an observed completion or failure. */
     public void start(Runnable onCompleted, Consumer<String> onFailed) {
+        start(onCompleted, onFailed, ResourceBundle.empty());
+    }
+
+    /** Restricts harvesting to log types that satisfy the accepted work contract. */
+    public void start(Runnable onCompleted, Consumer<String> onFailed, ResourceBundle expectedOutput) {
         if (npc.level().isClientSide()) return;
+        this.expectedOutput = expectedOutput == null ? ResourceBundle.empty() : expectedOutput;
         this.onCompleted = onCompleted;
         this.onFailed = onFailed;
         unsuccessfulSearches = 0;
@@ -101,6 +111,7 @@ public final class WoodcuttingProcess {
         breakProgress = 0.0f;
         onCompleted = null;
         onFailed = null;
+        expectedOutput = ResourceBundle.empty();
         npc.getNavigation().stop();
     }
 
@@ -150,6 +161,7 @@ public final class WoodcuttingProcess {
             if (!level.hasChunkAt(candidate)) continue;
             BlockState blockState = level.getBlockState(candidate);
             if (!blockState.is(BlockTags.LOGS)) continue;
+            if (!matchesExpectedOutput(blockState)) continue;
 
             double distance = npc.distanceToSqr(x + 0.5, y + 0.5, z + 0.5);
             if (distance > 36.0 || distance >= bestDistance) continue;
@@ -268,6 +280,14 @@ public final class WoodcuttingProcess {
             clearTarget();
             nextSearchTick = level.getGameTime() + SEARCH_INTERVAL;
         }
+    }
+
+    private boolean matchesExpectedOutput(BlockState state) {
+        if (expectedOutput.isEmpty()) return true;
+        var item = state.getBlock().asItem();
+        if (item == net.minecraft.world.item.Items.AIR) return false;
+        ResourceId itemId = new ResourceId(BuiltInRegistries.ITEM.getKey(item).toString());
+        return expectedOutput.amountOf(itemId) > 0L;
     }
 
     private boolean isValidLog() {
