@@ -9,8 +9,6 @@ public record ActionType(String value) {
     public static final ActionType COLLECT_FOOD = new ActionType("action_collect_food");
     public static final ActionType COLLECT_DRINK = new ActionType("action_collect_drink");
     public static final ActionType SOCIALIZE = new ActionType("action_socialize");
-    public static final ActionType COLLECT_FOOD = new ActionType("action_collect_food");
-    public static final ActionType COLLECT_DRINK = new ActionType("action_collect_drink");
 
     public ActionType {
         Objects.requireNonNull(value, "value");
