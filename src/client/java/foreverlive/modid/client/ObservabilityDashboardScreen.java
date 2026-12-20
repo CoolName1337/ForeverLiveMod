@@ -228,10 +228,10 @@ public final class ObservabilityDashboardScreen extends Screen {
     }
 
     private void renderWorkMarket(GuiGraphicsExtractor graphics) {
-        drawText(graphics, "DEV ACTION: select an NPC in AGENTS, select an offer below, then click [ASK NPC TO CONSIDER]",
+        drawText(graphics, "CREATE: /flwork offer <issuer UUID> <woodcut|gather_berries> <output item> <units> <reward item> <reward units> <duration ticks> <title>",
                 14, 62, 0xFFB7C2CE);
         graphics.fill(12, 74, Math.min(width - 12, 330), 91, 0xFF344A60);
-        drawText(graphics, "[ ASK NPC TO CONSIDER SELECTED OFFER ]", 18, 78, 0xFFFFFFFF);
+        drawText(graphics, "[ ASK SELECTED NPC TO CONSIDER SELECTED OFFER ]", 18, 78, 0xFFFFFFFF);
         int y = 102;
         drawText(graphics, "OPEN OFFERS  (" + market.offers().stream().filter(o -> o.remainingSlots() > 0).count() + ")",
                 14, y, 0xFF8FB6D8);
