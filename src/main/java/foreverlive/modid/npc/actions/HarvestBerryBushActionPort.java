@@ -42,7 +42,8 @@ public final class HarvestBerryBushActionPort implements AgentActionPort {
     public boolean canExecute(AgentAction action) {
         return action != null && ActionType.GATHER_BERRIES.equals(action.type())
                 && npc.actorId().equals(action.actorId()) && activeAction == null
-                && npc.isAlive() && !npc.level().isClientSide() && findTarget() != null;
+                && npc.isAlive() && !npc.level().isClientSide()
+                && !hasFoodInInventory() && findTarget() != null;
     }
 
     @Override
@@ -123,6 +124,13 @@ public final class HarvestBerryBushActionPort implements AgentActionPort {
                 .filter(pos -> !attemptedTargets.contains(pos.asLong()) && isRipeBush(pos))
                 .min(java.util.Comparator.comparingDouble(npc.blockPosition()::distSqr))
                 .orElse(null);
+    }
+
+    private boolean hasFoodInInventory() {
+        for (int slot = 0; slot < npc.getInventory().getContainerSize(); slot++) {
+            if (npc.getInventory().getItem(slot).has(net.minecraft.core.component.DataComponents.FOOD)) return true;
+        }
+        return false;
     }
 
     private boolean isRipeBush(BlockPos pos) {
