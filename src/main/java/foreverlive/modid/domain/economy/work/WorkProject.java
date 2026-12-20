@@ -56,6 +56,39 @@ public final class WorkProject {
     public Status status() { return status; }
     public long finishedAt() { return finishedAt; }
     public Map<ActorId, ResourceBundle> contributions() { return Map.copyOf(contributions); }
+    public ResourceBundle deliveredBundle() {
+        return delivered.isEmpty() ? ResourceBundle.empty() : ResourceBundle.of(delivered);
+    }
+
+    /** Rehydrates project progress without replaying delivery side effects. */
+    public static WorkProject restore(
+            WorkProjectId id, ActorId founderId, String title, String description,
+            ResourceBundle target, long createdAt, ResourceBundle delivered,
+            Map<ActorId, ResourceBundle> contributions, Status status, long finishedAt
+    ) {
+        WorkProject project = new WorkProject(id, founderId, title, description, target, createdAt);
+        Objects.requireNonNull(delivered, "delivered").amounts().forEach((resource, amount) -> {
+            if (amount > target.amountOf(resource)) {
+                throw new IllegalArgumentException("Persisted project delivery exceeds its target");
+            }
+            project.delivered.put(resource, amount);
+        });
+        Objects.requireNonNull(contributions, "contributions").forEach((actor, goods) ->
+                project.contributions.put(Objects.requireNonNull(actor, "contributor"),
+                        Objects.requireNonNull(goods, "contribution")));
+        project.status = Objects.requireNonNull(status, "status");
+        project.finishedAt = finishedAt;
+        if (status == Status.OPEN && (finishedAt != -1L || project.isComplete())) {
+            throw new IllegalArgumentException("Open project has terminal progress");
+        }
+        if (status == Status.COMPLETED && (!project.isComplete() || finishedAt < createdAt)) {
+            throw new IllegalArgumentException("Completed project has incomplete progress");
+        }
+        if (status == Status.CANCELLED && (finishedAt < createdAt || project.isComplete())) {
+            throw new IllegalArgumentException("Cancelled project has invalid terminal state");
+        }
+        return project;
+    }
 
     public long delivered(ResourceId resource) {
         return delivered.getOrDefault(Objects.requireNonNull(resource, "resource"), 0L);
