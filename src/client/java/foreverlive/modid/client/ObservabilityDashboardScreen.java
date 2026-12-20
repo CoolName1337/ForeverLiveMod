@@ -120,7 +120,6 @@ public final class ObservabilityDashboardScreen extends Screen {
                 view = View.CREATE;
                 return true;
             }
-            int ignoredLeft = Math.max(150, width / 3);
             if (x < left && y >= 66 && y < height - 30) {
                 int index = agentScroll + (y - 66) / 26;
                 if (index >= 0 && index < AGENTS.size()) {
@@ -170,15 +169,15 @@ public final class ObservabilityDashboardScreen extends Screen {
             }
         } else if (view == View.CREATE) {
             if (y >= 64 && y < 84) { view = View.BOARD; return true; }
-            if (y >= 92 && y < 116 && !AGENTS.isEmpty()) {
+            if (y >= 142 && y < 168 && !AGENTS.isEmpty()) {
                 var ids = AGENTS.keySet().stream().toList();
                 int current = Math.max(0, ids.indexOf(selectedActor));
                 selectedActor = ids.get((current + 1) % ids.size());
                 return true;
             }
-            if (y >= 124 && y < 148) { createTemplate = (createTemplate + 1) % 2; return true; }
-            if (y >= 154 && y < 178) { createAmountIndex = (createAmountIndex + 1) % PROJECT_AMOUNTS.length; return true; }
-            if (y >= 184 && y < 208) { createRewardIndex = (createRewardIndex + 1) % REWARD_ITEMS.length; return true; }
+            if (y >= 190 && y < 234) { createTemplate = (createTemplate + 1) % 2; return true; }
+            if (y >= 254 && y < 282) { createAmountIndex = (createAmountIndex + 1) % PROJECT_AMOUNTS.length; return true; }
+            if (y >= 300 && y < 330) { createRewardIndex = (createRewardIndex + 1) % REWARD_ITEMS.length; return true; }
             if (y >= height - 62 && y < height - 28) { createProject(); return true; }
         } else if (view == View.PROJECT) {
             if (y >= 64 && y < 84) {
@@ -349,32 +348,36 @@ public final class ObservabilityDashboardScreen extends Screen {
     }
 
     private void renderCreate(GuiGraphicsExtractor g) {
-        draw(g, "< BACK TO JOB BOARD", 14, 68, 0xFF8FB6D8);
-        draw(g, "CREATE A COMMUNITY PROJECT", 18, 98, 0xFFFFFFFF);
-        draw(g, "Choose who funds the work, what the community needs, and how much to request.", 18, 116, 0xFFB7C2CE);
-        draw(g, "FOUNDER  (click to cycle)", 18, 146, 0xFF8FB6D8);
+        draw(g, "< НАЗАД К ДОСКЕ РАБОТ", 14, 68, 0xFF8FB6D8);
+        draw(g, "СОЗДАНИЕ ПРОЕКТА ОБЩИНЫ", 18, 98, 0xFFFFFFFF);
+        draw(g, "Проект — общая цель. NPC сами решают, брать ли опубликованную работу.", 18, 116, 0xFFB7C2CE);
+        draw(g, "ОСНОВАТЕЛЬ / ЗАКАЗЧИК  (нажми, чтобы сменить)", 18, 146, 0xFF8FB6D8);
         var founder = AGENTS.get(selectedActor);
-        draw(g, founder == null ? "No loaded NPC selected" : founder.name() + "  •  " + founder.actorId(),
+        draw(g, founder == null ? "Нет загруженных NPC" : founder.name() + "  •  " + founder.actorId(),
                 30, 162, 0xFFD5DDE6);
-        draw(g, "PROJECT TEMPLATE  (click to change)", 18, 194, 0xFF8FB6D8);
+        draw(g, "ШАБЛОН ПРОЕКТА  (нажми, чтобы сменить)", 18, 194, 0xFF8FB6D8);
         if (createTemplate == 0) {
-            draw(g, "WOOD RESERVE — collect oak logs for future construction.", 30, 210, 0xFFD5DDE6);
-            draw(g, "NPC task: woodcut. Output: minecraft:oak_log.", 30, 226, 0xFF9EADBD);
+            draw(g, "ЗАПАС ДРЕВЕСИНЫ — собрать дубовые брёвна для будущего строительства.", 30, 210, 0xFFD5DDE6);
+            draw(g, "Работа NPC: рубка деревьев. Результат: minecraft:oak_log.", 30, 226, 0xFF9EADBD);
         } else {
-            draw(g, "FOOD RESERVE — gather sweet berries for community food stores.", 30, 210, 0xFFD5DDE6);
-            draw(g, "NPC task: gather berries. Output: minecraft:sweet_berries.", 30, 226, 0xFF9EADBD);
+            draw(g, "ЗАПАС ЕДЫ — собрать сладкие ягоды для общих продовольственных запасов.", 30, 210, 0xFFD5DDE6);
+            draw(g, "Работа NPC: сбор ягод. Результат: minecraft:sweet_berries.", 30, 226, 0xFF9EADBD);
         }
-        draw(g, "TARGET AMOUNT  (click to change)", 18, 258, 0xFF8FB6D8);
-        draw(g, PROJECT_AMOUNTS[createAmountIndex] + " units", 30, 274, 0xFFD5DDE6);
-        draw(g, "WORKER REWARD ITEM  (click to change)", 18, 306, 0xFF8FB6D8);
+        draw(g, "ЦЕЛЕВОЕ КОЛИЧЕСТВО  (нажми, чтобы сменить)", 18, 258, 0xFF8FB6D8);
+        draw(g, PROJECT_AMOUNTS[createAmountIndex] + " шт.", 30, 274, 0xFFD5DDE6);
+        draw(g, "ОПЛАТА РАБОТНИКУ  (нажми, чтобы сменить предмет)", 18, 306, 0xFF8FB6D8);
         draw(g, REWARD_ITEMS[createRewardIndex] + " × " + REWARD_AMOUNTS[createAmountIndex % REWARD_AMOUNTS.length]
-                + " per worker", 30, 322, 0xFFD5DDE6);
-        draw(g, "The founder must own enough reward items to fund the offer. The project is still created",
+                + " за контракт", 30, 322, 0xFFD5DDE6);
+        draw(g, "Основатель должен иметь оплату в инвентаре. Если средств не хватит, проект всё равно",
                 18, 354, 0xFF9EADBD);
-        draw(g, "if it cannot fund the offer; you can publish work later. NPCs decide independently.", 
+        draw(g, "создастся, но предложение работы не появится. NPC принимают решения самостоятельно.",
                 18, 368, 0xFF9EADBD);
+        draw(g, "Другие доступные действия: строительство убежища/костра и перевозка ресурсов.",
+                18, 394, 0xFF9EADBD);
+        draw(g, "Пока они доступны как отдельные контракты, а не как шаблоны проектов.",
+                18, 408, 0xFF9EADBD);
         g.fill(18, height - 62, width - 18, height - 28, 0xFF2E604C);
-        draw(g, "CREATE PROJECT AND PUBLISH FUNDED OFFER", 30, height - 49, 0xFFFFFFFF);
+        draw(g, "СОЗДАТЬ ПРОЕКТ И ОПУБЛИКОВАТЬ ОПЛАЧЕННУЮ РАБОТУ", 30, height - 49, 0xFFFFFFFF);
     }
 
     private void renderProject(GuiGraphicsExtractor g) {
