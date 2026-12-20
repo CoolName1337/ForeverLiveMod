@@ -29,7 +29,7 @@ class WorkExecutionServiceTest {
         WorkOfferBoard board = new WorkOfferBoard();
         board.post(offer, 0L);
         WorkExecutionService service = new WorkExecutionService(board, new WorkOfferEvaluator());
-        ResourceSnapshot resources = new ResourceSnapshot(Map.of());
+        ResourceSnapshot resources = new ResourceSnapshot(0L, ResourceBundle.empty());
         WorkAssignment assignment = service.accept(agent, offer, resources, 10L).orElseThrow();
 
         assertEquals(assignment.contract().id(), assignment.action().contractId());
@@ -39,9 +39,9 @@ class WorkExecutionServiceTest {
         RelationshipGraph graph = new RelationshipGraph();
         service.complete(assignment, 25L, "Wood delivered", graph);
 
-        assertEquals(WorkAssignment.class, assignment.getClass());
         assertEquals("COMPLETED", assignment.contract().status().name());
         assertEquals("COMPLETED", assignment.action().status().name());
-        assertEquals(5.0f, graph.find(issuer, worker, RelationshipType.RESPECT).orElseThrow().strength());
+        assertEquals(5.0f, graph.find(issuer, worker, RelationshipType.TRUST).orElseThrow().strength());
+        assertEquals(3.0f, graph.find(issuer, worker, RelationshipType.RESPECT).orElseThrow().strength());
     }
 }
