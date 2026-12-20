@@ -32,6 +32,7 @@ import foreverlive.modid.npc.*;
 import foreverlive.modid.npc.components.proccessing.NpcBrain;
 import foreverlive.modid.npc.components.memory.NpcMemory;
 import foreverlive.modid.npc.persistence.AgentStatePersistenceAdapter;
+import foreverlive.modid.npc.persistence.AgentPlanningPersistenceAdapter;
 import foreverlive.modid.npc.production.WoodcuttingProcess;
 import foreverlive.modid.npc.actions.BehaviorActionPort;
 import foreverlive.modid.npc.production.WoodcuttingActionPort;
@@ -71,6 +72,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     private static final float DOMAIN_TIME_UNITS_PER_MINECRAFT_TICK = 0.013888f;
     public static final int NEEDS_UPDATE_PER_TICK = 20;
     private final AgentStatePersistenceAdapter agentPersistence = new AgentStatePersistenceAdapter();
+    private final AgentPlanningPersistenceAdapter planningPersistence = new AgentPlanningPersistenceAdapter();
     private final AgentState agentState = new AgentState(ActorId.random());
 
     private BlockPos targetPos;
@@ -401,6 +403,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         brain.save(valueOutput);
         ContainerHelper.saveAllItems(valueOutput, inventory.getItems());
         agentPersistence.save(agentState, valueOutput);
+        planningPersistence.save(agentState, valueOutput);
 
 
         if(targetPos != null)
@@ -415,6 +418,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
 
         // Restore the persistent domain identity before migrating any legacy social records.
         agentPersistence.load(agentState, valueInput, NeedType.values());
+        planningPersistence.load(agentState, valueInput);
         memory.read(valueInput);
         brain.load(valueInput);
         ContainerHelper.loadAllItems(valueInput, inventory.getItems());
