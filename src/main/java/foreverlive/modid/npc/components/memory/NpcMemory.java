@@ -199,6 +199,7 @@ public class NpcMemory {
 
         for (int i = 0, size = transientEntries.size(); i < size; i++) {
             MemoryEntry entry = transientEntries.get(i);
+            if (entry.isExpired(timeNow)) continue;
             if (requiredTags != null && requiredTags.length > 0 && !entry.hasAllTags(requiredTags)) continue;
             double weight = memoryWeight(entry, currentPos, timeNow);
             if (weight < minWeight) {
@@ -207,7 +208,7 @@ public class NpcMemory {
             }
         }
         for (MemoryEntry entry : persistentFacts.values()) {
-            if (entry.getCategory() != category) continue;
+            if (entry.getCategory() != category || entry.isExpired(timeNow)) continue;
             if (requiredTags != null && requiredTags.length > 0 && !entry.hasAllTags(requiredTags)) continue;
             double weight = memoryWeight(entry, currentPos, timeNow);
             if (weight < minWeight) {
