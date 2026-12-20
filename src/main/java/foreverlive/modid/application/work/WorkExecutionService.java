@@ -59,8 +59,23 @@ public final class WorkExecutionService {
         if (assignment.action().status() != AgentAction.Status.REQUESTED) {
             throw new IllegalStateException("Work action is not awaiting execution");
         }
-        return dispatcher.start(assignment.action(), now,
-                "Executing accepted work offer: " + assignment.contract().offer().title());
+        try {
+            boolean started = dispatcher.start(assignment.action(), now,
+                    "Executing accepted work offer: " + assignment.contract().offer().title());
+            if (!started) {
+                assignment.action().reject(now, "No compatible action executor is available");
+                assignment.contract().fail(assignment.action().actorId(), now,
+                        "No compatible action executor is available");
+            }
+            return started;
+        } catch (RuntimeException exception) {
+            if (assignment.contract().isActive()
+                    && assignment.action().status() == AgentAction.Status.FAILED) {
+                assignment.contract().fail(assignment.action().actorId(), now,
+                        "Action executor failed to start");
+            }
+            throw exception;
+        }
     }
 
     /** Complete only after the executor confirms that the promised result actually occurred. */
