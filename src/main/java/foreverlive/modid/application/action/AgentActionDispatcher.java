@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /** Routes an already selected domain action to its platform executor. */
-public final class AgentActionDispatcher {
+public final class AgentActionDispatcher implements AgentActionRuntime {
     private final Map<ActionType, AgentActionPort> ports = new LinkedHashMap<>();
 
     public void register(ActionType type, AgentActionPort port) {

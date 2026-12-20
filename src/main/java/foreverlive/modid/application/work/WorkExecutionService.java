@@ -2,7 +2,7 @@ package foreverlive.modid.application.work;
 
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
-import foreverlive.modid.application.action.AgentActionDispatcher;
+import foreverlive.modid.application.action.AgentActionRuntime;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.economy.resource.ResourceSnapshot;
 import foreverlive.modid.domain.economy.work.WorkContract;
@@ -50,9 +50,9 @@ public final class WorkExecutionService {
     }
 
     /** Starts the accepted contract through the executor registered for its ActionType. */
-    public boolean start(WorkAssignment assignment, AgentActionDispatcher dispatcher, long now) {
+    public boolean start(WorkAssignment assignment, AgentActionRuntime runtime, long now) {
         Objects.requireNonNull(assignment, "assignment");
-        Objects.requireNonNull(dispatcher, "dispatcher");
+        Objects.requireNonNull(runtime, "runtime");
         if (!assignment.contract().isActive()) {
             throw new IllegalStateException("Cannot start work for an inactive contract");
         }
@@ -60,19 +60,27 @@ public final class WorkExecutionService {
             throw new IllegalStateException("Work action is not awaiting execution");
         }
         try {
-            boolean started = dispatcher.start(assignment.action(), now,
+            boolean started = runtime.start(assignment.action(), now,
                     "Executing accepted work offer: " + assignment.contract().offer().title());
-            if (!started) {
-                assignment.action().reject(now, "No compatible action executor is available");
-                assignment.contract().fail(assignment.action().actorId(), now,
-                        "No compatible action executor is available");
+            if (!started && assignment.contract().isActive()) {
+                if (assignment.action().status() == AgentAction.Status.REQUESTED) {
+                    assignment.action().reject(now, "No compatible action executor is available");
+                }
+                if (assignment.action().status() == AgentAction.Status.FAILED) {
+                    assignment.contract().fail(assignment.action().actorId(), now,
+                            assignment.action().explanation());
+                }
             }
             return started;
         } catch (RuntimeException exception) {
-            if (assignment.contract().isActive()
-                    && assignment.action().status() == AgentAction.Status.FAILED) {
-                assignment.contract().fail(assignment.action().actorId(), now,
-                        "Action executor failed to start");
+            if (assignment.contract().isActive()) {
+                if (assignment.action().status() == AgentAction.Status.REQUESTED) {
+                    assignment.action().reject(now, "Action executor failed before accepting the action");
+                }
+                if (assignment.action().status() == AgentAction.Status.FAILED) {
+                    assignment.contract().fail(assignment.action().actorId(), now,
+                            assignment.action().explanation());
+                }
             }
             throw exception;
         }

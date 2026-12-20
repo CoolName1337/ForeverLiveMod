@@ -27,6 +27,19 @@ class AgentDecisionEngineTest {
     }
 
     @Test
+    void decayedCuriosityCanSelectAnExecutableExplorationGoal() {
+        AgentState agent = new AgentState(ActorId.random());
+        agent.configureNeed(NeedId.EXPLORE, new NeedState(1.0f, 40.0f, 1.0f, true, 20.0f));
+
+        GoalEvaluation evaluation = new AgentDecisionEngine().evaluate(agent, 6_000L, false);
+
+        assertEquals(GoalId.EXPLORE, evaluation.bestGoalId());
+        assertTrue(evaluation.bestScore() > 5.0f);
+        assertTrue(evaluation.candidates().stream()
+                .anyMatch(candidate -> candidate.goalId().equals(GoalId.EXPLORE) && candidate.selected()));
+    }
+
+    @Test
     void candidateEvidenceIsImmutable() {
         GoalEvaluation evaluation = new AgentDecisionEngine(List.of(scorer(
                 GoalId.of("goal_test"), 10.0f, "test evidence")))

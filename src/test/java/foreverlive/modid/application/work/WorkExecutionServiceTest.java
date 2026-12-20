@@ -4,6 +4,7 @@ import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
 import foreverlive.modid.application.action.AgentActionDispatcher;
+import foreverlive.modid.application.action.AgentActionRuntime;
 import foreverlive.modid.application.action.AgentActionPort;
 import foreverlive.modid.domain.economy.resource.ResourceBundle;
 import foreverlive.modid.domain.economy.resource.ResourceId;
@@ -69,6 +70,35 @@ class WorkExecutionServiceTest {
         assertFalse(service.start(assignment, new AgentActionDispatcher(), 2L));
         assertEquals("FAILED", assignment.contract().status().name());
         assertEquals(AgentAction.Status.FAILED, assignment.action().status());
+    }
+
+    @Test
+    void immediateRuntimeFailureFailsContractWithoutRejectingFailedAction() {
+        ActorId issuer = ActorId.random();
+        ActorId worker = ActorId.random();
+        WorkOffer offer = new WorkOffer(WorkOfferId.random(), issuer, "action_woodcut",
+                "Cut wood", "Gather a log", ResourceBundle.empty(),
+                ResourceBundle.of(Map.of(new ResourceId("forever_live:coin"), 1L)), 0L, 100L);
+        WorkOfferBoard board = new WorkOfferBoard();
+        board.post(offer, 0L);
+        WorkExecutionService service = new WorkExecutionService(board, new WorkOfferEvaluator());
+        WorkAssignment assignment = service.accept(new AgentState(worker), offer,
+                new ResourceSnapshot(0L, ResourceBundle.empty()), 1L).orElseThrow();
+
+        AgentActionRuntime failingRuntime = new AgentActionRuntime() {
+            @Override public boolean start(AgentAction action, long now, String reason) {
+                action.start(now, reason);
+                action.fail(now, "No reachable target");
+                return false;
+            }
+            @Override public void tick(AgentAction action, long now) { }
+            @Override public void cancel(AgentAction action, long now, String reason) { }
+        };
+
+        assertFalse(service.start(assignment, failingRuntime, 2L));
+        assertEquals(AgentAction.Status.FAILED, assignment.action().status());
+        assertEquals("FAILED", assignment.contract().status().name());
+        assertEquals("No reachable target", assignment.contract().outcome());
     }
 
     private static final class FakePort implements AgentActionPort {

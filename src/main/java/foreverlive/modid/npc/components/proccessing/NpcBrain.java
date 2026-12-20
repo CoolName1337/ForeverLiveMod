@@ -6,6 +6,8 @@ import foreverlive.modid.domain.agent.DecisionTrace;
 import foreverlive.modid.domain.agent.GoalIntent;
 import foreverlive.modid.domain.agent.GoalSelectionPolicy;
 import foreverlive.modid.domain.agent.AgentDecisionEngine;
+import foreverlive.modid.domain.action.ActionType;
+import foreverlive.modid.domain.action.AgentAction;
 import foreverlive.modid.npc.BrainController;
 import foreverlive.modid.npc.data.behaviors.Behavior;
 import foreverlive.modid.entities.NpcEntity;
@@ -170,9 +172,25 @@ public class NpcBrain {
     }
 
     private void startBehavior(NeedType type, float score) {
+        long now = npc.level().getGameTime();
+        npc.stopActiveAction(now, "A more important goal replaced the current action");
         Behavior previous = activeBehavior;
         activeBehavior = null;
         if (previous != null) previous.onStop(npc);
+
+        // EXPLORE is a domain goal with a real action adapter, not a legacy behavior.
+        if (type == NeedType.EXPLORE) {
+            AgentAction action = new AgentAction(npc.actorId(), ActionType.EXPLORE, null);
+            if (npc.startAction(action, now, "Explore the surrounding area")) {
+                currentActiveGoal = NeedType.EXPLORE;
+                lastGoalScore = score;
+                npc.agentState().setActiveGoal(new GoalIntent(
+                        GoalId.EXPLORE, score, now));
+                npc.syncTracker.markDirty(SyncCategory.GOAL);
+                return;
+            }
+            type = NeedType.IDLE;
+        }
 
         Behavior next = BehaviorRegistry.create(type);
         if (next == null && type != NeedType.IDLE) {
@@ -191,6 +209,8 @@ public class NpcBrain {
     }
 
     private void updateActiveBehavior() {
+        if (npc.hasRunningAction()) return;
+
         if (activeBehavior == null) {
             activeBehavior = BehaviorRegistry.create(currentActiveGoal);
             if (activeBehavior != null) activeBehavior.onStart(npc);
@@ -200,6 +220,7 @@ public class NpcBrain {
         if (behavior == null) {
             currentActiveGoal = NeedType.IDLE;
             npc.agentState().setActiveGoal(new GoalIntent(GoalId.IDLE, 0.0f, npc.level().getGameTime()));
+            npc.syncTracker.markDirty(SyncCategory.GOAL);
             return;
         }
 
@@ -212,6 +233,7 @@ public class NpcBrain {
     }
 
     public void stopActiveBehavior() {
+        npc.stopActiveAction(npc.level().getGameTime(), "The active goal was explicitly stopped");
         Behavior previous = activeBehavior;
         activeBehavior = null;
         currentActiveGoal = NeedType.IDLE;

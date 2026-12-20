@@ -23,7 +23,7 @@ public final class AgentStatePersistenceAdapter {
 
         for (NeedType type : NeedType.values()) {
             NeedState need = state.getNeed(type.id());
-            if (need != null) {
+            if (need != null && type.isPersistent()) {
                 output.putFloat(type.id().value(), need.getValue());
             }
         }
@@ -42,13 +42,15 @@ public final class AgentStatePersistenceAdapter {
         }
 
         for (NeedType type : availableNeeds) {
-            float savedValue = input.getFloatOr(type.id().value(), 100.0f);
+            float restoredValue = type.isPersistent()
+                    ? input.getFloatOr(type.id().value(), 100.0f)
+                    : 100.0f;
             NeedState need = state.getNeed(type.id());
             if (need == null) {
-                need = new NeedState(1.0f, 40.0f, 1.0f, type.isPersistent(), savedValue);
+                need = new NeedState(1.0f, 40.0f, 1.0f, type.decaysOverTime(), restoredValue);
                 state.configureNeed(type.id(), need);
             } else {
-                need.setValue(savedValue);
+                need.setValue(restoredValue);
             }
         }
 

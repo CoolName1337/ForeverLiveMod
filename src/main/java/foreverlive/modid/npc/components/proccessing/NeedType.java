@@ -7,12 +7,19 @@ import net.minecraft.network.codec.StreamCodec;
 
 /** Minecraft-side registry/configuration and network representation of available needs. */
 public enum NeedType {
-    HUNGER(true), THIRST(true), SLEEP(true), POOP(true),
-    SAFETY(false), SOCIAL(false), EXPLORE(false), IDLE(false);
+    HUNGER(true, true), THIRST(true, true), SLEEP(true, true), POOP(true, true),
+    SAFETY(false, false), SOCIAL(false, false), EXPLORE(false, true), IDLE(false, false);
 
     private final boolean persistent;
-    NeedType(boolean persistent) { this.persistent = persistent; }
+    private final boolean decaysOverTime;
+
+    NeedType(boolean persistent, boolean decaysOverTime) {
+        this.persistent = persistent;
+        this.decaysOverTime = decaysOverTime;
+    }
+
     public boolean isPersistent() { return persistent; }
+    public boolean decaysOverTime() { return decaysOverTime; }
 
     /** Translate this runtime-facing enum value into its domain identity. */
     public NeedId id() {
