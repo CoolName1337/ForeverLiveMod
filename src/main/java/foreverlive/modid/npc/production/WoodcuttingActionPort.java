@@ -24,6 +24,7 @@ public final class WoodcuttingActionPort implements AgentActionPort {
         return action != null
                 && ActionType.WOODCUT.equals(action.type())
                 && npc.actorId().equals(action.actorId())
+                && npc.isAlive()
                 && activeAction == null
                 && !npc.isWoodcuttingActive()
                 && !npc.level().isClientSide();
@@ -68,7 +69,7 @@ public final class WoodcuttingActionPort implements AgentActionPort {
 
     private boolean canStart(AgentAction action) {
         return action != null && ActionType.WOODCUT.equals(action.type())
-                && npc.actorId().equals(action.actorId())
+                && npc.actorId().equals(action.actorId()) && npc.isAlive()
                 && activeAction == null && !npc.isWoodcuttingActive()
                 && !npc.level().isClientSide();
     }

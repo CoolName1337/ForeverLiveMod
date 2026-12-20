@@ -134,7 +134,9 @@ public final class NpcMemory {
 
     private @Nullable MemoryFact findFact(MemoryCategory category, @Nullable UUID entityId,
                                            @Nullable BlockPos pos) {
+        long now = npc.level().getGameTime();
         for (MemoryFact fact : npc.agentState().memory().facts(category.name())) {
+            if (fact.isExpired(now)) continue;
             if (fact.position() != null
                     && !npc.level().dimension().toString().equals(fact.position().dimension())) continue;
             if (entityId != null && fact.subjectId() != null
