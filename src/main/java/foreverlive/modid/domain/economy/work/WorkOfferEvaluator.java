@@ -46,12 +46,14 @@ public final class WorkOfferEvaluator {
 
         double rewardValue = prices.valueOf(offer.reward());
         double materialCost = prices.valueOf(offer.requiredMaterials());
-        double netValue = rewardValue - materialCost;
+        double outputOpportunityCost = prices.valueOf(offer.expectedOutput());
+        double netValue = rewardValue - materialCost - outputOpportunityCost;
         if (netValue <= 0.0) {
             return new WorkOfferEvaluation(offer.id(), 0.0f, false, true,
                     "Offer has no positive net exchange value: reward "
                             + format(rewardValue) + " minus material opportunity cost "
-                            + format(materialCost));
+                            + format(materialCost) + " minus output opportunity cost "
+                            + format(outputOpportunityCost));
         }
 
         // Personal need pressure raises the marginal value of earning resources,
@@ -67,6 +69,7 @@ public final class WorkOfferEvaluator {
         boolean acceptable = score >= MINIMUM_ACCEPTANCE_SCORE;
         String explanation = "Reward value " + format(rewardValue)
                 + ", material opportunity cost " + format(materialCost)
+                + ", delivered-output opportunity cost " + format(outputOpportunityCost)
                 + ", net exchange value " + format(netValue)
                 + ", personal need pressure " + format(needPressure)
                 + ", mood " + format(agent.personality().getMood())
