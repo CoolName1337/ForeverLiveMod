@@ -13,6 +13,9 @@ import foreverlive.modid.domain.economy.work.WorkOffer;
 import foreverlive.modid.domain.economy.work.WorkOfferBoard;
 import foreverlive.modid.domain.economy.work.WorkOfferEvaluator;
 import foreverlive.modid.domain.economy.work.WorkOfferId;
+import foreverlive.modid.domain.economy.work.WorkProject;
+import foreverlive.modid.domain.economy.work.WorkProjectBoard;
+import foreverlive.modid.domain.economy.work.WorkProjectId;
 import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.social.RelationshipGraph;
 import org.junit.jupiter.api.Test;
@@ -85,6 +88,39 @@ class WorkExecutionEscrowTest {
         assertTrue(service.acceptBacked(new AgentState(worker), offer, workerStore, issuerStore, 1L).isEmpty());
         assertEquals(4L, workerStore.snapshot().contents().amountOf(LOG));
         assertTrue(serviceBoardUnused(offer));
+    }
+
+
+    @Test
+    void verifiedDeliverablesMoveToIssuerAndAdvanceLinkedProject() {
+        ActorId issuer = ActorId.random();
+        ActorId worker = ActorId.random();
+        ResourceBundle logs = ResourceBundle.of(Map.of(LOG, 2L));
+        ResourceBundle payment = ResourceBundle.of(Map.of(COIN, 3L));
+        WorkProject project = new WorkProject(WorkProjectId.random(), issuer,
+                "Prepare shelter", "Gather timber for the shelter", logs, 0L);
+        WorkProjectBoard projects = new WorkProjectBoard();
+        projects.post(project);
+        WorkOffer offer = new WorkOffer(WorkOfferId.random(), issuer, "action_woodcut",
+                "Deliver timber", "Cut and deliver two logs", ResourceBundle.empty(),
+                logs, payment, 0L, 1_000L, project.id(), 1);
+        MemoryStore workerStore = new MemoryStore(Map.of(LOG, 2L));
+        MemoryStore issuerStore = new MemoryStore(Map.of(COIN, 3L));
+        WorkOfferBoard board = new WorkOfferBoard();
+        board.post(offer, 0L);
+        WorkExecutionService service = new WorkExecutionService(board, new WorkOfferEvaluator(), projects);
+
+        WorkAssignment assignment = service.acceptBacked(new AgentState(worker), offer,
+                workerStore, issuerStore, 10L).orElseThrow();
+        AgentActionDispatcher runtime = runtime();
+        assertTrue(service.start(assignment, runtime, 11L));
+        runtime.complete(assignment.action(), 30L, "Two logs harvested");
+        service.complete(assignment, 30L, "Two logs delivered", new RelationshipGraph());
+
+        assertEquals(2L, issuerStore.snapshot().contents().amountOf(LOG));
+        assertEquals(3L, workerStore.snapshot().contents().amountOf(COIN));
+        assertEquals(2L, project.delivered(LOG));
+        assertEquals(WorkProject.Status.COMPLETED, project.status());
     }
 
     private static WorkOffer offer(ActorId issuer, ResourceBundle materials, ResourceBundle reward) {
