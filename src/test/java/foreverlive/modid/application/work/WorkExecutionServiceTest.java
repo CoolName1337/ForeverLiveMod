@@ -47,6 +47,7 @@ class WorkExecutionServiceTest {
         service.complete(assignment, 25L, "Wood delivered", graph);
 
         assertEquals("COMPLETED", assignment.contract().status().name());
+        assertEquals("Wood delivered", assignment.contract().outcome());
         assertEquals("COMPLETED", assignment.action().status().name());
         assertEquals(5.0f, graph.find(issuer, worker, RelationshipType.TRUST).orElseThrow().strength());
         assertEquals(3.0f, graph.find(issuer, worker, RelationshipType.RESPECT).orElseThrow().strength());
