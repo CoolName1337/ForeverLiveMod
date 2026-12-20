@@ -2,6 +2,9 @@ package foreverlive.modid.entities;
 
 import foreverlive.modid.Foreverlive;
 import foreverlive.modid.domain.shared.ActorId;
+import foreverlive.modid.domain.action.ActionType;
+import foreverlive.modid.domain.action.AgentAction;
+import foreverlive.modid.application.action.AgentActionDispatcher;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.agent.DecisionTrace;
 import foreverlive.modid.domain.observability.SimulationObservability;
@@ -18,6 +21,7 @@ import foreverlive.modid.npc.components.proccessing.NpcBrain;
 import foreverlive.modid.npc.components.memory.NpcMemory;
 import foreverlive.modid.npc.persistence.AgentStatePersistenceAdapter;
 import foreverlive.modid.npc.production.WoodcuttingProcess;
+import foreverlive.modid.npc.production.WoodcuttingActionPort;
 import foreverlive.modid.npc.social.ServerSocialInteractionAdapter;
 import foreverlive.modid.npc.components.proccessing.NpcSensors;
 import net.minecraft.core.BlockPos;
@@ -46,6 +50,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 public class NpcEntity extends PathfinderMob {
     private static final List<String> NAMES = List.of("Small Dickenson", "Remi Rat", "Harry Sex", "Peter Tvar", "Sigma Shitfun", "Dick Sucker");
@@ -64,6 +69,11 @@ public class NpcEntity extends PathfinderMob {
     public final NpcSyncTracker syncTracker = new NpcSyncTracker(this);
     private final SimpleContainer inventory = new SimpleContainer(27);
     private final WoodcuttingProcess woodcuttingProcess = new WoodcuttingProcess(this);
+    private final AgentActionDispatcher actionDispatcher = new AgentActionDispatcher();
+    private final WoodcuttingActionPort woodcuttingActionPort = new WoodcuttingActionPort(this, actionDispatcher);
+    {
+        actionDispatcher.register(ActionType.WOODCUT, woodcuttingActionPort);
+    }
     private boolean observabilityRegistered;
     private DecisionTrace lastObservedDecisionTrace;
     private final ResourceStore resourceStore = new InventoryResourceStore(
@@ -98,9 +108,26 @@ public class NpcEntity extends PathfinderMob {
         return resourceStore;
     }
 
-    /** Starts an explicitly assigned woodcutting work order. */
+    /** Starts an explicitly assigned legacy woodcutting process. */
     public void startWoodcutting() {
         woodcuttingProcess.start();
+    }
+
+    /** Starts the woodcutting executor and reports its observed terminal result. */
+    public void startWoodcutting(Runnable onCompleted, Consumer<String> onFailed) {
+        woodcuttingProcess.start(onCompleted, onFailed);
+    }
+
+    public boolean isWoodcuttingActive() {
+        return woodcuttingProcess.isActive();
+    }
+
+    public boolean startAction(AgentAction action, long now, String reason) {
+        return actionDispatcher.start(action, now, reason);
+    }
+
+    public void tickAction(AgentAction action, long now) {
+        actionDispatcher.tick(action, now);
     }
 
     public void stopWoodcutting() {
