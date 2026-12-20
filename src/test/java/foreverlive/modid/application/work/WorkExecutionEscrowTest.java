@@ -47,6 +47,7 @@ class WorkExecutionEscrowTest {
 
         AgentActionDispatcher runtime = runtime();
         assertTrue(service.start(assignment, runtime, 11L));
+        assertEquals(3L, workerStore.snapshot().contents().amountOf(LOG), "reserved inputs are restored for the executor");
         runtime.complete(assignment.action(), 20L, "Harvested logs");
         service.complete(assignment, 20L, "Harvested logs", new RelationshipGraph());
 
@@ -83,11 +84,13 @@ class WorkExecutionEscrowTest {
         MemoryStore issuerStore = new MemoryStore(Map.of());
         WorkOffer offer = offer(issuer, ResourceBundle.of(Map.of(LOG, 2L)),
                 ResourceBundle.of(Map.of(COIN, 1L)));
-        WorkExecutionService service = service(offer);
+        WorkOfferBoard board = new WorkOfferBoard();
+        board.post(offer, 0L);
+        WorkExecutionService service = new WorkExecutionService(board, new WorkOfferEvaluator());
 
         assertTrue(service.acceptBacked(new AgentState(worker), offer, workerStore, issuerStore, 1L).isEmpty());
         assertEquals(4L, workerStore.snapshot().contents().amountOf(LOG));
-        assertTrue(serviceBoardUnused(offer));
+        assertEquals(1, board.openOffers(1L).size());
     }
 
 
@@ -156,12 +159,6 @@ class WorkExecutionEscrowTest {
         WorkOfferBoard board = new WorkOfferBoard();
         board.post(offer, 0L);
         return new WorkExecutionService(board, new WorkOfferEvaluator());
-    }
-
-    private static boolean serviceBoardUnused(WorkOffer offer) {
-        WorkOfferBoard board = new WorkOfferBoard();
-        board.post(offer, 0L);
-        return board.openOffers(1L).size() == 1;
     }
 
     private static AgentActionDispatcher runtime() {
