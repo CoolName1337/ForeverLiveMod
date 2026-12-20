@@ -297,7 +297,7 @@ public class NpcBrain {
                 case RUNNING, REQUESTED -> { return; }
                 case COMPLETED -> {
                     service.complete(assignment, now, assignment.action().explanation(),
-                            event -> RelationshipGraphSavedData.get(serverLevel).record(event));
+                            event -> RelationshipGraphSavedData.get(serverLevel.getServer()).record(event));
                     WorkProjectSavedData.get(serverLevel).markChanged();
                 }
                 case FAILED -> service.fail(assignment, now, assignment.action().explanation());
