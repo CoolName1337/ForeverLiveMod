@@ -112,6 +112,21 @@ class WorkOfferBoardTest {
     }
 
     @Test
+    void completedProjectCanWithdrawItsRemainingOpenProcurementOffers() {
+        ActorId issuer = ActorId.random();
+        WorkProjectId projectId = WorkProjectId.random();
+        WorkOfferBoard board = new WorkOfferBoard();
+        WorkOffer offer = new WorkOffer(WorkOfferId.random(), issuer, "action_woodcut",
+                "Gather timber", "Deliver one log", ResourceBundle.empty(),
+                ResourceBundle.of(java.util.Map.of(LOG, 1L)),
+                ResourceBundle.of(java.util.Map.of(COIN, 2L)), 0L, 100L, projectId, 2);
+        board.post(offer, 0L);
+
+        assertEquals(1, board.withdrawProjectOffers(projectId, issuer));
+        assertTrue(board.openOffers(1L).isEmpty());
+    }
+
+    @Test
     void issuerCanCancelAnActiveContract() {
         ActorId issuer = ActorId.random();
         ActorId worker = ActorId.random();
