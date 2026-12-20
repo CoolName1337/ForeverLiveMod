@@ -11,7 +11,7 @@ public record SocialInteractionEvent(
         Kind kind,
         long gameTime
 ) {
-    public enum Kind { ATTACKED, HELPED, COOPERATED, TRADED }
+    public enum Kind { MET, TALKED, ATTACKED, HELPED, COOPERATED, TRADED }
 
     public SocialInteractionEvent {
         Objects.requireNonNull(observerId, "observerId");
