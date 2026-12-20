@@ -178,6 +178,19 @@ public class NpcBrain {
         activeBehavior = null;
         if (previous != null) previous.onStop(npc);
 
+        // SOCIAL is a real goal with a bounded social encounter adapter.
+        if (type == NeedType.SOCIAL) {
+            AgentAction action = new AgentAction(npc.actorId(), ActionType.SOCIALIZE, null);
+            if (npc.startAction(action, now, "Find a nearby non-hostile NPC and socialize")) {
+                currentActiveGoal = NeedType.SOCIAL;
+                lastGoalScore = score;
+                npc.agentState().setActiveGoal(new GoalIntent(GoalId.SOCIALIZE, score, now));
+                npc.syncTracker.markDirty(SyncCategory.GOAL);
+                return;
+            }
+            type = NeedType.IDLE;
+        }
+
         // EXPLORE is a domain goal with a real action adapter, not a legacy behavior.
         if (type == NeedType.EXPLORE) {
             AgentAction action = new AgentAction(npc.actorId(), ActionType.EXPLORE, null);
