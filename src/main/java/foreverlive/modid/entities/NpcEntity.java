@@ -4,7 +4,8 @@ import foreverlive.modid.Foreverlive;
 import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
-import foreverlive.modid.npc.exploration.ExplorationActionPort;\nimport foreverlive.modid.npc.actions.ItemCollectionActionPort;
+import foreverlive.modid.npc.exploration.ExplorationActionPort;
+import foreverlive.modid.npc.actions.ItemCollectionActionPort;
 import foreverlive.modid.application.action.AgentActionDispatcher;
 import foreverlive.modid.application.action.AgentActionRuntime;
 import foreverlive.modid.domain.agent.AgentState;
@@ -73,11 +74,17 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     private final WoodcuttingProcess woodcuttingProcess = new WoodcuttingProcess(this);
     private final AgentActionDispatcher actionDispatcher = new AgentActionDispatcher();
     private final WoodcuttingActionPort woodcuttingActionPort = new WoodcuttingActionPort(this, actionDispatcher);
-    private final ExplorationActionPort explorationActionPort = new ExplorationActionPort(this, actionDispatcher);\n    private final ItemCollectionActionPort foodCollectionActionPort =\n            new ItemCollectionActionPort(this, actionDispatcher, ActionType.COLLECT_FOOD, true);\n    private final ItemCollectionActionPort drinkCollectionActionPort =\n            new ItemCollectionActionPort(this, actionDispatcher, ActionType.COLLECT_DRINK, false);
+    private final ExplorationActionPort explorationActionPort = new ExplorationActionPort(this, actionDispatcher);
+    private final ItemCollectionActionPort foodCollectionActionPort =
+            new ItemCollectionActionPort(this, actionDispatcher, ActionType.COLLECT_FOOD, true);
+    private final ItemCollectionActionPort drinkCollectionActionPort =
+            new ItemCollectionActionPort(this, actionDispatcher, ActionType.COLLECT_DRINK, false);
     private AgentAction activeRuntimeAction;
     {
         actionDispatcher.register(ActionType.WOODCUT, woodcuttingActionPort);
-        actionDispatcher.register(ActionType.EXPLORE, explorationActionPort);\n        actionDispatcher.register(ActionType.COLLECT_FOOD, foodCollectionActionPort);\n        actionDispatcher.register(ActionType.COLLECT_DRINK, drinkCollectionActionPort);
+        actionDispatcher.register(ActionType.EXPLORE, explorationActionPort);
+        actionDispatcher.register(ActionType.COLLECT_FOOD, foodCollectionActionPort);
+        actionDispatcher.register(ActionType.COLLECT_DRINK, drinkCollectionActionPort);
     }
     private boolean observabilityRegistered;
     private DecisionTrace lastObservedDecisionTrace;
@@ -319,9 +326,11 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
                 if (need != null) status.append(type).append(": ")
                         .append(String.format("%.1f", need.getValue())).append(" | ");
             }
-            status.append("Nearest entities: \n");
+            status.append("Nearest entities: 
+");
             status.append(memory.nearestEntities.size());
-            status.append("Best block: \n");
+            status.append("Best block: 
+");
             status.append(memory.getBest(MemoryCategory.BLOCKS, MemoryTag.CHEST));
             player.sendSystemMessage(Component.literal(status.toString()));
         }
