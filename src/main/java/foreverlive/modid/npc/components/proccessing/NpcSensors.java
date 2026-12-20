@@ -156,9 +156,16 @@ public class NpcSensors {
             int y = eyePos.getY() + npc.getRandom().nextInt(7) - 3;
             int z = eyePos.getZ() + npc.getRandom().nextInt(SCAN_RADIUS * 2 + 1) - SCAN_RADIUS;
             BlockPos candidate = new BlockPos(x, y, z);
-            if (world.getBlockState(candidate).is(Blocks.SWEET_BERRY_BUSH)) {
-                npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, candidate, 12_000L,
-                        MemoryTag.BERRY_BUSH, MemoryTag.FOOD);
+            var state = world.getBlockState(candidate);
+            if (state.is(Blocks.SWEET_BERRY_BUSH)) {
+                if (state.getValue(net.minecraft.world.level.block.SweetBerryBushBlock.AGE) >= 2) {
+                    npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, candidate, 12_000L,
+                            MemoryTag.BERRY_BUSH, MemoryTag.FOOD);
+                } else {
+                    // A bush is a known plant, not an available food source until it is ripe.
+                    npc.memory.forgetAt(MemoryCategory.BLOCKS, candidate);
+                    npc.memory.rememberBlock(MemoryCategory.BLOCKS, candidate, MemoryTag.BERRY_BUSH);
+                }
             }
         }
 
