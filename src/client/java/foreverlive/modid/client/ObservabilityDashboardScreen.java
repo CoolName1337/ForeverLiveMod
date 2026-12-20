@@ -179,7 +179,7 @@ public final class ObservabilityDashboardScreen extends Screen {
             if (y >= 190 && y < 234) { createTemplate = (createTemplate + 1) % 2; return true; }
             if (y >= 254 && y < 282) { createAmountIndex = (createAmountIndex + 1) % PROJECT_AMOUNTS.length; return true; }
             if (y >= 300 && y < 330) { createRewardIndex = (createRewardIndex + 1) % REWARD_ITEMS.length; return true; }
-            if (y >= 330 && y < 356) { createRewardAmountIndex = (createRewardAmountIndex + 1) % REWARD_AMOUNTS.length; return true; }
+            if (y >= 330 && y < 374) { createRewardAmountIndex = (createRewardAmountIndex + 1) % REWARD_AMOUNTS.length; return true; }
             if (y >= height - 62 && y < height - 28) { createProject(); return true; }
         } else if (view == View.PROJECT) {
             if (y >= 64 && y < 84) {
