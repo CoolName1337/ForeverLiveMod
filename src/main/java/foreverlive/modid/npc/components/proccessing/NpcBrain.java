@@ -28,6 +28,7 @@ public class NpcBrain {
     private Behavior activeBehavior;
     private float lastGoalScore = 0f;
     private DecisionTrace lastDecisionTrace;
+    private long hungerRetryAfterTick;
 
     /** Latest completed server-side arbitration; null until the first decision pass. */
     public DecisionTrace getLastDecisionTrace() {
@@ -100,6 +101,12 @@ public class NpcBrain {
 
         NeedType winner = resolveGoal(evaluation.bestGoalId());
         GoalId incumbentGoal = goalIdFor(currentActiveGoal == null ? NeedType.IDLE : currentActiveGoal);
+        if (winner == NeedType.HUNGER && currentActiveGoal != NeedType.HUNGER && worldTime < hungerRetryAfterTick) {
+            lastDecisionTrace = new DecisionTrace(worldTime, incumbentGoal, evaluation.bestGoalId(), incumbentGoal,
+                    evaluation.bestScore(), evaluation.currentGoalScore(), DecisionTrace.Outcome.HELD_BY_HYSTERESIS,
+                    evaluation.candidates(), "Food acquisition is temporarily backed off after no known source was available");
+            return;
+        }
         if (winner == currentActiveGoal) {
             lastGoalScore = evaluation.currentGoalScore();
             lastDecisionTrace = new DecisionTrace(
@@ -289,6 +296,7 @@ public class NpcBrain {
         if (behavior != activeBehavior) return;
 
         if (behavior.isFinished(npc) && currentActiveGoal != NeedType.IDLE) {
+            if (currentActiveGoal == NeedType.HUNGER) hungerRetryAfterTick = npc.level().getGameTime() + 100L;
             startBehavior(NeedType.IDLE, 5.0f);
         }
     }
