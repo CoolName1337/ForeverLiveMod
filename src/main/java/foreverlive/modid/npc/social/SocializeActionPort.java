@@ -55,7 +55,8 @@ public final class SocializeActionPort implements AgentActionPort {
         conversationTicks = 0;
         replans = 0;
         target = findTarget();
-        if (target == null || !npc.getNavigation().moveTo(target, 1.0)) {
+        if (target == null || (npc.distanceToSqr(target) > TALK_DISTANCE_SQUARED
+                && !npc.getNavigation().moveTo(target, 1.0))) {
             clear();
             throw new IllegalStateException("Could not approach the selected social partner");
         }
