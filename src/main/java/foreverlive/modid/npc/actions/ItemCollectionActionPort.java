@@ -5,6 +5,9 @@ import foreverlive.modid.application.action.AgentActionPort;
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
 import foreverlive.modid.entities.NpcEntity;
+import foreverlive.modid.npc.components.memory.MemoryCategory;
+import foreverlive.modid.npc.components.memory.MemoryEntry;
+import foreverlive.modid.npc.components.memory.MemoryTag;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
@@ -132,11 +135,16 @@ public final class ItemCollectionActionPort implements AgentActionPort {
     }
 
     private ItemEntity findTarget() {
-        return npc.level().getEntitiesOfClass(
-                        ItemEntity.class,
-                        npc.getBoundingBox().inflate(SEARCH_RADIUS),
-                        item -> item.isAlive() && isSuitable(item) && !attemptedTargets.contains(item.getUUID()))
-                .stream()
+        MemoryTag resourceTag = collectFood ? MemoryTag.FOOD : MemoryTag.WATER;
+        return npc.memory.getAllByCategory(MemoryCategory.DROP).stream()
+                .filter(entry -> entry.getEntityId() != null && entry.hasTag(MemoryTag.ITEM) && entry.hasTag(resourceTag))
+                .map(MemoryEntry::getEntityId)
+                .filter(id -> !attemptedTargets.contains(id))
+                .map(npc.level()::getEntity)
+                .filter(ItemEntity.class::isInstance)
+                .map(ItemEntity.class::cast)
+                .filter(item -> item.isAlive() && isSuitable(item)
+                        && npc.distanceToSqr(item) <= SEARCH_RADIUS * SEARCH_RADIUS)
                 .min(java.util.Comparator.comparingDouble(npc::distanceToSqr))
                 .orElse(null);
     }
