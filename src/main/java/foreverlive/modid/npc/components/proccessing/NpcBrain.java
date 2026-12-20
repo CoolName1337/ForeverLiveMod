@@ -262,14 +262,17 @@ public class NpcBrain {
         return true;
     }
 
+    private NpcEntity findNpcEntity(ServerLevel level, foreverlive.modid.domain.shared.ActorId actorId) {
+        for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+            if (entity instanceof NpcEntity other && other.isAlive() && other.actorId().equals(actorId)) return other;
+        }
+        return null;
+    }
+
     private java.util.Optional<foreverlive.modid.domain.economy.resource.ResourceStore> findNpcStore(
             ServerLevel level, foreverlive.modid.domain.shared.ActorId actorId) {
-        for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
-            if (entity instanceof NpcEntity other && other.isAlive() && other.actorId().equals(actorId)) {
-                return java.util.Optional.of(other.resourceStore());
-            }
-        }
-        return java.util.Optional.empty();
+        NpcEntity entity = findNpcEntity(level, actorId);
+        return entity == null ? java.util.Optional.empty() : java.util.Optional.of(entity.resourceStore());
     }
 
     private void recordWorkEvent(ServerLevel level, SimulationEventType type, WorkContract contract, String summary) {
@@ -299,8 +302,22 @@ public class NpcBrain {
         WorkExecutionService service = null;
         if (!(npc.level() instanceof ServerLevel serverLevel)) return;
         WorkMarketSavedData market = WorkMarketSavedData.get(serverLevel);
-        var issuer = findNpcStore(serverLevel, assignment.contract().issuerId());
-        if (issuer.isEmpty()) return;
+        NpcEntity issuerEntity = findNpcEntity(serverLevel, assignment.contract().issuerId());
+        if (issuerEntity == null) return;
+        if (assignment.action().status() == AgentAction.Status.COMPLETED
+                && !assignment.contract().offer().expectedOutput().isEmpty()
+                && npc.distanceToSqr(issuerEntity) > 9.0) {
+            AgentAction transport = new AgentAction(npc.actorId(), ActionType.TRANSPORT,
+                    assignment.contract().id());
+            if (npc.startAction(transport, now, "Carry contracted output to " + issuerEntity.getNpcName())) {
+                activeWorkAssignment = new WorkAssignment(assignment.contract(), transport, assignment.escrow());
+                setWorkGoal(lastGoalScore, now);
+            } else {
+                nextWorkOfferCheckTick = now + 20L;
+            }
+            return;
+        }
+        var issuer = java.util.Optional.of(issuerEntity.resourceStore());
         service = new WorkExecutionService(market.board(), new WorkOfferEvaluator(),
                 WorkProjectSavedData.get(serverLevel).board());
 
