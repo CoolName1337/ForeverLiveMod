@@ -217,6 +217,10 @@ public final class NpcMemory {
         if (pos != null) npc.agentState().memory().forget(category.name(), toWorldPosition(pos));
     }
 
+    public void forgetEntity(MemoryCategory category, UUID entityId) {
+        if (entityId != null) npc.agentState().memory().forgetActor(category.name(), ActorId.fromUuid(entityId));
+    }
+
     public List<MemoryEntry> getAllByCategory(MemoryCategory category) {
         long now = npc.level().getGameTime();
         List<MemoryEntry> result = new ArrayList<>();

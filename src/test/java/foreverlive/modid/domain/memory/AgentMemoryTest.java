@@ -45,6 +45,22 @@ class AgentMemoryTest {
     }
 
     @Test
+    void forgetActorRemovesOnlyThatActorKnowledge() {
+        AgentMemory memory = new AgentMemory();
+        var actor = foreverlive.modid.domain.shared.ActorId.random();
+        var other = foreverlive.modid.domain.shared.ActorId.random();
+        memory.remember(new MemoryFact("DROP", Set.of("FOOD"), 70, 1, 100, actor,
+                new WorldPosition("minecraft:overworld", 2, 64, 2)));
+        memory.remember(new MemoryFact("DROP", Set.of("FOOD"), 70, 1, 100, other,
+                new WorldPosition("minecraft:overworld", 3, 64, 3)));
+
+        memory.forgetActor("DROP", actor);
+
+        assertEquals(1, memory.facts("DROP").size());
+        assertEquals(other, memory.facts("DROP").getFirst().subjectId());
+    }
+
+    @Test
     void forgetRemovesTheFactFromTheOnlyStore() {
         AgentMemory memory = new AgentMemory();
         WorldPosition position = new WorldPosition("minecraft:overworld", 0, 64, 0);

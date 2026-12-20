@@ -112,6 +112,15 @@ public final class AgentMemory {
                         && position.equals(entry.getValue().position()));
     }
 
+    public void forgetActor(String category, ActorId actorId) {
+        Objects.requireNonNull(category, "category");
+        Objects.requireNonNull(actorId, "actorId");
+        List<MemoryFact> facts = working.get(category);
+        if (facts != null) facts.removeIf(fact -> actorId.equals(fact.subjectId()));
+        persistent.entrySet().removeIf(entry -> category.equals(entry.getValue().category())
+                && actorId.equals(entry.getValue().subjectId()));
+    }
+
     public void expire(long currentTick) {
         for (List<MemoryFact> facts : working.values()) {
             facts.removeIf(fact -> fact.isExpired(currentTick));

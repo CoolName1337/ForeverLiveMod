@@ -137,17 +137,26 @@ public final class ItemCollectionActionPort implements AgentActionPort {
 
     private ItemEntity findTarget() {
         MemoryTag resourceTag = collectFood ? MemoryTag.FOOD : MemoryTag.WATER;
-        return npc.memory.getAllByCategory(MemoryCategory.DROP).stream()
-                .filter(entry -> entry.getEntityId() != null && entry.hasTag(MemoryTag.ITEM) && entry.hasTag(resourceTag))
-                .map(MemoryEntry::getEntityId)
-                .filter(id -> !attemptedTargets.contains(id))
-                .map(npc.level()::getEntity)
-                .filter(ItemEntity.class::isInstance)
-                .map(ItemEntity.class::cast)
-                .filter(item -> item.isAlive() && isSuitable(item)
-                        && npc.distanceToSqr(item) <= SEARCH_RADIUS * SEARCH_RADIUS)
-                .min(java.util.Comparator.comparingDouble(npc::distanceToSqr))
-                .orElse(null);
+        ItemEntity best = null;
+        double bestDistance = SEARCH_RADIUS * SEARCH_RADIUS;
+        for (MemoryEntry entry : npc.memory.getAllByCategory(MemoryCategory.DROP)) {
+            if (!entry.hasTag(MemoryTag.ITEM) || !entry.hasTag(resourceTag) || entry.getEntityId() == null) continue;
+            UUID entityId = entry.getEntityId();
+            if (attemptedTargets.contains(entityId)) continue;
+            var entity = npc.level().getEntity(entityId);
+            if (!(entity instanceof ItemEntity item) || !item.isAlive() || !isSuitable(item)) {
+                // The observed entity disappeared or changed before collection. Remove only
+                // that actor's fact, not every remembered drop at the same block position.
+                npc.memory.forgetEntity(MemoryCategory.DROP, entityId);
+                continue;
+            }
+            double distance = npc.distanceToSqr(item);
+            if (distance <= bestDistance) {
+                best = item;
+                bestDistance = distance;
+            }
+        }
+        return best;
     }
 
     private boolean isSuitable(ItemEntity item) {
