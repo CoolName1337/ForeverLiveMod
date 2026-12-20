@@ -95,6 +95,31 @@ class WorkExecutionEscrowTest {
 
 
     @Test
+    void resumingAnActiveContractDoesNotReleaseItsInputsTwice() {
+        ActorId issuer = ActorId.random();
+        ActorId worker = ActorId.random();
+        MemoryStore workerStore = new MemoryStore(Map.of(LOG, 2L));
+        MemoryStore issuerStore = new MemoryStore(Map.of(COIN, 5L));
+        WorkOffer offer = offer(issuer, ResourceBundle.of(Map.of(LOG, 2L)),
+                ResourceBundle.of(Map.of(COIN, 5L)));
+        WorkOfferBoard board = new WorkOfferBoard();
+        board.post(offer, 0L);
+        WorkExecutionService firstService = new WorkExecutionService(board, new WorkOfferEvaluator());
+        WorkAssignment first = firstService.acceptBacked(new AgentState(worker), offer,
+                workerStore, issuerStore, 1L).orElseThrow();
+        assertTrue(firstService.start(first, runtime(), 2L));
+        assertTrue(first.contract().materialsReleased());
+        assertEquals(2L, workerStore.snapshot().contents().amountOf(LOG));
+
+        WorkExecutionService afterReload = new WorkExecutionService(board, new WorkOfferEvaluator());
+        WorkAssignment resumed = afterReload.resume(first.contract(), workerStore, issuerStore).orElseThrow();
+        assertTrue(afterReload.start(resumed, runtime(), 3L));
+
+        assertEquals(2L, workerStore.snapshot().contents().amountOf(LOG),
+                "rehydrated escrow must remember that inputs were already released");
+    }
+
+    @Test
     void verifiedDeliverablesMoveToIssuerAndAdvanceLinkedProject() {
         ActorId issuer = ActorId.random();
         ActorId worker = ActorId.random();
