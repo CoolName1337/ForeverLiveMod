@@ -188,6 +188,8 @@ public class NpcBrain {
                 npc.syncTracker.markDirty(SyncCategory.GOAL);
                 return;
             }
+            // Short backoff when nobody suitable is nearby; do not spin on an impossible goal.
+            npc.setNeedValue(NeedType.SOCIAL, 95.0f);
             type = NeedType.IDLE;
         }
 
