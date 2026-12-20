@@ -37,7 +37,7 @@ public final class ObservabilityDashboardScreen extends Screen {
             if (selectedActor == null) selectedActor = agent.actorId();
         }
         for (ObservabilityPayload.EventData event : payload.events()) {
-            if ("AGENT_REMOVED".equals(event.type())) {
+            if ("AGENT_REMOVED".equals(event.type()) || "AGENT_DIED".equals(event.type())) {
                 AGENTS.remove(event.actorId());
                 if (event.actorId().equals(selectedActor)) selectedActor = null;
             }

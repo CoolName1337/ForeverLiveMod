@@ -91,10 +91,17 @@ public final class SimulationObservability {
 
     /** Remove an unloaded runtime agent from this world's live read model. */
     public void removeAgent(ActorId actorId, long gameTime) {
+        removeAgent(actorId, gameTime, false);
+    }
+
+    /** Remove a live agent and preserve the reason so the dashboard can distinguish death from unload. */
+    public void removeAgent(ActorId actorId, long gameTime, boolean died) {
         Objects.requireNonNull(actorId, "actorId");
         if (readModel.remove(actorId)) {
-            eventJournal.append(gameTime, actorId, SimulationEventType.AGENT_REMOVED,
-                    "agent", "Agent removed from the loaded-world simulation read model");
+            SimulationEventType type = died ? SimulationEventType.AGENT_DIED : SimulationEventType.AGENT_REMOVED;
+            eventJournal.append(gameTime, actorId, type, "agent",
+                    died ? "Agent died and was removed from the live simulation read model"
+                            : "Agent removed from the loaded-world simulation read model");
         }
     }
 

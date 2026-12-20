@@ -56,7 +56,7 @@ public final class ItemCollectionActionPort implements AgentActionPort {
                 && activeAction == null
                 && npc.isAlive()
                 && !npc.level().isClientSide()
-                && !hasMatchingInventoryItem()
+                && inventoryCount() < desiredReserve()
                 && findTarget() != null;
     }
 
@@ -111,6 +111,13 @@ public final class ItemCollectionActionPort implements AgentActionPort {
         String itemName = target.getItem().getHoverName().getString();
         var sourcePosition = target.blockPosition();
         var offered = target.getItem().copy();
+        int reserveDeficit = Math.max(0, desiredReserve() - inventoryCount());
+        if (reserveDeficit == 0) {
+            dispatcher.complete(activeAction, now, "Personal reserve is already satisfied; left the remaining resource in the world");
+            clear();
+            return;
+        }
+        offered.setCount(Math.min(offered.getCount(), reserveDeficit));
         int offeredCount = offered.getCount();
         var remainder = npc.getInventory().addItem(offered);
         int inserted = offeredCount - remainder.getCount();
@@ -146,6 +153,7 @@ public final class ItemCollectionActionPort implements AgentActionPort {
 
     private ItemEntity findTarget() {
         MemoryTag resourceTag = collectFood ? MemoryTag.FOOD : MemoryTag.WATER;
+        if (inventoryCount() >= desiredReserve()) return null;
         ItemEntity best = null;
         double bestDistance = SEARCH_RADIUS * SEARCH_RADIUS;
         for (MemoryEntry entry : npc.memory.getAllByCategory(MemoryCategory.DROP)) {
@@ -174,14 +182,18 @@ public final class ItemCollectionActionPort implements AgentActionPort {
                 : item.getItem().is(Items.POTION) || item.getItem().has(DataComponents.POTION_CONTENTS);
     }
 
-    private boolean hasMatchingInventoryItem() {
+    private int inventoryCount() {
+        int count = 0;
         for (int slot = 0; slot < npc.getInventory().getContainerSize(); slot++) {
             var stack = npc.getInventory().getItem(slot);
             if (collectFood ? stack.has(DataComponents.FOOD)
-                    : stack.is(Items.POTION) || stack.has(DataComponents.POTION_CONTENTS)) return true;
+                    : stack.is(Items.POTION) || stack.has(DataComponents.POTION_CONTENTS)) count += stack.getCount();
         }
-        return false;
+        return count;
     }
+
+    /** Small personal buffer; acquisition stops at the reserve instead of hoarding a source. */
+    private int desiredReserve() { return collectFood ? 8 : 3; }
 
     @Override
     public void stop(AgentAction action, String reason) {

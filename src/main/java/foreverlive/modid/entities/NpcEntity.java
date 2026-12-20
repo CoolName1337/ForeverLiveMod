@@ -9,6 +9,7 @@ import foreverlive.modid.npc.actions.ItemCollectionActionPort;
 import foreverlive.modid.npc.actions.HarvestBerryBushActionPort;
 import foreverlive.modid.npc.actions.TakeFoodFromContainerActionPort;
 import foreverlive.modid.npc.actions.EatFoodActionPort;
+import foreverlive.modid.npc.actions.RestroomActionPort;
 import foreverlive.modid.application.action.AgentActionDispatcher;
 import foreverlive.modid.application.action.AgentActionRuntime;
 import foreverlive.modid.domain.agent.AgentState;
@@ -92,6 +93,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
             new TakeFoodFromContainerActionPort(this, actionDispatcher);
     private final EatFoodActionPort eatFoodActionPort = new EatFoodActionPort(this, actionDispatcher);
     private final BehaviorActionPort drinkBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.THIRST, ActionType.DRINK);
+    private final RestroomActionPort restroomActionPort = new RestroomActionPort(this, actionDispatcher);
     private final BehaviorActionPort sleepBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.SLEEP, ActionType.SLEEP);
     private final BehaviorActionPort safetyBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.SAFETY, ActionType.DEFEND);
     private final BehaviorActionPort idleBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.IDLE, ActionType.IDLE);
@@ -107,11 +109,13 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         actionDispatcher.register(ActionType.TAKE_FOOD_FROM_CONTAINER, takeFoodFromContainerActionPort);
         actionDispatcher.register(ActionType.EAT_FOOD, eatFoodActionPort);
         actionDispatcher.register(ActionType.DRINK, drinkBehaviorPort);
+        actionDispatcher.register(ActionType.RESTROOM, restroomActionPort);
         actionDispatcher.register(ActionType.SLEEP, sleepBehaviorPort);
         actionDispatcher.register(ActionType.DEFEND, safetyBehaviorPort);
         actionDispatcher.register(ActionType.IDLE, idleBehaviorPort);
     }
     private boolean observabilityRegistered;
+    private boolean deathReported;
     private DecisionTrace lastObservedDecisionTrace;
     private final ResourceStore resourceStore = new InventoryResourceStore(
             inventory,
@@ -421,6 +425,17 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
             // this.playSound(SoundEvents.VILLAGER_HURT, 1.0f, 1.0f);
         }
     }
+    @Override
+    public void die(DamageSource damageSource) {
+        if (!deathReported && !level().isClientSide() && level() instanceof ServerLevel serverLevel) {
+            deathReported = true;
+            stopActiveAction(serverLevel.getGameTime(), "NPC died; active action was terminated");
+            ServerSimulationObservability.get(serverLevel).removeAgent(agentState.id(), serverLevel.getGameTime(), true);
+            observabilityRegistered = false;
+        }
+        super.die(damageSource);
+    }
+
     @Override
     public void remove(Entity.RemovalReason reason) {
         if (observabilityRegistered && this.level() instanceof ServerLevel serverLevel) {

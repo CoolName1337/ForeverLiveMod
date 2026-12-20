@@ -26,6 +26,7 @@ public class NpcBrain {
     private float lastGoalScore = 0f;
     private DecisionTrace lastDecisionTrace;
     private long hungerRetryAfterTick;
+    private long thirstRetryAfterTick;
 
     /** Latest completed server-side arbitration; null until the first decision pass. */
     public DecisionTrace getLastDecisionTrace() {
@@ -105,6 +106,13 @@ public class NpcBrain {
                     evaluation.candidates(), "Food acquisition is temporarily backed off after no known source was available");
             return;
         }
+        if (winner == NeedType.THIRST && currentActiveGoal != NeedType.THIRST
+                && worldTime < thirstRetryAfterTick && !hasKnownDrinkSource()) {
+            lastDecisionTrace = new DecisionTrace(worldTime, incumbentGoal, evaluation.bestGoalId(), incumbentGoal,
+                    evaluation.bestScore(), evaluation.currentGoalScore(), DecisionTrace.Outcome.HELD_BY_HYSTERESIS,
+                    evaluation.candidates(), "Drink acquisition is temporarily backed off after no known source was available");
+            return;
+        }
         if (winner == currentActiveGoal) {
             lastGoalScore = evaluation.currentGoalScore();
             lastDecisionTrace = new DecisionTrace(
@@ -174,6 +182,16 @@ public class NpcBrain {
             if (goalIdFor(type).equals(goalId)) return type;
         }
         return NeedType.IDLE;
+    }
+
+    private boolean hasKnownDrinkSource() {
+        return npc.memory.getBest(foreverlive.modid.npc.components.memory.MemoryCategory.DROP,
+                        foreverlive.modid.npc.components.memory.MemoryTag.WATER).isPresent()
+                || npc.memory.getBest(foreverlive.modid.npc.components.memory.MemoryCategory.BLOCKS,
+                        foreverlive.modid.npc.components.memory.MemoryTag.WATER).isPresent()
+                || npc.memory.getAllByCategory(foreverlive.modid.npc.components.memory.MemoryCategory.BLOCKS).stream()
+                        .anyMatch(entry -> entry.hasTag(foreverlive.modid.npc.components.memory.MemoryTag.CHEST)
+                                && !entry.hasTag(foreverlive.modid.npc.components.memory.MemoryTag.EMPTY_WATER));
     }
 
     private boolean hasKnownFoodSource() {
@@ -248,6 +266,7 @@ public class NpcBrain {
 
         ActionType actionType = switch (type) {
             case THIRST -> ActionType.DRINK;
+            case POOP -> ActionType.RESTROOM;
             case SLEEP -> ActionType.SLEEP;
             case SAFETY -> ActionType.DEFEND;
             case IDLE -> ActionType.IDLE;
@@ -289,6 +308,7 @@ public class NpcBrain {
         if (currentActiveGoal == NeedType.HUNGER && startEatingAction(now, lastGoalScore)) return;
         if (currentActiveGoal != NeedType.IDLE) {
             if (currentActiveGoal == NeedType.HUNGER) hungerRetryAfterTick = now + 100L;
+            if (currentActiveGoal == NeedType.THIRST) thirstRetryAfterTick = now + 100L;
             setActiveGoal(NeedType.IDLE, 5.0f, now);
         }
         if (currentActiveGoal == NeedType.IDLE) {

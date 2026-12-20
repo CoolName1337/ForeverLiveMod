@@ -4,6 +4,7 @@ package foreverlive.modid.domain.observability;
 public enum SimulationEventType {
     AGENT_REGISTERED,
     AGENT_REMOVED,
+    AGENT_DIED,
     NEED_CHANGED,
     GOAL_CHANGED,
     DECISION_CHANGED,
