@@ -178,6 +178,21 @@ public class NpcBrain {
         activeBehavior = null;
         if (previous != null) previous.onStop(npc);
 
+        // SOCIAL is a real goal with a bounded social encounter adapter.
+        if (type == NeedType.SOCIAL) {
+            AgentAction action = new AgentAction(npc.actorId(), ActionType.SOCIALIZE, null);
+            if (npc.startAction(action, now, "Find a nearby non-hostile NPC and socialize")) {
+                currentActiveGoal = NeedType.SOCIAL;
+                lastGoalScore = score;
+                npc.agentState().setActiveGoal(new GoalIntent(GoalId.SOCIALIZE, score, now));
+                npc.syncTracker.markDirty(SyncCategory.GOAL);
+                return;
+            }
+            // Short backoff when nobody suitable is nearby; do not spin on an impossible goal.
+            npc.setNeedValue(NeedType.SOCIAL, 95.0f);
+            type = NeedType.IDLE;
+        }
+
         // EXPLORE is a domain goal with a real action adapter, not a legacy behavior.
         if (type == NeedType.EXPLORE) {
             AgentAction action = new AgentAction(npc.actorId(), ActionType.EXPLORE, null);
@@ -190,6 +205,28 @@ public class NpcBrain {
                 return;
             }
             type = NeedType.IDLE;
+        }
+
+        // Collect nearby consumables through the shared action runtime. If no suitable
+        // drop is available, the existing need behavior remains free to inspect storage,
+        // seek natural water, or explore for supplies.
+        ActionType collectionType = switch (type) {
+            case HUNGER -> ActionType.COLLECT_FOOD;
+            case THIRST -> ActionType.COLLECT_DRINK;
+            default -> null;
+        };
+        if (collectionType != null) {
+            AgentAction collection = new AgentAction(npc.actorId(), collectionType, null);
+            String reason = type == NeedType.HUNGER
+                    ? "Acquire nearby food to satisfy hunger"
+                    : "Acquire nearby drinking supplies to satisfy thirst";
+            if (npc.startAction(collection, now, reason)) {
+                currentActiveGoal = type;
+                lastGoalScore = score;
+                npc.agentState().setActiveGoal(new GoalIntent(goalIdFor(type), score, now));
+                npc.syncTracker.markDirty(SyncCategory.GOAL);
+                return;
+            }
         }
 
         Behavior next = BehaviorRegistry.create(type);

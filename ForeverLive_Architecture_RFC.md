@@ -728,3 +728,30 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 - Runtime action принадлежит NPC lifecycle: действие можно отменить при более приоритетной цели, завершить по наблюдаемому результату и синхронизировать с GoalIntent/observability. Woodcutting и exploration больше не требуют разных механизмов тика.
 
 **Следующие игровые actions по приоритету:** целенаправленный сбор ресурсов (с реальным состоянием инвентаря), использование кровати/сон с подтверждением POI, подбор полезных предметов как целевое действие, затем взаимодействие с NPC и рабочие действия, инициируемые из Goal/WorkAssignment. Каждая цель должна иметь хотя бы один исполняемый путь либо явно оставаться недоступной в DecisionTrace — нельзя бесшумно выбирать цель без адаптера.
+
+
+---
+
+## 3.9 Goal-driven item acquisition (20 декабря 2026)
+
+- Добавлены стабильные action identities `COLLECT_FOOD` и `COLLECT_DRINK`; они не привязаны к конкретному Minecraft Item или Entity class.
+- `ItemCollectionActionPort` — общий Minecraft adapter с параметризованной политикой категории предметов. Он ищет только живые ItemEntity в ограниченном радиусе среди уже доступных сущностей, выбирает ближайшую подходящую цель и использует vanilla navigation.
+- Физическое перемещение предмета в inventory подтверждается реальной вставкой в SimpleContainer. Если свободного места хватает только на часть стека, остаток сохраняется в ItemEntity; action завершается только после фактической вставки хотя бы одного предмета.
+- Hunger/Thirst goal сначала пробуют action acquisition. Если подходящего дропа нет или action нельзя запустить, управление остаётся у существующего behavior: он может использовать содержимое инвентаря, известные сундуки, природные источники воды или разведку. Таким образом, collection action не подменяет более широкий процесс удовлетворения потребности.
+- Если NPC уже имеет подходящий consumable, отдельный сбор не запускается. Поиск, количество перепланирований и время исполнения ограничены; чанки не загружаются принудительно.
+- Domain по-прежнему не хранит ItemEntity, ItemStack, BlockPos или навигационные объекты. Выбор ближайшего физического дропа пока является политикой Minecraft adapter; дальнейший этап должен вынести предпочтение/ценность ресурса в domain intent, не протаскивая Minecraft-типы через границу.
+
+**Ограничение:** это целевой путь приобретения расходников, а не универсальная система лута и не полноценный ресурсный рынок. Следующий шаг — ресурсные цели, где агент оценивает нехватку/ценность ресурса и доступные work offers, а Minecraft adapter выполняет конкретный сбор и подтверждает результат.
+
+
+## 3.10 Goal-driven consumable acquisition and social encounters (20 декабря 2026)
+
+- `COLLECT_FOOD` / `COLLECT_DRINK` execute bounded acquisition of nearby dropped consumables. The adapter uses loaded ItemEntity instances and vanilla navigation; actual insertion into the NPC inventory is the success condition. Partial stacks remain in-world.
+- `SOCIALIZE` is now an executable goal, not merely a scored candidate. The Minecraft adapter approaches a nearby living NPC, faces them, maintains a short encounter, and records the conversation in both directed directions in the world-level relationship graph.
+- Social target selection excludes actors with strong known hostility or fear. The social need recovers after a completed conversation and decays over time, allowing recurring but non-constant social motivation.
+- Action lifecycle transitions (started/completed/failed/cancelled) are written to the existing bounded observability journal. The dashboard's recent-events panel therefore reports actual action outcomes alongside goal decisions, need changes, and inventory changes.
+- The action adapters do not own goal selection, persistent identity, relationship storage, pathfinding, or physics. They are registered in the common per-NPC AgentActionRuntime.
+
+**Current playable slice:** survival behaviors already present (food/drink consumption, sleep, safety), woodcutting, exploration, dropped food/drink collection, and short NPC-to-NPC conversation. The dashboard exposes loaded agents, active goals, needs, decision traces, resources, and recent action lifecycle events.
+
+**Known limitations before settlement work:** consumable acquisition currently targets nearby dropped items; it does not yet harvest crops, gather logs autonomously, search arbitrary storage networks, craft, or trade. Socialization currently models a short conversation and directed relationship evidence; it does not yet provide dialogue content, friendship groups, kinship formation, shared schedules, or coordinated group tasks. These are explicit next slices rather than hidden behavior.
