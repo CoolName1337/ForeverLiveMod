@@ -50,12 +50,19 @@ public record WorkAssignment(WorkContract contract, AgentAction action, Escrow e
         public Escrow(ResourceStore issuerStore, ResourceStore workerStore,
                       ResourceBundle reward, ResourceBundle expectedOutput,
                       ResourceBundle requiredMaterials) {
+            this(issuerStore, workerStore, reward, expectedOutput, requiredMaterials,
+                    requiredMaterials.isEmpty());
+        }
+
+        public Escrow(ResourceStore issuerStore, ResourceStore workerStore,
+                      ResourceBundle reward, ResourceBundle expectedOutput,
+                      ResourceBundle requiredMaterials, boolean materialsAlreadyReleased) {
             this.issuerStore = Objects.requireNonNull(issuerStore, "issuerStore");
             this.workerStore = Objects.requireNonNull(workerStore, "workerStore");
             this.reward = Objects.requireNonNull(reward, "reward");
             this.expectedOutput = Objects.requireNonNull(expectedOutput, "expectedOutput");
             this.requiredMaterials = Objects.requireNonNull(requiredMaterials, "requiredMaterials");
-            this.materialsReleased = requiredMaterials.isEmpty();
+            this.materialsReleased = requiredMaterials.isEmpty() || materialsAlreadyReleased;
         }
 
         /**
