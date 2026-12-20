@@ -96,6 +96,18 @@ public final class RelationshipGraph {
         return before - edges.size();
     }
 
+    /** Immutable snapshot used by persistence adapters. */
+    public List<SocialRelation> allRelations() {
+        return List.copyOf(edges.values());
+    }
+
+    /** Restores a snapshot, applying the same monotonic-time and key invariants as put(). */
+    public void restoreRelations(List<SocialRelation> relations) {
+        Objects.requireNonNull(relations, "relations");
+        edges.clear();
+        for (SocialRelation relation : relations) put(relation);
+    }
+
     public int size() {
         return edges.size();
     }
