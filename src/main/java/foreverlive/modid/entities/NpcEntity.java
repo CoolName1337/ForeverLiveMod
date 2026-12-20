@@ -350,11 +350,9 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
                 if (need != null) status.append(type).append(": ")
                         .append(String.format("%.1f", need.getValue())).append(" | ");
             }
-            status.append("Nearest entities: 
-");
+            status.append("Nearest entities: \n");
             status.append(memory.nearestEntities.size());
-            status.append("Best block: 
-");
+            status.append("Best block: \n");
             status.append(memory.getBest(MemoryCategory.BLOCKS, MemoryTag.CHEST));
             player.sendSystemMessage(Component.literal(status.toString()));
         }
