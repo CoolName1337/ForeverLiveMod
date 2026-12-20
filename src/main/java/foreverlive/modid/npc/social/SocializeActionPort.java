@@ -78,6 +78,7 @@ public final class SocializeActionPort implements AgentActionPort {
         boolean inRange = npc.distanceToSqr(target) <= TALK_DISTANCE_SQUARED;
         boolean mutuallyVisible = npc.hasLineOfSight(target) && target.hasLineOfSight(npc);
         if (!inRange || !mutuallyVisible) {
+            conversationTicks = 0;
             if (npc.getNavigation().isDone()) {
                 if (replans++ >= MAX_REPLANS || !npc.getNavigation().moveTo(target, 1.0)) {
                     dispatcher.fail(action, now, "Could not reach a visible conversation distance");
@@ -106,7 +107,8 @@ public final class SocializeActionPort implements AgentActionPort {
         return npc.level().getEntitiesOfClass(
                         NpcEntity.class,
                         npc.getBoundingBox().inflate(SEARCH_RADIUS),
-                        candidate -> candidate != npc && candidate.isAlive() && isSociallySafe(candidate, graph))
+                        candidate -> candidate != npc && candidate.isAlive() && !candidate.hasRunningAction()
+                                && isSociallySafe(candidate, graph))
                 .stream()
                 .min(Comparator.comparingDouble(npc::distanceToSqr))
                 .orElse(null);
