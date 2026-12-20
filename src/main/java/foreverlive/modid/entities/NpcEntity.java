@@ -26,6 +26,7 @@ import foreverlive.modid.npc.persistence.AgentStatePersistenceAdapter;
 import foreverlive.modid.npc.production.WoodcuttingProcess;
 import foreverlive.modid.npc.production.WoodcuttingActionPort;
 import foreverlive.modid.npc.social.ServerSocialInteractionAdapter;
+import foreverlive.modid.npc.social.SocializeActionPort;
 import foreverlive.modid.npc.components.proccessing.NpcSensors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -75,6 +76,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     private final AgentActionDispatcher actionDispatcher = new AgentActionDispatcher();
     private final WoodcuttingActionPort woodcuttingActionPort = new WoodcuttingActionPort(this, actionDispatcher);
     private final ExplorationActionPort explorationActionPort = new ExplorationActionPort(this, actionDispatcher);
+    private final SocializeActionPort socializeActionPort = new SocializeActionPort(this, actionDispatcher);
     private final ItemCollectionActionPort foodCollectionActionPort =
             new ItemCollectionActionPort(this, actionDispatcher, ActionType.COLLECT_FOOD, true);
     private final ItemCollectionActionPort drinkCollectionActionPort =
@@ -83,6 +85,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     {
         actionDispatcher.register(ActionType.WOODCUT, woodcuttingActionPort);
         actionDispatcher.register(ActionType.EXPLORE, explorationActionPort);
+        actionDispatcher.register(ActionType.SOCIALIZE, socializeActionPort);
         actionDispatcher.register(ActionType.COLLECT_FOOD, foodCollectionActionPort);
         actionDispatcher.register(ActionType.COLLECT_DRINK, drinkCollectionActionPort);
     }
