@@ -32,20 +32,52 @@ public record WorkAssignment(WorkContract contract, AgentAction action, Escrow e
         private final ResourceStore issuerStore;
         private final ResourceStore workerStore;
         private final ResourceBundle reward;
+        private final ResourceBundle expectedOutput;
         private boolean settled;
         private boolean refunded;
 
         public Escrow(ResourceStore issuerStore, ResourceStore workerStore, ResourceBundle reward) {
+            this(issuerStore, workerStore, reward, ResourceBundle.empty());
+        }
+
+        public Escrow(ResourceStore issuerStore, ResourceStore workerStore,
+                      ResourceBundle reward, ResourceBundle expectedOutput) {
             this.issuerStore = Objects.requireNonNull(issuerStore, "issuerStore");
             this.workerStore = Objects.requireNonNull(workerStore, "workerStore");
             this.reward = Objects.requireNonNull(reward, "reward");
+            this.expectedOutput = Objects.requireNonNull(expectedOutput, "expectedOutput");
         }
 
-        /** Deliver the promised reward exactly once, only after verified action completion. */
+        /**
+         * Transfer verified deliverables to the issuer, then pay the worker.
+         * If either inventory cannot complete the exchange, attempt a rollback and
+         * leave the contract active so settlement can be retried.
+         */
         public void settle() {
             if (refunded) throw new IllegalStateException("Escrow was already refunded");
             if (settled) return;
+
+            boolean outputTransferred = false;
+            if (!expectedOutput.isEmpty()) {
+                if (!workerStore.tryConsume(expectedOutput)) {
+                    throw new IllegalStateException("Worker does not hold the promised deliverables");
+                }
+                if (!issuerStore.tryStore(expectedOutput)) {
+                    restoreOrThrow(workerStore, expectedOutput,
+                            "Could not restore deliverables after issuer inventory rejected delivery");
+                    throw new IllegalStateException("Issuer inventory cannot receive the promised deliverables yet");
+                }
+                outputTransferred = true;
+            }
+
             if (!workerStore.tryStore(reward)) {
+                if (outputTransferred) {
+                    if (!issuerStore.tryConsume(expectedOutput)) {
+                        throw new IllegalStateException("Could not roll back delivered goods after reward settlement failed");
+                    }
+                    restoreOrThrow(workerStore, expectedOutput,
+                            "Could not restore worker deliverables after reward settlement failed");
+                }
                 throw new IllegalStateException("Worker inventory cannot receive the escrowed reward yet");
             }
             settled = true;
@@ -64,5 +96,10 @@ public record WorkAssignment(WorkContract contract, AgentAction action, Escrow e
         public boolean isSettled() { return settled; }
         public boolean isRefunded() { return refunded; }
         public ResourceBundle reward() { return reward; }
+        public ResourceBundle expectedOutput() { return expectedOutput; }
+
+        private static void restoreOrThrow(ResourceStore store, ResourceBundle goods, String message) {
+            if (!goods.isEmpty() && !store.tryStore(goods)) throw new IllegalStateException(message);
+        }
     }
 }
