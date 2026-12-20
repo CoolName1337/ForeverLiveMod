@@ -65,7 +65,7 @@ class WorkProjectTest {
     }
 
     @Test
-    void projectCannotBeCancelledByAnotherActorOrReceiveDeliveryAfterCompletion() {
+    void projectCannotBeCancelledByAnotherActorAndClosedProjectsIgnoreLateDelivery() {
         ActorId founder = ActorId.random();
         WorkProject project = new WorkProject(WorkProjectId.random(), founder,
                 "Gather food", "", ResourceBundle.of(java.util.Map.of(LOG, 1L)), 0L);
@@ -73,7 +73,8 @@ class WorkProjectTest {
         assertThrows(IllegalArgumentException.class,
                 () -> project.cancel(ActorId.random(), 1L));
         project.recordDelivery(ActorId.random(), ResourceBundle.of(java.util.Map.of(LOG, 1L)), 2L);
-        assertThrows(IllegalStateException.class,
+        assertDoesNotThrow(
                 () -> project.recordDelivery(ActorId.random(), ResourceBundle.of(java.util.Map.of(LOG, 1L)), 3L));
+        assertEquals(1L, project.delivered(LOG));
     }
 }
