@@ -34,6 +34,35 @@ class AgentActionDispatcherTest {
         assertEquals(AgentAction.Status.REQUESTED, action.status());
     }
 
+    @Test
+    void convertsExecutorStartFailureIntoFailedActionWithoutThrowing() {
+        AgentActionDispatcher dispatcher = new AgentActionDispatcher();
+        FakePort port = new FakePort();
+        port.failOnStart = true;
+        dispatcher.register(ActionType.WOODCUT, port);
+        AgentAction action = new AgentAction(ActorId.random(), ActionType.WOODCUT, null);
+
+        assertFalse(dispatcher.start(action, 10L, "Start action"));
+        assertEquals(AgentAction.Status.FAILED, action.status());
+        assertTrue(action.explanation().contains("simulated start failure"));
+        assertEquals(1, port.stops);
+    }
+
+    @Test
+    void convertsExecutorTickFailureIntoFailedActionWithoutThrowing() {
+        AgentActionDispatcher dispatcher = new AgentActionDispatcher();
+        FakePort port = new FakePort();
+        dispatcher.register(ActionType.WOODCUT, port);
+        AgentAction action = new AgentAction(ActorId.random(), ActionType.WOODCUT, null);
+
+        assertTrue(dispatcher.start(action, 10L, "Start action"));
+        port.failOnTick = true;
+        assertDoesNotThrow(() -> dispatcher.tick(action, 11L));
+        assertEquals(AgentAction.Status.FAILED, action.status());
+        assertTrue(action.explanation().contains("simulated tick failure"));
+        assertEquals(1, port.stops);
+    }
+
     private static final class FakePort implements AgentActionPort {
         int starts;
         int ticks;
@@ -41,5 +70,21 @@ class AgentActionDispatcherTest {
         @Override public void start(AgentAction action) { starts++; }
         @Override public void tick(AgentAction action) { ticks++; }
         @Override public void stop(AgentAction action, String reason) { }
+    }    private static final class FakePort implements AgentActionPort {
+        int starts;
+        int ticks;
+        int stops;
+        boolean failOnStart;
+        boolean failOnTick;
+        @Override public boolean canExecute(AgentAction action) { return true; }
+        @Override public void start(AgentAction action) {
+            starts++;
+            if (failOnStart) throw new IllegalStateException("simulated start failure");
+        }
+        @Override public void tick(AgentAction action) {
+            ticks++;
+            if (failOnTick) throw new IllegalStateException("simulated tick failure");
+        }
+        @Override public void stop(AgentAction action, String reason) { stops++; }
     }
 }
