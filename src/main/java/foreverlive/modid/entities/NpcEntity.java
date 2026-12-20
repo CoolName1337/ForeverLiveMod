@@ -20,6 +20,8 @@ import foreverlive.modid.npc.observability.ServerSimulationObservability;
 import foreverlive.modid.domain.agent.NeedState;
 import foreverlive.modid.domain.agent.AgentPersonality;
 import foreverlive.modid.domain.economy.resource.ResourceStore;
+import foreverlive.modid.domain.economy.resource.ResourceBundle;
+import foreverlive.modid.domain.economy.resource.ResourceId;
 import foreverlive.modid.npc.economy.InventoryResourceStore;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryTag;
@@ -35,6 +37,7 @@ import foreverlive.modid.npc.social.ServerSocialInteractionAdapter;
 import foreverlive.modid.npc.social.SocializeActionPort;
 import foreverlive.modid.npc.components.proccessing.NpcSensors;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -47,6 +50,7 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -151,11 +155,43 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
 
     /** Starts woodcutting only for the currently dispatched WOODCUT action. */
     public void startWoodcutting(AgentAction action, Runnable onCompleted, Consumer<String> onFailed) {
+        startWoodcutting(action, onCompleted, onFailed, ResourceBundle.empty());
+    }
+
+    public void startWoodcutting(AgentAction action, Runnable onCompleted, Consumer<String> onFailed,
+                                 ResourceBundle expectedOutput) {
         if (action == null || action.status() != AgentAction.Status.RUNNING
                 || !ActionType.WOODCUT.equals(action.type()) || !actorId().equals(action.actorId())) {
             throw new IllegalStateException("Woodcutting requires this NPC's running WOODCUT action");
         }
-        woodcuttingProcess.start(onCompleted, onFailed);
+        woodcuttingProcess.start(onCompleted, onFailed, expectedOutput);
+    }
+
+    /** Collect the contract's exact item output from freshly harvested block drops. */
+    public boolean collectWorkOutput(AgentAction action, ResourceBundle expectedOutput) {
+        if (expectedOutput == null || expectedOutput.isEmpty()) return true;
+        if (!(level() instanceof ServerLevel serverLevel)) return false;
+        for (var entry : expectedOutput.amounts().entrySet()) {
+            long remaining = entry.getValue();
+            for (ItemEntity drop : serverLevel.getEntitiesOfClass(ItemEntity.class, getBoundingBox().inflate(8.0))) {
+                if (!drop.isAlive() || !new ResourceId(BuiltInRegistries.ITEM.getKey(drop.getItem().getItem()).toString()).equals(entry.getKey())) continue;
+                int offered = (int) Math.min(remaining, drop.getItem().getCount());
+                if (offered <= 0) continue;
+                var stack = drop.getItem().copy();
+                stack.setCount(offered);
+                var remainder = inventory.addItem(stack);
+                int inserted = offered - remainder.getCount();
+                if (inserted > 0) {
+                    drop.getItem().shrink(inserted);
+                    remaining -= inserted;
+                    inventory.setChanged();
+                }
+                if (drop.getItem().isEmpty()) drop.discard();
+                if (remaining == 0L) break;
+            }
+            if (remaining > 0L) return false;
+        }
+        return resourceStore.snapshot().contains(expectedOutput);
     }
 
     public boolean isWoodcuttingActive() {
