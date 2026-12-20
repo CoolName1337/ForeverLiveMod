@@ -20,19 +20,30 @@ public record WorkOffer(
         String title,
         String description,
         ResourceBundle requiredMaterials,
+        ResourceBundle expectedOutput,
         ResourceBundle reward,
         long createdAt,
         long expiresAt,
         WorkProjectId projectId,
         int workerSlots
 ) {
-    /** Existing single-worker offer constructor. */
+    /** Original single-worker constructor. */
     public WorkOffer(
             WorkOfferId id, ActorId issuerId, String taskType, String title, String description,
             ResourceBundle requiredMaterials, ResourceBundle reward, long createdAt, long expiresAt
     ) {
-        this(id, issuerId, taskType, title, description, requiredMaterials, reward,
-                createdAt, expiresAt, null, 1);
+        this(id, issuerId, taskType, title, description, requiredMaterials, ResourceBundle.empty(),
+                reward, createdAt, expiresAt, null, 1);
+    }
+
+    /** Multi-worker/project constructor retained for existing callers. */
+    public WorkOffer(
+            WorkOfferId id, ActorId issuerId, String taskType, String title, String description,
+            ResourceBundle requiredMaterials, ResourceBundle reward, long createdAt, long expiresAt,
+            WorkProjectId projectId, int workerSlots
+    ) {
+        this(id, issuerId, taskType, title, description, requiredMaterials, ResourceBundle.empty(),
+                reward, createdAt, expiresAt, projectId, workerSlots);
     }
 
     public WorkOffer {
@@ -42,6 +53,7 @@ public record WorkOffer(
         title = requireText(title, "title");
         description = Objects.requireNonNull(description, "description").trim();
         Objects.requireNonNull(requiredMaterials, "requiredMaterials");
+        Objects.requireNonNull(expectedOutput, "expectedOutput");
         Objects.requireNonNull(reward, "reward");
         if (createdAt < 0L) throw new IllegalArgumentException("createdAt must not be negative");
         if (expiresAt <= createdAt) throw new IllegalArgumentException("expiresAt must be after createdAt");
