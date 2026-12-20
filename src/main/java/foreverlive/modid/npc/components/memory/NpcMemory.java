@@ -235,8 +235,13 @@ public class NpcMemory {
 
     public List<MemoryEntry> getAllByCategory(MemoryCategory category){
         long now = npc.level().getGameTime();
-        storage.get(category).removeIf(entry -> entry.isExpired(now));
-        return readOnlyStorage.get(category);
+        List<MemoryEntry> entries = storage.get(category);
+        entries.removeIf(entry -> entry.isExpired(now));
+        List<MemoryEntry> result = new ArrayList<>(entries);
+        persistentFacts.values().stream()
+                .filter(entry -> entry.getCategory() == category && !entry.isExpired(now))
+                .forEach(result::add);
+        return List.copyOf(result);
     }
     public void tick(long currentTick) {
         npc.agentState().memory().expire(currentTick);
