@@ -767,7 +767,7 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 - This is a dev-only target architecture. Compatibility with unconditional legacy pickup is intentionally not retained.
 
 Remaining validation:
-- Build the latest PR head, not only the earlier stabilization commit.
+- Build the latest PR head, including action-dispatcher failure tests, not only the earlier stabilization commit.
 - In-world entity save/unload/reload round-trip for all inventory slots and item components.
 - Verify that an NPC searches when it has no known food, discovers a source, returns to it, gathers food, and consumes it.
 - Verify that another NPC/player harvesting a remembered bush or taking container stock does not leave stale food knowledge or cause an endless retry loop.
