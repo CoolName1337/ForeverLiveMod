@@ -18,6 +18,8 @@ public record ActionType(String value) {
     public static final ActionType SLEEP = new ActionType("action_sleep");
     public static final ActionType DEFEND = new ActionType("action_defend");
     public static final ActionType IDLE = new ActionType("action_idle");
+    public static final ActionType BUILD_SHELTER = new ActionType("action_build_shelter");
+    public static final ActionType BUILD_CAMPFIRE = new ActionType("action_build_campfire");
 
     public ActionType {
         Objects.requireNonNull(value, "value");
