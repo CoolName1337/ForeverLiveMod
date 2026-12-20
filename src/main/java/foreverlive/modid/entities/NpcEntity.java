@@ -129,11 +129,8 @@ public class NpcEntity extends PathfinderMob {
     public boolean startAction(AgentAction action, long now, String reason) {
         if (activeRuntimeAction != null && activeRuntimeAction.status() == AgentAction.Status.RUNNING) return false;
         boolean started = actionDispatcher.start(action, now, reason);
-        if (started && action.status() == AgentAction.Status.RUNNING) {
-            activeRuntimeAction = action;
-            return true;
-        }
-        return false;
+        if (started) activeRuntimeAction = action;
+        return started && action.status() == AgentAction.Status.RUNNING;
     }
 
     public boolean hasRunningAction() {
