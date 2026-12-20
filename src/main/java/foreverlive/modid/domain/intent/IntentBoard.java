@@ -18,7 +18,7 @@ public final class IntentBoard {
     && i.desiredOutcome().equals(candidate.desiredOutcome())).findFirst();
   if (existing.isPresent()) {
    Intent current = existing.get();
-   Intent refreshed = current.withMotivation(Math.max(current.motivation(), candidate.motivation()), candidate.reason(), candidate.updatedAt());
+   Intent refreshed = current.withMotivation(candidate.motivation(), candidate.reason(), candidate.updatedAt());
    intents.put(refreshed.id(), refreshed); return refreshed;
   }
   intents.put(candidate.id(), candidate); return candidate;

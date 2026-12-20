@@ -6,8 +6,6 @@ import foreverlive.modid.domain.agent.AttributeType;
 import foreverlive.modid.domain.agent.NeedState;
 import foreverlive.modid.domain.agent.PersonalityTrait;
 import foreverlive.modid.domain.agent.SkillType;
-import foreverlive.modid.domain.intent.Intent;
-import foreverlive.modid.domain.intent.IntentId;
 import foreverlive.modid.domain.intent.IntentStatus;
 import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.npc.components.proccessing.NeedType;

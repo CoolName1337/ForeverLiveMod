@@ -47,5 +47,11 @@ class IntentBoardTest {
   assertEquals(IntentStatus.SUSPENDED,restored.find(active.id()).orElseThrow().status());
   assertEquals(72.0f,restored.find(active.id()).orElseThrow().motivation());
  }
-
+ @Test void refreshCanLowerMotivationWhenTheUnderlyingNeedImproves() {
+  ActorId owner=ActorId.random(); IntentBoard board=new IntentBoard();
+  Intent first=board.raise(Intent.create(owner,"need.food","obtain_food","Very hungry",90,10,0));
+  Intent refreshed=board.raise(Intent.create(owner,"need.food","obtain_food","Less hungry",25,20,0));
+  assertEquals(first.id(),refreshed.id());
+  assertEquals(25.0f,refreshed.motivation());
+ }
 }
