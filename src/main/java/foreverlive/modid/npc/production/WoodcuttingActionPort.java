@@ -5,6 +5,9 @@ import foreverlive.modid.application.action.AgentActionPort;
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
 import foreverlive.modid.entities.NpcEntity;
+import foreverlive.modid.domain.economy.resource.ResourceBundle;
+import foreverlive.modid.npc.economy.WorkMarketSavedData;
+import net.minecraft.server.level.ServerLevel;
 
 import java.util.Objects;
 
@@ -34,11 +37,19 @@ public final class WoodcuttingActionPort implements AgentActionPort {
     public void start(AgentAction action) {
         if (!canStart(action)) throw new IllegalStateException("NPC cannot start this woodcutting action");
         activeAction = action;
+        ResourceBundle expectedOutput = expectedOutputFor(action);
         npc.startWoodcutting(action,
                 () -> {
                     if (activeAction == action && action.status() == AgentAction.Status.RUNNING) {
+                        if (!npc.collectWorkOutput(action, expectedOutput)) {
+                            activeAction = null;
+                            dispatcher.fail(action, npc.level().getGameTime(),
+                                    "Harvested block did not produce the exact contracted deliverables");
+                            return;
+                        }
                         activeAction = null;
-                        dispatcher.complete(action, npc.level().getGameTime(), "A log was harvested into the NPC world inventory");
+                        dispatcher.complete(action, npc.level().getGameTime(),
+                                "A log was harvested and contracted deliverables were collected into personal inventory");
                     }
                 },
                 reason -> {
@@ -46,7 +57,7 @@ public final class WoodcuttingActionPort implements AgentActionPort {
                         activeAction = null;
                         dispatcher.fail(action, npc.level().getGameTime(), reason);
                     }
-                });
+                }, expectedOutput);
     }
 
     @Override
@@ -67,6 +78,14 @@ public final class WoodcuttingActionPort implements AgentActionPort {
         }
     }
 
+    private ResourceBundle expectedOutputFor(AgentAction action) {
+        if (action.contractId() == null || !(npc.level() instanceof ServerLevel serverLevel)) {
+            return ResourceBundle.empty();
+        }
+        return WorkMarketSavedData.get(serverLevel).board().findContract(action.contractId())
+                .map(contract -> contract.offer().expectedOutput())
+                .orElse(ResourceBundle.empty());
+    }
     private boolean canStart(AgentAction action) {
         return action != null && ActionType.WOODCUT.equals(action.type())
                 && npc.actorId().equals(action.actorId()) && npc.isAlive()
