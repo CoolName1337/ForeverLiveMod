@@ -77,6 +77,30 @@ class WorkOfferBoardTest {
     }
 
     @Test
+    void boardSnapshotRestoresOpenOffersAndContractHistory() {
+        ActorId issuer = ActorId.random();
+        ActorId worker = ActorId.random();
+        WorkOfferBoard original = new WorkOfferBoard();
+        WorkOffer multi = new WorkOffer(WorkOfferId.random(), issuer, "action_woodcut",
+                "Cut timber", "Deliver logs", ResourceBundle.empty(),
+                ResourceBundle.of(java.util.Map.of(COIN, 5L)), 0L, 100L, null, 2);
+        WorkOffer single = offer(issuer, 0L, 100L);
+        original.post(multi, 0L);
+        original.post(single, 0L);
+        WorkContract active = original.tryAccept(multi.id(), worker, 1L).orElseThrow();
+        WorkContract completed = original.tryAccept(single.id(), ActorId.random(), 2L).orElseThrow();
+        completed.complete(completed.workerId(), 3L, "Delivered");
+
+        WorkOfferBoard restored = new WorkOfferBoard();
+        restored.restoreSnapshot(original.allOffers(), original.contracts(), original.openOfferIds());
+
+        assertEquals(WorkContract.Status.ACTIVE, restored.findContract(active.id()).orElseThrow().status());
+        assertEquals(WorkContract.Status.COMPLETED, restored.findContract(completed.id()).orElseThrow().status());
+        assertEquals(1, restored.openOffers(4L).size());
+        assertEquals(1, restored.remainingSlots(multi.id()));
+    }
+
+    @Test
     void issuerCanCancelAnActiveContract() {
         ActorId issuer = ActorId.random();
         ActorId worker = ActorId.random();
