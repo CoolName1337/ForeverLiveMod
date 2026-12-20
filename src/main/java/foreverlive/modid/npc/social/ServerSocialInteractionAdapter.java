@@ -2,7 +2,9 @@ package foreverlive.modid.npc.social;
 
 import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.social.SocialInteractionEvent;
+import foreverlive.modid.domain.observability.SimulationEventType;
 import foreverlive.modid.entities.NpcEntity;
+import foreverlive.modid.npc.observability.ServerSimulationObservability;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 
@@ -51,6 +53,9 @@ public final class ServerSocialInteractionAdapter {
 
         RelationshipGraphSavedData.get(level.getServer()).record(new SocialInteractionEvent(
                 observerId, subjectId, kind, level.getGameTime()));
+        ServerSimulationObservability.get(level).eventJournal().append(
+                level.getGameTime(), observerId, SimulationEventType.SOCIAL_INTERACTION,
+                kind.name(), "Observed " + kind.name().toLowerCase() + " with actor " + subjectId);
     }
 
     private static ActorId actorId(Entity entity) {
