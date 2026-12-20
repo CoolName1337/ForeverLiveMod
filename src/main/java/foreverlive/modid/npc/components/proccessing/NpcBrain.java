@@ -220,6 +220,7 @@ public class NpcBrain {
         if (behavior == null) {
             currentActiveGoal = NeedType.IDLE;
             npc.agentState().setActiveGoal(new GoalIntent(GoalId.IDLE, 0.0f, npc.level().getGameTime()));
+            npc.syncTracker.markDirty(SyncCategory.GOAL);
             return;
         }
 
