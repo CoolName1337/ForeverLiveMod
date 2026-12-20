@@ -1,0 +1,39 @@
+package foreverlive.modid.domain.intent;
+
+import foreverlive.modid.domain.agent.AgentState;
+import foreverlive.modid.domain.agent.NeedId;
+import foreverlive.modid.domain.agent.NeedState;
+
+import java.util.List;
+import java.util.Objects;
+
+/** Turns unmet needs into durable motivations without selecting or executing goals. */
+public final class NeedIntentSynchronizer {
+    private static final long DEFAULT_LIFETIME = 24_000L;
+    private static final List<NeedId> TRACKED = List.of(
+            NeedId.HUNGER, NeedId.THIRST, NeedId.SLEEP, NeedId.POOP,
+            NeedId.SAFETY, NeedId.SOCIAL, NeedId.EXPLORE);
+
+    public void synchronize(AgentState agent, long now) {
+        Objects.requireNonNull(agent, "agent");
+        agent.intents().expireAt(now);
+        for (NeedId needId : TRACKED) {
+            NeedState need = agent.getNeed(needId);
+            if (need == null) continue;
+            String kind = "need:" + needId.value();
+            String outcome = "satisfy:" + needId.value();
+            boolean unmet = 100.0f - need.getValue() >= need.getThreshold();
+            var existing = agent.intents().all().stream()
+                    .filter(intent -> intent.kind().equals(kind) && intent.desiredOutcome().equals(outcome))
+                    .filter(intent -> !intent.status().isTerminal())
+                    .findFirst();
+            if (!unmet) {
+                existing.ifPresent(intent -> agent.intents().transition(intent.id(), IntentStatus.COMPLETED, now));
+            } else {
+                float motivation = Math.clamp(need.getScore(), 0.0f, 100.0f);
+                agent.intents().raise(Intent.create(agent.id(), kind, outcome,
+                        "Unmet need " + needId.value(), motivation, now, now + DEFAULT_LIFETIME));
+            }
+        }
+    }
+}

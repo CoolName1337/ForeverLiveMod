@@ -4,6 +4,7 @@ import foreverlive.modid.npc.SyncCategory;
 import foreverlive.modid.domain.agent.GoalId;
 import foreverlive.modid.domain.agent.DecisionTrace;
 import foreverlive.modid.domain.agent.GoalIntent;
+import foreverlive.modid.domain.intent.NeedIntentSynchronizer;
 import foreverlive.modid.domain.agent.GoalSelectionPolicy;
 import foreverlive.modid.application.work.WorkAssignment;
 import foreverlive.modid.application.work.WorkExecutionService;
@@ -31,6 +32,7 @@ import net.minecraft.world.level.storage.ValueOutput;
  */
 public class NpcBrain {
     private final AgentDecisionEngine decisionEngine = new AgentDecisionEngine();
+    private final NeedIntentSynchronizer intentSynchronizer = new NeedIntentSynchronizer();
     private final NpcEntity npc;
     private NeedType currentActiveGoal;
     private float lastGoalScore = 0f;
@@ -102,6 +104,7 @@ public class NpcBrain {
     public void think() {
         if (npc.level().isClientSide() || activeWorkAssignment != null) return;
         long worldTime = npc.level().getGameTime();
+        intentSynchronizer.synchronize(npc.agentState(), worldTime);
         boolean recentlyHurt = npc.getLastHurtByMob() != null && npc.getLastHurtByMob().isAlive();
         var relationships = foreverlive.modid.npc.social.RelationshipGraphSavedData
                 .get(((net.minecraft.server.level.ServerLevel) npc.level()).getServer()).graph();
