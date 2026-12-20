@@ -20,6 +20,7 @@ public record ActionType(String value) {
     public static final ActionType IDLE = new ActionType("action_idle");
     public static final ActionType BUILD_SHELTER = new ActionType("action_build_shelter");
     public static final ActionType BUILD_CAMPFIRE = new ActionType("action_build_campfire");
+    public static final ActionType TRANSPORT = new ActionType("action_transport");
 
     public ActionType {
         Objects.requireNonNull(value, "value");
