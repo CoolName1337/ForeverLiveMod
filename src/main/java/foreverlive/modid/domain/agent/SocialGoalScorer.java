@@ -26,6 +26,7 @@ public final class SocialGoalScorer implements GoalScorer {
         for (SocialRelation relation : relations) {
             float weight = switch (relation.type()) {
                 case TRUST, AFFECTION, RESPECT -> 1.0f;
+                case FAMILIARITY -> 0.2f;
                 case FEAR, HOSTILITY, RIVALRY -> -1.0f;
                 case KINSHIP -> 0.75f;
                 case DEBT, OBLIGATION -> 0.25f;
