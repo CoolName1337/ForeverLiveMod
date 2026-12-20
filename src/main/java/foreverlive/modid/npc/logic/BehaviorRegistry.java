@@ -31,16 +31,18 @@ public class BehaviorRegistry {
         BEHAVIORS.put(NeedType.THIRST, () -> new Behavior() {
             private static final int DRINK_DURATION = 20;
             private BlockPos targetPos;
-            private Entity targetItem;
             private int drinkTimer = 0;
             private boolean isInspectingChest = false;
             private boolean consumeDrinkOnFinish = true;
+            private Vec3 searchWaypoint;
+            private int searchAttempts;
 
             @Override
             public void onStart(NpcEntity npc) {
                 drinkTimer = 0;
                 targetPos = null;
-                targetItem = null;
+                searchWaypoint = null;
+                searchAttempts = 0;
                 isInspectingChest = false;
                 consumeDrinkOnFinish = true;
 
@@ -49,16 +51,6 @@ public class BehaviorRegistry {
                     // Keep the item until the drinking animation finishes; consume it exactly once.
                     drinkTimer = DRINK_DURATION;
                     return;
-                }
-
-                // 2. ПРЕДМЕТЫ НА ЗЕМЛЕ (L0/L1 память)
-                var droppedWater = npc.memory.getBest(MemoryCategory.DROP, MemoryTag.WATER);
-                if (droppedWater.isPresent()) {
-                    targetItem = npc.level().getEntity(droppedWater.get().getEntityId()); // Более надежный поиск
-                    if (targetItem != null && targetItem.isAlive()) {
-                        npc.getNavigation().moveTo(targetItem, 1.2f);
-                        return;
-                    }
                 }
 
                 // 3. ПРОВЕРЕННЫЕ ИСТОЧНИКИ (Сундуки с водой или Колодцы)
@@ -81,13 +73,38 @@ public class BehaviorRegistry {
                     npc.getNavigation().moveTo(targetPos.getX() + 0.5, targetPos.getY(), targetPos.getZ() + 0.5, 1.1f);
                 } else {
                     // 5. ГУЛЯЕМ И ИЩЕМ (Сенсоры сами подцепят воду, если она появится в радиусе)
-                    Vec3 randomPos = DefaultRandomPos.getPos(npc, 15, 7);
-                    if (randomPos != null) npc.getNavigation().moveTo(randomPos.x, randomPos.y, randomPos.z, 1.0f);
+                    beginSearchWaypoint(npc);
                 }
+            }
+
+            private void beginSearchWaypoint(NpcEntity npc) {
+                if (searchAttempts >= 4) return;
+                Vec3 randomPos = DefaultRandomPos.getPos(npc, 15, 7);
+                if (randomPos == null) {
+                    searchAttempts = 4;
+                    return;
+                }
+                searchWaypoint = randomPos;
+                searchAttempts++;
+                npc.getNavigation().moveTo(randomPos.x, randomPos.y, randomPos.z, 1.0f);
             }
 
             @Override
             public void onUpdate(NpcEntity npc) {
+                // Search is bounded, but remains active long enough for sensors to discover sources.
+                if (targetPos == null && drinkTimer == 0) {
+                    var discoveredWater = npc.memory.getBest(MemoryCategory.BLOCKS, npc.blockPosition(), MemoryTag.WATER);
+                    if (discoveredWater.isPresent()) {
+                        targetPos = discoveredWater.get().getPosition();
+                        isInspectingChest = discoveredWater.get().hasTag(MemoryTag.CHEST);
+                        searchWaypoint = null;
+                        npc.getNavigation().moveTo(targetPos.getX() + 0.5, targetPos.getY(), targetPos.getZ() + 0.5, 1.1f);
+                    } else if (searchWaypoint != null && npc.getNavigation().isDone()) {
+                        searchWaypoint = null;
+                        beginSearchWaypoint(npc);
+                    }
+                }
+
                 // Процесс питья (уже есть бутылка или стоим у воды)
                 if (drinkTimer > 0) {
                     npc.getNavigation().stop();
@@ -124,11 +141,6 @@ public class BehaviorRegistry {
                     }
                 }
 
-                // Подбор бутылки с земли
-                if (targetItem != null && targetItem.isAlive() && npc.distanceToSqr(targetItem) < 1.5) {
-                    // Предположим, предмет подбирается и попадает в инвентарь
-                    if (NpcUtils.hasDrinkInInventory(npc)) drinkTimer = DRINK_DURATION;
-                }
             }
 
             @Override
@@ -136,7 +148,11 @@ public class BehaviorRegistry {
 
             }
 
-            @Override public boolean isFinished(NpcEntity npc) { return npc.getNeedValue(NeedType.THIRST) >= 100f || (targetPos == null && targetItem == null && drinkTimer == 0); }
+            @Override public boolean isFinished(NpcEntity npc) {
+                return npc.getNeedValue(NeedType.THIRST) >= 100f
+                        || (targetPos == null && drinkTimer == 0 && searchAttempts >= 4
+                        && (searchWaypoint == null || npc.getNavigation().isDone()));
+            }
         });
         BEHAVIORS.put(NeedType.SLEEP, () -> new Behavior() {
             private BlockPos targetBed;
