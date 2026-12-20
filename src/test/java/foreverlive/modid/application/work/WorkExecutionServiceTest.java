@@ -78,7 +78,7 @@ class WorkExecutionServiceTest {
         ActorId worker = ActorId.random();
         WorkOffer offer = new WorkOffer(WorkOfferId.random(), issuer, "action_woodcut",
                 "Cut wood", "Gather a log", ResourceBundle.empty(),
-                ResourceBundle.empty(), 0L, 100L);
+                ResourceBundle.of(Map.of(new ResourceId("forever_live:coin"), 1L)), 0L, 100L);
         WorkOfferBoard board = new WorkOfferBoard();
         board.post(offer, 0L);
         WorkExecutionService service = new WorkExecutionService(board, new WorkOfferEvaluator());
