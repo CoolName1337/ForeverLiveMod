@@ -18,6 +18,18 @@ public final class WorkProjectBoard {
         }
     }
 
+    public void restoreSnapshot(Collection<WorkProject> restoredProjects) {
+        Objects.requireNonNull(restoredProjects, "restoredProjects");
+        Map<WorkProjectId, WorkProject> restored = new LinkedHashMap<>();
+        for (WorkProject project : restoredProjects) {
+            if (restored.putIfAbsent(project.id(), project) != null) {
+                throw new IllegalArgumentException("Duplicate persisted project id");
+            }
+        }
+        projects.clear();
+        projects.putAll(restored);
+    }
+
     public Optional<WorkProject> find(WorkProjectId id) {
         return Optional.ofNullable(projects.get(Objects.requireNonNull(id, "id")));
     }
