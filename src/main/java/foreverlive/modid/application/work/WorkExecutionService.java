@@ -232,9 +232,6 @@ public final class WorkExecutionService {
             if (projects == null) throw new IllegalStateException("A project-linked offer requires a project board");
             project = projects.find(contract.offer().projectId())
                     .orElseThrow(() -> new IllegalStateException("The linked work project no longer exists"));
-            if (project.status() != WorkProject.Status.OPEN) {
-                throw new IllegalStateException("The linked work project is not open");
-            }
             if (assignment.escrow() == null || assignment.escrow().expectedOutput().isEmpty()) {
                 throw new IllegalStateException("Project progress requires escrowed, verifiable deliverables");
             }
