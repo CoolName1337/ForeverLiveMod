@@ -19,6 +19,8 @@ import foreverlive.modid.domain.social.SocialInteractionPolicy;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Comparator;
+import java.util.function.Function;
 
 /** Coordinates voluntary offer acceptance, resource-backed contracts, actions, and social evidence. */
 public final class WorkExecutionService {
@@ -54,6 +56,39 @@ public final class WorkExecutionService {
 
         Optional<WorkContract> accepted = board.tryAccept(offer.id(), agent.id(), now);
         return accepted.map(contract -> assignment(contract));
+    }
+
+    /**
+     * Let this agent independently inspect the market and accept its highest-utility
+     * affordable offer. Issuer lookup is an adapter concern; no caller assigns a job.
+     */
+    public Optional<WorkAssignment> considerBestOffer(
+            AgentState agent,
+            ResourceStore workerStore,
+            Function<foreverlive.modid.domain.shared.ActorId, Optional<ResourceStore>> issuerStores,
+            long now
+    ) {
+        Objects.requireNonNull(agent, "agent");
+        Objects.requireNonNull(workerStore, "workerStore");
+        Objects.requireNonNull(issuerStores, "issuerStores");
+        if (board.contractsFor(agent.id()).stream().anyMatch(WorkContract::isActive)) return Optional.empty();
+
+        ResourceSnapshot resources = workerStore.snapshot();
+        return board.openOffers(now).stream()
+                .filter(offer -> !offer.issuerId().equals(agent.id()))
+                .map(offer -> new java.util.AbstractMap.SimpleImmutableEntry<>(
+                        offer, evaluator.evaluate(agent, offer, resources, false)))
+                .filter(entry -> entry.getValue().acceptable())
+                .sorted(Comparator
+                        .<java.util.Map.Entry<WorkOffer, WorkOfferEvaluation>>comparingDouble(
+                                entry -> entry.getValue().score()).reversed()
+                        .thenComparingLong(entry -> entry.getKey().createdAt())
+                        .thenComparing(entry -> entry.getKey().id().value().toString()))
+                .map(entry -> issuerStores.apply(entry.getKey().issuerId())
+                        .flatMap(store -> acceptBacked(agent, entry.getKey(), workerStore, store, now)))
+                .filter(Optional::isPresent)
+                .map(Optional::orElseThrow)
+                .findFirst();
     }
 
     /**
