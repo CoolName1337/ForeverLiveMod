@@ -660,8 +660,8 @@ Household, population, жильё, потребление, территория,
 
 ### 24.1 Разделение ответственности
 
-- Рубка древесины оформляется как отдельный WoodcuttingProcess, а не как универсальная добыча ресурсов и не как ветка NeedType/BehaviorRegistry.
-- Процесс запускается явным work-order вызовом NpcEntity.startWoodcutting(); NPC не начинают массово вырубать лес просто потому, что у них есть свободный тик.
+- Рубка древесины оформлена как отдельный WoodcuttingProcess, исполняемый через ActionType.WOODCUT и зарегистрированный WoodcuttingActionPort, а не как универсальная добыча ресурсов или ветка NeedType/BehaviorRegistry.
+- Процесс запускается явным work-order action; NPC не начинают массово вырубать лес просто потому, что у них есть свободный тик.
 - WoodcuttingProcess — Minecraft adapter/runtime state machine. Он не переносит физику, навигацию или разрушение блоков в Domain.
 - Навигация остаётся у PathNavigation; разрушение и расчёт loot выполняет ServerLevel.destroyBlock.
 
