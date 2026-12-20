@@ -9,8 +9,6 @@ import foreverlive.modid.domain.economy.work.WorkOffer;
 import foreverlive.modid.domain.economy.work.WorkOfferBoard;
 import foreverlive.modid.domain.economy.work.WorkOfferEvaluation;
 import foreverlive.modid.domain.economy.work.WorkOfferEvaluator;
-import foreverlive.modid.domain.economy.work.WorkOfferId;
-import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.social.RelationshipGraph;
 import foreverlive.modid.domain.social.SocialInteractionEvent;
 import foreverlive.modid.domain.social.SocialInteractionPolicy;
@@ -18,10 +16,7 @@ import foreverlive.modid.domain.social.SocialInteractionPolicy;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * Coordinates voluntary offer acceptance, contract creation, action execution,
- * and the social evidence produced by an actual completed agreement.
- */
+/** Coordinates voluntary offer acceptance, contracts, executable actions, and social evidence. */
 public final class WorkExecutionService {
     private final WorkOfferBoard board;
     private final WorkOfferEvaluator evaluator;
@@ -36,30 +31,36 @@ public final class WorkExecutionService {
         return evaluator.evaluate(agent, offer, resources, hasActiveContract);
     }
 
-    /** Returns empty when the agent declines, lacks resources, or the offer is no longer available. */
+    /** Empty means the agent declined, lacked materials, or the offer was already claimed/expired. */
     public Optional<WorkAssignment> accept(
             AgentState agent, WorkOffer offer, ResourceSnapshot resources, long now) {
         Objects.requireNonNull(agent, "agent");
         Objects.requireNonNull(offer, "offer");
-        WorkOfferEvaluation evaluation = evaluator.evaluate(agent, offer, resources,
-                board.contractsFor(agent.id()).stream().anyMatch(WorkContract::isActive));
-        if (!evaluation.acceptable()) return Optional.empty();
+        boolean committed = board.contractsFor(agent.id()).stream().anyMatch(WorkContract::isActive);
+        if (!evaluator.evaluate(agent, offer, resources, committed).acceptable()) return Optional.empty();
 
         Optional<WorkContract> accepted = board.tryAccept(offer.id(), agent.id(), now);
         if (accepted.isEmpty()) return Optional.empty();
 
         WorkContract contract = accepted.get();
+        // taskType is the stable ActionType id (for example, action_woodcut).
         AgentAction action = new AgentAction(agent.id(), new ActionType(offer.taskType()), contract.id());
         return Optional.of(new WorkAssignment(contract, action));
     }
 
-    /** Completion is recorded only after the platform adapter confirms the real-world result. */
+    /** Complete only after the executor confirms that the promised result actually occurred. */
     public void complete(WorkAssignment assignment, long now, String outcome, RelationshipGraph relationships) {
         Objects.requireNonNull(assignment, "assignment");
         Objects.requireNonNull(relationships, "relationships");
         WorkContract contract = assignment.contract();
-        contract.complete(assignment.action().actorId(), now);
-        assignment.action().complete(now, outcome);
+        AgentAction action = assignment.action();
+        if (!contract.isActive()) throw new IllegalStateException("Work contract is no longer active");
+        if (action.status() != AgentAction.Status.RUNNING) {
+            throw new IllegalStateException("Work action must be running before contract completion");
+        }
+        contract.complete(action.actorId(), now);
+        action.complete(now, outcome);
+        // The issuer is the observer: the worker's fulfilled promise becomes social evidence.
         SocialInteractionPolicy.apply(new SocialInteractionEvent(
                 contract.issuerId(), contract.workerId(), SocialInteractionEvent.Kind.COOPERATED, now),
                 relationships);
@@ -68,9 +69,9 @@ public final class WorkExecutionService {
     public void fail(WorkAssignment assignment, long now, String reason) {
         Objects.requireNonNull(assignment, "assignment");
         WorkContract contract = assignment.contract();
-        contract.fail(assignment.action().actorId(), now, reason);
-        if (assignment.action().status() == AgentAction.Status.RUNNING) {
-            assignment.action().fail(now, reason);
-        }
+        AgentAction action = assignment.action();
+        if (!contract.isActive()) throw new IllegalStateException("Work contract is no longer active");
+        contract.fail(action.actorId(), now, reason);
+        if (action.status() == AgentAction.Status.RUNNING) action.fail(now, reason);
     }
 }
