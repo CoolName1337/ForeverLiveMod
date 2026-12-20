@@ -55,11 +55,10 @@ public final class WorkExecutionService {
         WorkContract contract = assignment.contract();
         AgentAction action = assignment.action();
         if (!contract.isActive()) throw new IllegalStateException("Work contract is no longer active");
-        if (action.status() != AgentAction.Status.RUNNING) {
-            throw new IllegalStateException("Work action must be running before contract completion");
+        if (action.status() != AgentAction.Status.COMPLETED) {
+            throw new IllegalStateException("Work action must be completed by its executor before contract completion");
         }
         contract.complete(action.actorId(), now);
-        action.complete(now, outcome);
         // The issuer is the observer: the worker's fulfilled promise becomes social evidence.
         SocialInteractionPolicy.apply(new SocialInteractionEvent(
                 contract.issuerId(), contract.workerId(), SocialInteractionEvent.Kind.COOPERATED, now),
@@ -71,7 +70,9 @@ public final class WorkExecutionService {
         WorkContract contract = assignment.contract();
         AgentAction action = assignment.action();
         if (!contract.isActive()) throw new IllegalStateException("Work contract is no longer active");
+        if (action.status() != AgentAction.Status.FAILED) {
+            throw new IllegalStateException("Work action must report failure before the contract is failed");
+        }
         contract.fail(action.actorId(), now, reason);
-        if (action.status() == AgentAction.Status.RUNNING) action.fail(now, reason);
     }
 }
