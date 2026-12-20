@@ -144,7 +144,16 @@ public class NpcEntity extends PathfinderMob {
         AgentAction action = activeRuntimeAction;
         if (action == null) return;
         if (action.status() == AgentAction.Status.RUNNING) actionDispatcher.tick(action, now);
-        if (action.status() != AgentAction.Status.RUNNING) activeRuntimeAction = null;
+        if (action.status() != AgentAction.Status.RUNNING) {
+            if (ActionType.EXPLORE.equals(action.type())) {
+                NeedState curiosity = agentState.getNeed(foreverlive.modid.domain.agent.NeedId.EXPLORE);
+                if (curiosity != null) {
+                    if (action.status() == AgentAction.Status.COMPLETED) curiosity.setValue(100.0f);
+                    else if (action.status() == AgentAction.Status.FAILED) curiosity.setValue(85.0f);
+                }
+            }
+            activeRuntimeAction = null;
+        }
     }
 
     public void stopActiveAction(long now, String reason) {
@@ -233,7 +242,7 @@ public class NpcEntity extends PathfinderMob {
                         settings.priority,
                         settings.threshold + (getRandom().nextFloat() * 10),
                         settings.decay,
-                        type.isPersistent()
+                        type.decaysOverTime()
                 ));
             });
         }
@@ -284,7 +293,7 @@ public class NpcEntity extends PathfinderMob {
 
     private void ensureNeedsInitialized() {
         for (NeedType type : NeedType.values()) {
-            agentState.configureNeedIfAbsent(type.id(), () -> new foreverlive.modid.domain.agent.NeedState(1.0f, 40.0f, 1.0f, type.isPersistent()));
+            agentState.configureNeedIfAbsent(type.id(), () -> new foreverlive.modid.domain.agent.NeedState(1.0f, 40.0f, 1.0f, type.decaysOverTime()));
         }
     }
     @Override
