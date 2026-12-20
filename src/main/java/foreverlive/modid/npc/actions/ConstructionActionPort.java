@@ -69,24 +69,25 @@ public final class ConstructionActionPort implements AgentActionPort {
                 .filter(WorkContract::isActive)
                 .orElseThrow(() -> new IllegalStateException("Construction contract is missing or inactive"));
 
-        consumedMaterials = contract.offer().requiredMaterials();
+        ResourceBundle requiredMaterials = contract.offer().requiredMaterials();
         plan.clear();
         originals.clear();
         nextPlacement = 0;
 
         if (ActionType.BUILD_SHELTER.equals(actionType)) {
             createShelterPlan();
-            requireAtLeast(consumedMaterials, OAK_LOG, 8L);
-            requireAtLeast(consumedMaterials, OAK_PLANKS, 9L);
+            requireAtLeast(requiredMaterials, OAK_LOG, 8L);
+            requireAtLeast(requiredMaterials, OAK_PLANKS, 9L);
         } else {
             createCampfirePlan();
-            requireAtLeast(consumedMaterials, CAMPFIRE, 1L);
+            requireAtLeast(requiredMaterials, CAMPFIRE, 1L);
         }
 
         validatePlan(level);
-        if (!npc.resourceStore().tryConsume(consumedMaterials)) {
+        if (!npc.resourceStore().tryConsume(requiredMaterials)) {
             throw new IllegalStateException("Worker no longer has the construction materials");
         }
+        consumedMaterials = requiredMaterials;
         activeAction = action;
         nextStepAt = level.getGameTime();
         action.updateExplanation("Construction site validated; placing " + plan.size() + " blocks");
