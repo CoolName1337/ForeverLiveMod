@@ -98,7 +98,7 @@ class WorkExecutionServiceTest {
         assertFalse(service.start(assignment, failingRuntime, 2L));
         assertEquals(AgentAction.Status.FAILED, assignment.action().status());
         assertEquals("FAILED", assignment.contract().status().name());
-        assertEquals("No reachable target", assignment.contract().failureReason());
+        assertEquals("No reachable target", assignment.contract().outcome());
     }
 
     private static final class FakePort implements AgentActionPort {
