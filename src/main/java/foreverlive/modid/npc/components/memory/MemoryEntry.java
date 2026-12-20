@@ -63,12 +63,12 @@ public class MemoryEntry{
         return entityId;
     }
 
-    public MemoryEntry(MemoryCategory category, EnumSet<MemoryTag> tags, int importance, long when, long duration, @Nullable BlockPos position, @Nullable UUID uuid){
+    public MemoryEntry(MemoryCategory category, EnumSet<MemoryTag> tags, int importance, long when, long expiresAt, @Nullable BlockPos position, @Nullable UUID uuid){
         this.category = category;
         this.tags = tags;
         this.importance = importance;
         this.when = when;
-        this.expires = (duration == -1) ? -1 : when + duration;
+        this.expires = expiresAt;
         this.position = position;
         this.entityId = uuid;
     }
