@@ -66,6 +66,15 @@ public final class WorkOfferBoard {
         return (int) Math.max(0L, offer.workerSlots() - accepted);
     }
 
+    /** Withdraw every still-open procurement offer for a completed/cancelled project. */
+    public int withdrawProjectOffers(WorkProjectId projectId, ActorId issuerId) {
+        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(issuerId, "issuerId");
+        int before = openOffers.size();
+        openOffers.values().removeIf(offer -> projectId.equals(offer.projectId())
+                && issuerId.equals(offer.issuerId()));
+        return before - openOffers.size();
+    }
     public boolean withdraw(WorkOfferId offerId, ActorId issuerId) {
         Objects.requireNonNull(offerId, "offerId");
         Objects.requireNonNull(issuerId, "issuerId");
