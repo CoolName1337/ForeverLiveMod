@@ -3,6 +3,7 @@ package foreverlive.modid.client;
 import foreverlive.modid.S2C.ObservabilityPayload;
 import foreverlive.modid.S2C.ObservabilityRequestPayload;
 import foreverlive.modid.S2C.WorkMarketPayload;
+import foreverlive.modid.S2C.WorkMarketAssignPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -20,6 +21,7 @@ public final class ObservabilityDashboardScreen extends Screen {
     private static long cursor;
     private static String selectedActor;
     private static WorkMarketPayload market = WorkMarketPayload.empty();
+    private static String selectedOfferId;
     private boolean marketView;
     private int refreshTicks;
     private int agentScroll;
@@ -88,6 +90,19 @@ public final class ObservabilityDashboardScreen extends Screen {
         double mouseY = event.y();
         if (event.button() == 0 && mouseY >= 36 && mouseY < 55) {
             marketView = mouseX >= 92;
+            return true;
+        }
+        if (marketView && event.button() == 0 && mouseY >= 58 && mouseY < 78) {
+            if (selectedActor != null && selectedOfferId != null && minecraft != null
+                    && minecraft.getConnection() != null) {
+                ClientPlayNetworking.send(new WorkMarketAssignPayload(selectedOfferId, selectedActor));
+            }
+            return true;
+        }
+        if (marketView && event.button() == 0 && mouseY >= 82) {
+            int index = (int) ((mouseY - 82) / 40);
+            var available = market.offers().stream().filter(o -> o.remainingSlots() > 0).toList();
+            if (index >= 0 && index < available.size()) selectedOfferId = available.get(index).id();
             return true;
         }
         if (event.button() == 0 && mouseX < width * 0.34 && mouseY >= 61 && mouseY < height - 24) {
@@ -213,47 +228,55 @@ public final class ObservabilityDashboardScreen extends Screen {
     }
 
     private void renderWorkMarket(GuiGraphicsExtractor graphics) {
-        int left = 14;
-        int y = 66;
-        drawText(graphics, "PROJECTS  (" + market.projects().size() + ")", left, y, 0xFF8FB6D8);
-        y += 14;
-        for (var project : market.projects().stream().limit(5).toList()) {
-            drawText(graphics, trim(project.title(), 42) + "  [" + project.status() + "]",
-                    left + 8, y, 0xFFD5DDE6);
+        drawText(graphics, "DEV ACTION: select an NPC in AGENTS, select an offer below, then click [ASK NPC TO CONSIDER]",
+                14, 62, 0xFFB7C2CE);
+        graphics.fill(12, 74, Math.min(width - 12, 330), 91, 0xFF344A60);
+        drawText(graphics, "[ ASK NPC TO CONSIDER SELECTED OFFER ]", 18, 78, 0xFFFFFFFF);
+        int y = 102;
+        drawText(graphics, "OPEN OFFERS  (" + market.offers().stream().filter(o -> o.remainingSlots() > 0).count() + ")",
+                14, y, 0xFF8FB6D8);
+        y += 16;
+        for (var offer : market.offers().stream().filter(o -> o.remainingSlots() > 0).limit(8).toList()) {
+            boolean selected = offer.id().equals(selectedOfferId);
+            if (selected) graphics.fill(12, y - 2, Math.min(width - 12, 650), y + 34, 0xFF344A60);
+            drawText(graphics, trim(offer.title(), 48) + "  [" + offer.task() + "]"
+                    + "  slots " + offer.remainingSlots(), 20, y, 0xFFD5DDE6);
             y += 12;
-            drawText(graphics, "Owner " + trim(project.founder(), 36) + "  "
-                    + trim(project.delivered(), 64) + " / " + trim(project.target(), 64),
-                    left + 16, y, 0xFF9EADBD);
-            y += 14;
+            drawText(graphics, "Issuer " + trim(offer.issuer(), 36) + "  reward " + trim(offer.reward(), 64),
+                    28, y, 0xFF9EADBD);
+            y += 12;
+            drawText(graphics, "Needs " + trim(offer.materials(), 48) + "  output " + trim(offer.output(), 48),
+                    28, y, 0xFF9EADBD);
+            y += 16;
         }
         y += 4;
-        drawText(graphics, "OPEN OFFERS  (" + market.offers().stream().filter(o -> o.remainingSlots() > 0).count() + ")",
-                left, y, 0xFF8FB6D8);
+        drawText(graphics, "PROJECTS  (" + market.projects().size() + ")", 14, y, 0xFF8FB6D8);
         y += 14;
-        for (var offer : market.offers().stream().filter(o -> o.remainingSlots() > 0).limit(6).toList()) {
-            drawText(graphics, trim(offer.title(), 52) + "  •  " + offer.task()
-                    + "  •  slots " + offer.remainingSlots(), left + 8, y, 0xFFD5DDE6);
+        for (var project : market.projects().stream().limit(4).toList()) {
+            drawText(graphics, trim(project.title(), 42) + "  [" + project.status() + "]",
+                    22, y, 0xFFD5DDE6);
             y += 12;
-            drawText(graphics, "Issuer " + trim(offer.issuer(), 36) + "  pays " + trim(offer.reward(), 72),
-                    left + 16, y, 0xFF9EADBD);
-            y += 12;
-            drawText(graphics, "Needs " + trim(offer.materials(), 64)
-                    + "  delivers " + trim(offer.output(), 64), left + 16, y, 0xFF9EADBD);
+            drawText(graphics, "Owner " + trim(project.founder(), 36) + "  "
+                    + trim(project.delivered(), 56) + " / " + trim(project.target(), 56),
+                    30, y, 0xFF9EADBD);
             y += 14;
         }
-        int contractY = Math.max(y + 4, height - 112);
-        drawText(graphics, "CONTRACTS  (" + market.contracts().size() + ")", left, contractY, 0xFF8FB6D8);
+        int contractY = Math.max(y + 4, height - 88);
+        drawText(graphics, "CONTRACTS  (" + market.contracts().size() + ")", 14, contractY, 0xFF8FB6D8);
         contractY += 14;
         for (var contract : market.contracts().stream()
-                .sorted((a, b) -> Long.compare(b.acceptedAt(), a.acceptedAt())).limit(5).toList()) {
+                .sorted((a, b) -> Long.compare(b.acceptedAt(), a.acceptedAt())).limit(4).toList()) {
             if (contractY > height - 18) break;
             drawText(graphics, trim(contract.title(), 44) + "  [" + contract.status() + "]",
-                    left + 8, contractY, 0xFFD5DDE6);
+                    22, contractY, 0xFFD5DDE6);
             contractY += 12;
             drawText(graphics, "worker " + trim(contract.worker(), 34)
-                    + "  issuer " + trim(contract.issuer(), 34), left + 16, contractY, 0xFF9EADBD);
+                    + "  issuer " + trim(contract.issuer(), 34), 30, contractY, 0xFF9EADBD);
             contractY += 13;
         }
+        drawText(graphics, "Selected NPC: " + (selectedActor == null ? "none — choose in AGENTS" : selectedActor)
+                + "  |  Selected offer: " + (selectedOfferId == null ? "none" : selectedOfferId),
+                14, height - 10, 0xFF7F8D9B);
     }
 
     private void drawText(GuiGraphicsExtractor graphics, String value, int x, int y, int color) {
