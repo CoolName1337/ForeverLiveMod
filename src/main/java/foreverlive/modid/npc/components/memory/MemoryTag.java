@@ -11,6 +11,7 @@ public enum MemoryTag {
     ITEM,
 
     FOOD,
+    BERRY_BUSH,
     WATER,
     EMPTY,
     EMPTY_WATER,
