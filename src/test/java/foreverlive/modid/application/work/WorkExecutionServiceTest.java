@@ -25,7 +25,7 @@ class WorkExecutionServiceTest {
         AgentState agent = new AgentState(worker);
         WorkOffer offer = new WorkOffer(WorkOfferId.random(), issuer, "action_woodcut",
                 "Gather wood", "Harvest nearby logs", ResourceBundle.empty(),
-                ResourceBundle.of(Map.of(new ResourceId("coin"), 5L)), 0L, 1_000L);
+                ResourceBundle.of(Map.of(new ResourceId("forever_live:coin"), 5L)), 0L, 1_000L);
         WorkOfferBoard board = new WorkOfferBoard();
         board.post(offer, 0L);
         WorkExecutionService service = new WorkExecutionService(board, new WorkOfferEvaluator());
