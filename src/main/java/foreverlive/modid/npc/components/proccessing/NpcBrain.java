@@ -214,6 +214,11 @@ public class NpcBrain {
             type = NeedType.IDLE;
         }
 
+        if (type == NeedType.HUNGER && startEatingAction(now)) {
+            lastGoalScore = score;
+            return;
+        }
+
         // Collect nearby consumables through the shared action runtime. If no suitable
         // drop is available, the existing need behavior remains free to inspect storage,
         // seek natural water, or explore for supplies.
@@ -276,10 +281,20 @@ public class NpcBrain {
         npc.syncTracker.markDirty(SyncCategory.GOAL);
     }
 
+    private boolean startEatingAction(long now) {
+        AgentAction eating = new AgentAction(npc.actorId(), ActionType.EAT_FOOD, null);
+        if (!npc.startAction(eating, now, "Eat food carried in personal inventory")) return false;
+        currentActiveGoal = NeedType.HUNGER;
+        npc.agentState().setActiveGoal(new GoalIntent(GoalId.EAT, lastGoalScore, now));
+        npc.syncTracker.markDirty(SyncCategory.GOAL);
+        return true;
+    }
+
     private void updateActiveBehavior() {
         if (npc.hasRunningAction()) return;
 
         if (activeBehavior == null) {
+            if (currentActiveGoal == NeedType.HUNGER && startEatingAction(npc.level().getGameTime())) return;
             activeBehavior = BehaviorRegistry.create(currentActiveGoal);
             if (activeBehavior != null) activeBehavior.onStart(npc);
         }
