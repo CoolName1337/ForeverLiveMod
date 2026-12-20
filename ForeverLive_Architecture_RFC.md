@@ -772,3 +772,15 @@ Remaining validation:
 - Verify that an NPC searches when it has no known food, discovers a source, returns to it, gathers food, and consumes it.
 - Verify that another NPC/player harvesting a remembered bush or taking container stock does not leave stale food knowledge or cause an endless retry loop.
 - Verify that partial inventory capacity preserves item remainders and that multiple NPCs can compete for the same resource without duplication.
+
+
+## 3.11 Unified action lifecycle and authoritative agent memory (20 декабря 2026)
+
+- All previously registry-managed long-running NPC behaviors (drinking, sleep, safety, and idle) are now started as typed `AgentAction` instances and executed through the same per-NPC `AgentActionDispatcher` as collection, exploration, social, and production actions.
+- `NpcBrain` no longer stores or ticks a separate active behavior instance. It arbitrates goals and requests actions; the NPC runtime owns the single active action lifecycle.
+- `BehaviorActionPort` temporarily adapts existing behavior implementations to the shared action port contract. The old behavior code is an execution detail, not a second lifecycle/runtime. The behavior implementations can now be migrated individually without changing goal arbitration or NPC runtime ownership.
+- The NPC's remembered semantic facts are owned by `AgentState.memory()` (`AgentMemory`) only. `NpcMemory` is reduced to a Minecraft boundary adapter for live entity perception, BlockPos/UUID conversion, and entity NBT persistence. It no longer maintains parallel transient/persistent fact maps or mirrors changes into the domain store.
+- Existing NBT memory keys are read into the domain store, preserving the current save format during the dev migration. New saves serialize the facts held by `AgentMemory`; expiry, bounded capacity, lookup, and forgetting operate on that single store.
+- Domain memory lookup ignores expired facts even if the periodic cleanup tick has not run yet.
+
+Validation still required: latest CI build, memory save/load round-trip, dimension separation, expired/stale source behavior, and in-world goal/action transitions.

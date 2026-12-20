@@ -16,8 +16,8 @@ import net.minecraft.world.level.storage.ValueOutput;
 /**
  * Minecraft-side adapter for agent decisions.
  *
- * <p>The domain engine selects a GoalId. This class alone translates that intent into the
- * legacy Minecraft behavior implementation and owns its runtime lifecycle.</p>
+ * <p>The domain engine selects a GoalId. This class translates that intent into an AgentAction;
+ * all execution, cancellation, completion, and failure handling belongs to AgentActionRuntime.</p>
  */
 public class NpcBrain {
     private final AgentDecisionEngine decisionEngine = new AgentDecisionEngine();

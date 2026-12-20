@@ -72,6 +72,7 @@ public final class AgentMemory {
         if (facts != null) {
             for (int i = 0; i < facts.size(); i++) {
                 MemoryFact candidate = facts.get(i);
+                if (candidate.isExpired(nowTick)) continue;
                 double weight = weight(candidate, from, nowTick);
                 if (weight < bestWeight) {
                     best = candidate;
@@ -80,7 +81,7 @@ public final class AgentMemory {
             }
         }
         for (MemoryFact candidate : persistent.values()) {
-            if (!category.equals(candidate.category())) continue;
+            if (!category.equals(candidate.category()) || candidate.isExpired(nowTick)) continue;
             double weight = weight(candidate, from, nowTick);
             if (weight < bestWeight) {
                 best = candidate;
