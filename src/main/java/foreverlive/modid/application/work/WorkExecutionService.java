@@ -98,7 +98,7 @@ public final class WorkExecutionService {
 
         WorkContract contract = accepted.get();
         return Optional.of(new WorkAssignment(contract, createAction(contract),
-                new WorkAssignment.Escrow(issuerStore, workerStore, offer.reward(), offer.expectedOutput())));
+                new WorkAssignment.Escrow(issuerStore, workerStore, offer.reward(), offer.expectedOutput(), offer.requiredMaterials())));
     }
 
     /** Starts the accepted contract through the executor registered for its ActionType. */
@@ -112,6 +112,7 @@ public final class WorkExecutionService {
             throw new IllegalStateException("Work action is not awaiting execution");
         }
         try {
+            if (assignment.escrow() != null) assignment.escrow().releaseMaterials();
             boolean started = runtime.start(assignment.action(), now,
                     "Executing accepted work offer: " + assignment.contract().offer().title());
             if (!started && assignment.contract().isActive()) {
