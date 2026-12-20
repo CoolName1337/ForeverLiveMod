@@ -1,11 +1,11 @@
 # ForeverLive Architecture RFC
 
-**Статус:** Draft for implementation  
+**Статус:** Living RFC — architecture baseline implemented in part; next gameplay phase pending discussion  
 **Дата аудита:** 19 декабря 2026  
 **Репозиторий:** [CoolName1337/ForeverLiveMod](https://github.com/CoolName1337/ForeverLiveMod)  
-**Ветка:** `main`
+**Актуальная ветка реализации:** `architecture/agent-ai-foundation` (PR #2 открыт; изменения ещё не влиты в `main`)
 
-> Документ является архитектурным предложением. В разделе аудита отдельно указаны факты, подтверждённые исходниками, и проблемы/предположения. Репозиторий не изменялся: ветки, коммиты и PR не создавались.
+ > RFC обновлён по фактическому состоянию ветки `architecture/agent-ai-foundation` на commit `a87ebb07125793f6908831ad6e715aca4b628379`. Реализация находится в открытом PR #2 и ещё не влита в `main`. Исторический аудит `main` ниже следует читать как снимок до текущего этапа; актуальный статус реализации приведён в разделе 3.5. CI для последнего commit на момент обновления ещё выполнялся.
 
 ## 1. Резюме
 
@@ -196,6 +196,37 @@ Definition immutable; instance принадлежит одному агенту.
 ### 3.4 Не найдено в проверенном дереве
 
 Не обнаружены отдельные доменные модули Settlement/State, population/households, production recipes/workplaces, market/trade routes, governance/taxation/diplomacy, armies/wars, offline simulation scheduler, LLM provider/gateway и versioned world-level persistence. Это утверждение ограничено проверенным деревом `main`; оно не говорит о локальных незакоммиченных экспериментах.
+
+
+
+### 3.5 Актуальный статус реализации (ветка architecture/agent-ai-foundation)
+
+Этот раздел имеет приоритет над историческими замечаниями разделов 3.2–3.3, когда они описывают уже исправленные проблемы. Проверено по исходникам ветки на commit `a87ebb07125793f6908831ad6e715aca4b628379`.
+
+**Уже реализовано:**
+- Mutable behavior instances создаются отдельно для каждого NPC; общий registry хранит фабрики, а не разделяемые экземпляры поведения.
+- Серверная авторитетность NPC AI защищена server-side checks; подбор предметов выполняется только на logical server.
+- Исправлены ключевые ошибки памяти, ограничены её коллекции/чтение сохранений, добавлены проверки угроз и более безопасные read-only представления.
+- SocialMemory/SocialEntry — ограниченная доменная модель отношений с trust/fear/respect/opinion и ActorId; сериализация пока остаётся адаптерной, реальные игровые события отношений ещё не подключены.
+- Появился Minecraft-independent domain core: AgentState, ActorId, typed NeedId и GoalId, NeedState, AgentPersonality, traits/attributes/skills, AgentMemory/MemoryFact, SocialMemory, perception value objects и goal intent.
+- Goal selection/scoring и hysteresis вынесены в чистые domain policies/scorers. Need identity и goal identity разделены; соответствие между ними задаётся явно на adapter-стороне.
+- NpcSensors преобразует результаты Minecraft sensing в ограниченный PerceptionSnapshot с ObservedActor/WorldPosition и capability labels. Domain не выполняет world queries.
+- Создан AgentStatePersistenceAdapter на Minecraft-стороне для сериализации domain identity, needs и personality через Minecraft save API; NpcEntity делегирует ему эти операции.
+- Проверка Java-файлов в domain не выявила импортов net.minecraft или net.fabricmc.
+
+**Граница ответственности сейчас:**
+- Domain владеет идентичностью агента, состоянием needs/personality/social/memory/perception и intent выбора цели; чистые scoring policies оценивают кандидатов.
+- Minecraft adapter поставляет наблюдения и игровые временные контексты, сохраняет/загружает доменные данные, а существующие behaviors исполняют решения через Minecraft Navigation, inventory, interactions, combat и physics.
+- NpcEntity всё ещё является активным runtime adapter и содержит lifecycle/tick orchestration. Его не следует искусственно превращать в пустую оболочку; дальнейшее отделение должно происходить только при появлении конкретной необходимости.
+
+**Что ещё не реализовано и не должно считаться завершённым:**
+- Полный lifecycle/repository доменных агентов вне загруженных Entity: unload/materialize, world-level persistence, schema migrations и восстановление после выгрузки чанка.
+- Полноценные command/event boundaries для изменений агрегатов и действий, а также отдельный scheduler/offline simulation.
+- Тестовое покрытие domain policies, persistence round-trip и сценариев unload/reload; CI на commit a87ebb0 на момент обновления ещё выполнялся.
+- Реальное накопление social facts из событий встреч, разговоров, помощи, конфликтов и отношений между разными видами субъектов.
+- Производства, домохозяйства, профессии, поселения, экономика и политика.
+
+**Важно:** в модели нет универсального ActorKind/LivingBeing. ActorId — только идентичность. Различия между NPC, игроками, животными, драконами и другими участниками должны выражаться через отдельные capability contracts, наблюдения и специализированные policies, а не через единый enum и switch по типам.
 
 ## 4. Архитектурные принципы и модули
 
@@ -416,44 +447,51 @@ Minecraft/Fabric-specific код держать в adapters; common code не д
 
 ## 17. План реализации
 
-### Phase 0 — стабилизация NPC AI
-1. Разделить BehaviorDefinition/BehaviorInstance.
-2. Перенести mutable поля в instance state каждого NPC.
-3. Гарантировать server-only brain execution.
-4. Исправить `hasThreats()` и L2 lookup.
-5. Защитить память от внешней мутации.
-6. Убрать wall-clock из игровых данных.
-7. Перевести personality save с ordinal на stable IDs.
-8. Добавить тесты изоляции и save/load.
+### Phase 0 — стабилизация NPC AI (реализовано в PR #2)
+- Изоляция mutable behavior instances на каждого NPC.
+- Server-authoritative brain execution и server-only world mutations.
+- Исправления memory lifecycle, bounded storage и social memory foundation.
+- Отказ от wall-clock для игровых sync timing.
 
-**Выход:** два NPC независимо выполняют одинаковое поведение; клиент не меняет авторитетное AI; старые сохранения читаются.
+**Статус:** базовая реализация находится в `architecture/agent-ai-foundation`; PR #2 открыт. Не считать этап принятым до успешного CI и review.
 
-### Phase 1 — domain core и persistence
-Ввести IDs, GameClock, AgentAggregate/Snapshot, AgentRepository, schema version, migration framework, command queue, domain events. Перенести needs/personality/skills/inventory/social data в domain. `NpcEntity` сделать adapter.
+### Phase 1 — domain agent foundation (основная часть реализована; lifecycle остаётся)
+- Minecraft-independent AgentState, ActorId, NeedId/GoalId, needs, personality, social/memory/perception state.
+- Pure goal scoring policies и hysteresis.
+- Minecraft sensing → immutable domain perception snapshot.
+- Minecraft persistence adapter для identity/needs/personality.
 
-**Выход:** NPC выгружается и восстанавливается без потери доменной идентичности.
+**Остаток перед закрытием фундамента:** проверить CI; добавить минимальные domain/persistence tests; уточнить save/load round-trip и identity invariants; зафиксировать точную границу unload/materialize как отдельную будущую инфраструктурную задачу, не блокируя переход к gameplay systems. Полноценное world-level repository/migrations не объявлять сделанными.
 
-### Phase 2 — профессии и production
-Добавить ресурсы, рецепты, workplace, work orders, skills, склады, добычу, фермерство, углежжение, кузницу, торговлю.
+### Phase 2 — социальное взаимодействие и жизненный цикл NPC (следующий этап для обсуждения)
+Сначала превратить текущую социальную память из пассивной структуры в работающую систему событий и решений:
+- Ввести ограниченный набор доменных social events: встреча/знакомство, разговор, помощь/обмен, угроза/нападение, наблюдаемое сотрудничество.
+- Определить, кто может быть участником взаимодействия, через небольшие capability contracts; не вводить ActorKind или универсальный LivingBeing.
+- Разделить факты наблюдения, личное отношение и социальные связи; определить доверие, страх, уважение, симпатию/неприязнь и долговременные обязательства.
+- Подключить события из Minecraft interaction/combat/trade adapters к domain social policies.
+- Задать частоту, лимиты памяти, decay/forgetting и explainability причин изменения отношений.
+- Сделать первый вертикальный сценарий: два NPC встречаются, узнают друг друга, взаимодействуют, сохраняют изменение отношения и используют его при выборе последующего поведения.
 
-**Выход:** группа NPC добывает сырьё, производит инструмент и снабжает домохозяйства.
+**Выход:** отношения меняются вследствие наблюдаемых игровых событий и влияют на поведение; без LLM и без симуляции всего поселения.
 
-### Phase 3 — поселения и строительство
-Добавить Settlement, Household, population, territory, building projects, строительные бригады, управление и offline settlement simulation.
+### Phase 3 — профессии и production loop
+Ресурсы, рецепты, workplaces, work orders, навыки, склады, добыча, фермерство, ремесло и локальное снабжение.
 
-**Выход:** деревня самостоятельно производит, потребляет, строит и поддерживает население.
+**Выход:** небольшая группа NPC устойчиво производит нужные товары по цепочке и обеспечивает свои базовые потребности.
 
-### Phase 4 — общество
-Добавить родство, жизненный цикл, социальный граф, репутацию, миграцию, фракции и локальные конфликты.
+### Phase 4 — домохозяйства и поселения
+Household, population, жильё, потребление, территория, здания, строительные проекты, поселковые роли, управление и coarse/offline settlement simulation.
 
-### Phase 5 — государства и война
-Добавить State, претензии, налоги, казну, договоры, дипломатические отношения, вассалитет, армии, снабжение, войны, осады и мирные договоры.
+**Выход:** деревня существует как самостоятельный доменный агрегат и продолжает жить без загруженных NPC Entity.
 
-### Phase 6 — LLM
-Добавить provider interface, серверные секреты, context builder, schema validation, async queue, timeout, fallback, диалоги и переговоры.
+### Phase 5 — общество и демография
+Родство, семьи, жизненный цикл, наследование имущества, миграция, репутация, локальные институты, группы и фракции.
 
-### Phase 7 — масштабирование
-Добавить multi-scale scheduler, spatial indexes, population cohorts, profiling, debug UI, datapack validation и compatibility tests.
+### Phase 6 — государства, дипломатия и война
+Государства, претензии, налоги, казна, договоры, дипломатия, вассалитет, армии, снабжение, войны, осады и мирные договоры.
+
+### Phase 7 — LLM и масштабирование
+Опциональные диалоги/переговоры через валидируемые команды; multi-scale scheduler, spatial indexes, population cohorts, profiling, debug UI и compatibility tests.
 
 ## 18. Вопросы, требующие решения
 
@@ -489,23 +527,26 @@ Minecraft/Fabric-specific код держать в adapters; common code не д
 
 ## 20. Definition of Done архитектурного фундамента
 
-- [ ] NPC имеет стабильный UUID независимо от Entity ID.
-- [ ] Поведения изолированы между агентами.
-- [ ] Авторитетные изменения выполняются только на сервере.
-- [ ] Domain не импортирует Minecraft API.
-- [ ] NPC переживает unload/materialize без потери ключевых данных.
-- [ ] Сохранения версионируются и мигрируются.
-- [ ] Игровое время не зависит от системных часов.
-- [ ] Команды валидируются и защищены от повторного применения.
-- [ ] Scheduler имеет лимит работы на tick.
-- [ ] Есть тесты save/load, migration, shared state и resource accounting.
-- [ ] LLM можно отключить без потери базовой функциональности.
-- [ ] Клиент получает только нужные projections.
-- [ ] Есть диагностика причин решений AI.
+| Критерий | Статус |
+|---|---|
+| Стабильная доменная идентичность отдельно от Minecraft Entity ID | Реализовано: ActorId |
+| Mutable behaviors изолированы между NPC | Реализовано в ветке PR #2 |
+| Авторитетное AI/world mutation выполняется на сервере | Базовые guards реализованы; требуется integration verification |
+| Domain не импортирует Minecraft/Fabric API | Проверено по текущим domain Java files |
+| Domain owns needs/personality/social/memory/perception/goal intent | Основная модель реализована |
+| Goal scoring отделён от Minecraft behavior execution | Реализовано базовыми scorer policies и adapter mapping |
+| Minecraft persistence вынесен в adapter | Реализовано для identity/needs/personality; полный aggregate save/load ещё не завершён |
+| NPC переживает unload/materialize без потери полного domain state | Не реализовано |
+| Versioned world-level repositories и migrations | Не реализовано |
+| Тесты domain/persistence/migration/unload | Требуют добавления |
+| Ограниченный scheduler/offline simulation | Следующий инфраструктурный этап, не часть текущего domain baseline |
+| LLM отключаема без потери базовой функциональности | Архитектурное требование; LLM пока не реализована |
+
+Фундамент считается достаточным для перехода к игровым системам после зелёного CI и базовых regression tests. Невыполненные пункты полного world persistence/offline scheduler остаются отдельными задачами и не должны снова расширять текущий рефакторинг без конкретной игровой потребности.
 
 ## 21. Итоговая рекомендация
 
-**Не переписывать проект с нуля.** Сохранить существующие NPC, needs, memory, personality и рендеринг, но сначала исправить lifecycle поведения и вынести долговременное состояние в domain persistence. Затем строить production loop, поселения, общество, государства и только после этого подключать LLM.
+**Не переписывать проект с нуля и не продолжать бесконечный domain refactor.** Текущая ветка уже создала основу: независимый AgentState, чистые domain policies, perception translation и persistence adapter. После успешной проверки PR #2 следующий этап следует выбрать как конкретный вертикальный gameplay slice. Рекомендуемый кандидат для обсуждения — реальные social interactions, которые оживят уже существующую SocialMemory; затем production loop и household/settlement simulation.
 
 Рекомендуемый вертикальный путь: (1) два NPC независимо выполняют одинаковые задачи; (2) NPC переживает unload; (3) группа NPC выполняет производственную цепочку; (4) деревня самостоятельно живёт и строится; (5) поселения торгуют и конкурируют; (6) государства ведут дипломатию и войны; (7) LLM добавляет выразительность, но не становится обязательной частью симуляции.
 
@@ -531,4 +572,4 @@ Minecraft/Fabric-specific код держать в adapters; common code не д
 
 ## Приложение B. Ограничения аудита
 
-Аудит выполнен по публичному содержимому ветки `main` и доступным файлам GitHub на момент проверки. Не выполнялись локальная сборка, запуск Minecraft, нагрузочный тест, heap/thread dump и dedicated-server compatibility test. Не проверялись незакоммиченные изменения, приватные ветки и локальные файлы разработчика. Все утверждения «не найдено» относятся только к проверенному дереву исходников. Все новые модули, интерфейсы и roadmap — предложения RFC, а не утверждения о реализованном коде.
+Аудит выполнен по публичному содержимому ветки `main` и доступным файлам GitHub на момент проверки. Не выполнялись локальная сборка, запуск Minecraft, нагрузочный тест, heap/thread dump и dedicated-server compatibility test. Не проверялись незакоммиченные изменения, приватные ветки и локальные файлы разработчика. Все утверждения «не найдено» относятся только к проверенному дереву исходников. Исторический аудит `main` остаётся снимком на дату первоначальной проверки; актуальные факты о реализации сверены с веткой `architecture/agent-ai-foundation`. Roadmap после Phase 1 содержит предлагаемые направления, а не реализованный функционал.

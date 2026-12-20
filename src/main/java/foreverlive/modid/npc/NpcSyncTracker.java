@@ -10,7 +10,7 @@ import java.util.*;
 
 public class NpcSyncTracker {
 
-    private static final long MIN_SYNC_INTERVAL = 1000;
+    private static final long MIN_SYNC_INTERVAL_TICKS = 20L;
     private static final float SYNC_THRESHOLD = 0.05f; // Синхроним, если изменилось на указанный процент
 
     private final Set<SyncCategory> dirtyCategories = EnumSet.noneOf(SyncCategory.class);
@@ -37,7 +37,7 @@ public class NpcSyncTracker {
     public void tickSync() {
         if (dirtyCategories.isEmpty()) return;
 
-        long currentTime = System.currentTimeMillis();
+        long currentTime = npc.level().getGameTime();
         var needsUpdate = Optional.<Map<NeedType, Float>>empty();
         var moodUpdate = Optional.<Integer>empty();
         var goalUpdate = Optional.<NeedType>empty();
@@ -49,8 +49,8 @@ public class NpcSyncTracker {
 
             // Проверка кулдауна на отправку
             if (category != SyncCategory.GOAL) {
-                long lastSync = lastSyncTimestamps.getOrDefault(category, 0L);
-                if (currentTime - lastSync < MIN_SYNC_INTERVAL) continue;
+                Long lastSync = lastSyncTimestamps.get(category);
+                if (lastSync != null && currentTime - lastSync < MIN_SYNC_INTERVAL_TICKS) continue;
             }
 
             switch (category) {

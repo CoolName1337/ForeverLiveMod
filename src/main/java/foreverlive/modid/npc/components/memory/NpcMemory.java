@@ -1,5 +1,11 @@
 package foreverlive.modid.npc.components.memory;
 
+import foreverlive.modid.domain.social.SocialEntry;
+import foreverlive.modid.domain.social.SocialMemory;
+import foreverlive.modid.domain.shared.ActorId;
+import foreverlive.modid.domain.memory.MemoryFact;
+import foreverlive.modid.domain.perception.WorldPosition;
+
 import foreverlive.modid.Foreverlive;
 import foreverlive.modid.entities.NpcEntity;
 import net.minecraft.core.BlockPos;
@@ -15,7 +21,7 @@ public class NpcMemory {
     private static final int MAX_ENTRIES_PER_CAT = 50;
     private final NpcEntity npc;
     private long lastScanTick = -1;
-    public SocialMemory socialMemory = new SocialMemory();
+    public final SocialMemory socialMemory;
 
     // L0: Instant data
     public final List<Entity> nearestEntities = new ArrayList<>();
@@ -23,15 +29,19 @@ public class NpcMemory {
 
     // L1: Transient data
     private final Map<MemoryCategory, List<MemoryEntry>> storage = new EnumMap<>(MemoryCategory.class);
+    private final Map<MemoryCategory, List<MemoryEntry>> readOnlyStorage = new EnumMap<>(MemoryCategory.class);
 
     // L2: Persistent data
     private final Map<String, MemoryEntry> persistentFacts = new HashMap<>();
 
     public NpcMemory(NpcEntity npc) {
         for (MemoryCategory cat : MemoryCategory.values()) {
-            storage.put(cat, new ArrayList<>(MAX_ENTRIES_PER_CAT));
+            List<MemoryEntry> entries = new ArrayList<>(MAX_ENTRIES_PER_CAT);
+            storage.put(cat, entries);
+            readOnlyStorage.put(cat, Collections.unmodifiableList(entries));
         }
         this.npc = npc;
+        this.socialMemory = npc.agentState().socialMemory();
     }
     private boolean isNewScanTick() {
         long now = npc.level().getGameTime();
@@ -51,16 +61,17 @@ public class NpcMemory {
 
     public void rememberEntity(MemoryCategory cat, BlockPos pos, UUID uuid, MemoryTag... tags) {
         // 1. Ищем, а не помним ли мы уже этого бедолагу?
-        Optional<MemoryEntry> existing = storage.get(cat).stream()
-                .filter(e -> uuid.equals(e.getEntityId()))
-                .findFirst();
+        MemoryEntry existing = findEntry(cat, uuid, null);
 
-        if (existing.isPresent()) {
-            // Обновляем старую память (освежаем знания)
-            MemoryEntry entry = existing.get();
-            entry.setPosition(pos);
-            entry.setWhen(npc.level().getGameTime());
-            entry.setExpires(npc.level().getGameTime() + 600); // Продлеваем жизнь памяти
+        if (existing != null) {
+            // Refresh known facts without downgrading persistent memories.
+            long now = npc.level().getGameTime();
+            existing.setPosition(pos.immutable());
+            existing.setWhen(now);
+            existing.addTags(tags);
+            existing.setImportance(Math.max(existing.getImportance(), 70));
+            if (!existing.isPersistent()) existing.setExpires(now + 600);
+            mirrorDomainFact(existing);
         } else {
             // Создаем новую запись, если раньше не видели
             MemoryEntry newEntry = new MemoryEntry(cat, EnumSet.of(MemoryTag.ENTITY, tags), 70, npc.level().getGameTime(), -1, pos, uuid);
@@ -83,9 +94,16 @@ public class NpcMemory {
             existing.setWhen(now);
             for (MemoryTag t : tags) {
                 // Если нашли еду, убираем тег "пусто"
-                if (t == MemoryTag.FOOD) existing.removeTag(MemoryTag.EMPTY);
+                if (t == MemoryTag.FOOD) {
+                    existing.removeTag(MemoryTag.EMPTY);
+                    existing.removeTag(MemoryTag.EMPTY_FOOD);
+                }
+                if (t == MemoryTag.EMPTY_FOOD) existing.removeTag(MemoryTag.FOOD);
+                if (t == MemoryTag.WATER) existing.removeTag(MemoryTag.EMPTY_WATER);
+                if (t == MemoryTag.EMPTY_WATER) existing.removeTag(MemoryTag.WATER);
                 existing.addTags(t);
             }
+            mirrorDomainFact(existing);
         }
     }
     private @Nullable MemoryEntry findEntry(MemoryCategory category, @Nullable UUID uuid, @Nullable BlockPos pos) {
@@ -105,6 +123,7 @@ public class NpcMemory {
     }
 
     public void remember(MemoryEntry entry) {
+        mirrorDomainFact(entry);
         if (entry.isPersistent() || entry.getImportance() >= 90) {
             String key = entry.getCategory().name() + "_" + (entry.getEntityId() != null ? entry.getEntityId() : entry.getPosition());
             persistentFacts.put(key, entry);
@@ -116,8 +135,16 @@ public class NpcMemory {
         entries.add(entry);
 
         if (entries.size() > MAX_ENTRIES_PER_CAT) {
-            entries.sort(Comparator.comparingInt(MemoryEntry::getImportance));
-            entries.removeFirst();
+            int leastImportantIndex = 0;
+            int leastImportance = Integer.MAX_VALUE;
+            for (int i = 0; i < entries.size(); i++) {
+                int importance = entries.get(i).getImportance();
+                if (importance < leastImportance) {
+                    leastImportance = importance;
+                    leastImportantIndex = i;
+                }
+            }
+            entries.remove(leastImportantIndex);
         }
     }
     private boolean isSameTarget(MemoryEntry a, MemoryEntry b) {
@@ -130,8 +157,12 @@ public class NpcMemory {
         return false;
     }
 
-    public boolean hasThreats(){
-        return true;
+    /** Returns whether a hostile is currently present in the perception buffer. */
+    public boolean hasThreats() {
+        for (Entity entity : nearestEntities) {
+            if (entity instanceof net.minecraft.world.entity.monster.Monster && entity.isAlive()) return true;
+        }
+        return false;
     }
 
     public Optional<MemoryEntry> getBest(MemoryCategory category) {
@@ -147,38 +178,52 @@ public class NpcMemory {
     }
 
     public Optional<MemoryEntry> getBest(MemoryCategory category, @Nullable BlockPos currentPos, MemoryTag... requiredTags) {
-        List<MemoryEntry> entries = storage.get(category);
-        if (entries.isEmpty()) return Optional.empty();
-
+        // Scan both tiers in place; avoid allocating and copying a combined candidate list.
         MemoryEntry best = null;
         double minWeight = Double.MAX_VALUE;
         long timeNow = npc.level().getGameTime();
+        List<MemoryEntry> transientEntries = storage.get(category);
 
-        for (MemoryEntry e : entries) {
-            if (requiredTags.length > 0 && !e.hasAllTags(requiredTags)) continue;
-
-            double distSqr = (currentPos != null && e.getPosition() != null) ? e.getPosition().distSqr(currentPos) : 0;
-            long age = timeNow - e.getWhen();
-
-            // Формула: чем меньше результат, тем "лучше" воспоминание
-            double weight = (distSqr / (e.getImportance() + 1)) + (age / 100.0);
-
+        for (int i = 0, size = transientEntries.size(); i < size; i++) {
+            MemoryEntry entry = transientEntries.get(i);
+            if (requiredTags != null && requiredTags.length > 0 && !entry.hasAllTags(requiredTags)) continue;
+            double weight = memoryWeight(entry, currentPos, timeNow);
             if (weight < minWeight) {
                 minWeight = weight;
-                best = e;
+                best = entry;
+            }
+        }
+        for (MemoryEntry entry : persistentFacts.values()) {
+            if (entry.getCategory() != category) continue;
+            if (requiredTags != null && requiredTags.length > 0 && !entry.hasAllTags(requiredTags)) continue;
+            double weight = memoryWeight(entry, currentPos, timeNow);
+            if (weight < minWeight) {
+                minWeight = weight;
+                best = entry;
             }
         }
         return Optional.ofNullable(best);
     }
+
+    private double memoryWeight(MemoryEntry entry, @Nullable BlockPos currentPos, long timeNow) {
+        BlockPos position = entry.getPosition();
+        double distanceSquared = currentPos != null && position != null ? position.distSqr(currentPos) : 0;
+        long age = Math.max(0L, timeNow - entry.getWhen());
+        return distanceSquared / (entry.getImportance() + 1.0) + age / 100.0;
+    }
     public void forgetAt(MemoryCategory category, BlockPos pos) {
         if (pos == null) return;
+        npc.agentState().memory().forget(category.name(), toWorldPosition(pos));
         storage.get(category).removeIf(e -> pos.equals(e.getPosition()));
+        persistentFacts.entrySet().removeIf(entry ->
+                entry.getValue().getCategory() == category && pos.equals(entry.getValue().getPosition()));
     }
 
     public List<MemoryEntry> getAllByCategory(MemoryCategory category){
-        return storage.get(category);
+        return readOnlyStorage.get(category);
     }
     public void tick(long currentTick) {
+        npc.agentState().memory().expire(currentTick);
         for (List<MemoryEntry> list : storage.values()) {
             list.removeIf(e -> e.isExpired(currentTick));
         }
@@ -188,6 +233,8 @@ public class NpcMemory {
         }
     }
     public void invalidate(MemoryCategory category, BlockPos pos) {
+        if (pos == null) return;
+        npc.agentState().memory().forget(category.name(), toWorldPosition(pos));
         // Удаляем из рабочей памяти
         storage.get(category).removeIf(e -> pos.equals(e.getPosition()));
         // Удаляем из постоянной
@@ -211,6 +258,21 @@ public class NpcMemory {
         for (MemoryEntry e : persistentFacts.values()) {
             saveEntry(out, e, "pers_" + idx++ + "_");
         }
+
+        // 3. Save social relationships using stable field names and an explicit schema version.
+        List<SocialEntry> socialRelations = socialMemory.getRelations();
+        out.putInt("social_schema", 1);
+        out.putInt("social_size", socialRelations.size());
+        for (int i = 0; i < socialRelations.size(); i++) {
+            SocialEntry relation = socialRelations.get(i);
+            String prefix = "social_" + i + "_";
+            out.putString(prefix + "uuid", relation.getTargetId().toString());
+            out.putFloat(prefix + "opinion", relation.getOpinion());
+            out.putFloat(prefix + "trust", relation.getTrust());
+            out.putFloat(prefix + "fear", relation.getFear());
+            out.putFloat(prefix + "respect", relation.getRespect());
+            out.putLong(prefix + "last_tick", relation.getLastInteractionTick());
+        }
     }
 
     private void saveEntry(ValueOutput out, MemoryEntry e, String prefix) {
@@ -231,6 +293,7 @@ public class NpcMemory {
         out.putLong(prefix + "mh", maskHigh);
 
         out.putLong(prefix + "w", e.getWhen());
+        out.putLong(prefix + "p", e.getPosition() == null ? -1L : e.getPosition().asLong());
         out.putInt(prefix + "i", e.getImportance());
         out.putLong(prefix + "x", e.getExpires());
 
@@ -248,7 +311,7 @@ public class NpcMemory {
 
         // 2. Читаем L1 (Transient)
         for (MemoryCategory cat : MemoryCategory.values()) {
-            int size = in.getIntOr(cat.getKey() + "_size", 0);
+            int size = Math.min(MAX_ENTRIES_PER_CAT, Math.max(0, in.getIntOr(cat.getKey() + "_size", 0)));
             for (int i = 0; i < size; i++) {
                 MemoryEntry entry = readEntry(in, cat.getKey() + "_" + i + "_", cat);
                 if (entry != null) storage.get(cat).add(entry);
@@ -256,11 +319,16 @@ public class NpcMemory {
         }
 
         // 3. Читаем L2 (Persistent)
-        int pSize = in.getIntOr("persistent_size", 0);
+        int pSize = Math.min(4096, Math.max(0, in.getIntOr("persistent_size", 0)));
         for (int i = 0; i < pSize; i++) {
-            // Категорию для L2 тоже нужно сохранить или прочитать
             String catName = in.getStringOr("pers_" + i + "_cat", "WORLD");
-            MemoryCategory cat = MemoryCategory.valueOf(catName);
+            MemoryCategory cat;
+            try {
+                cat = MemoryCategory.valueOf(catName);
+            } catch (IllegalArgumentException ignored) {
+                Foreverlive.LOGGER.warn("Skipping memory fact with unknown category: {}", catName);
+                continue;
+            }
 
             MemoryEntry entry = readEntry(in, "pers_" + i + "_", cat);
             if (entry != null) {
@@ -268,6 +336,68 @@ public class NpcMemory {
                 persistentFacts.put(key, entry);
             }
         }
+
+        // 4. Restore social relationships. Older saves have no social_schema and remain valid.
+        int socialSchema = in.getIntOr("social_schema", 0);
+        List<SocialEntry> restoredRelations = new ArrayList<>();
+        if (socialSchema == 1) {
+            int socialSize = Math.min(20, Math.max(0, in.getIntOr("social_size", 0)));
+            for (int i = 0; i < socialSize; i++) {
+                String prefix = "social_" + i + "_";
+                String savedId = in.getStringOr(prefix + "uuid", "");
+                ActorId targetId;
+                try {
+                    targetId = ActorId.parse(savedId);
+                } catch (IllegalArgumentException exception) {
+                    Foreverlive.LOGGER.warn("Skipping social memory entry with invalid actor UUID: {}", savedId);
+                    continue;
+                }
+
+                restoredRelations.add(new SocialEntry(
+                        targetId,
+                        in.getFloatOr(prefix + "opinion", 0.0f),
+                        in.getFloatOr(prefix + "trust", 50.0f),
+                        in.getFloatOr(prefix + "fear", 0.0f),
+                        in.getFloatOr(prefix + "respect", 50.0f),
+                        in.getLongOr(prefix + "last_tick", 0L)
+                ));
+            }
+        } else if (socialSchema != 0) {
+            Foreverlive.LOGGER.warn("Unsupported social memory schema {}; skipping relationship data", socialSchema);
+        }
+        rebuildDomainMemory();
+        socialMemory.restoreRelations(restoredRelations);
+    }
+
+    private WorldPosition toWorldPosition(BlockPos pos) {
+        return new WorldPosition(npc.level().dimension().toString(), pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    /** Projects Minecraft-backed memory entries into the pure domain memory model. */
+    private void mirrorDomainFact(MemoryEntry entry) {
+        BlockPos pos = entry.getPosition();
+        UUID entityId = entry.getEntityId();
+        if (pos == null && entityId == null) return;
+        Set<String> tags = new HashSet<>();
+        for (MemoryTag tag : entry.getTags()) tags.add(tag.name());
+        npc.agentState().memory().remember(new MemoryFact(
+                entry.getCategory().name(),
+                tags,
+                entry.getImportance(),
+                entry.getWhen(),
+                entry.getExpires(),
+                entityId == null ? null : ActorId.fromUuid(entityId),
+                pos == null ? null : toWorldPosition(pos)
+        ));
+    }
+
+    private void rebuildDomainMemory() {
+        var domainMemory = npc.agentState().memory();
+        domainMemory.clear();
+        for (List<MemoryEntry> entries : storage.values()) {
+            for (MemoryEntry entry : entries) mirrorDomainFact(entry);
+        }
+        for (MemoryEntry entry : persistentFacts.values()) mirrorDomainFact(entry);
     }
 
     private @Nullable MemoryEntry readEntry(ValueInput in, String prefix, MemoryCategory cat) {

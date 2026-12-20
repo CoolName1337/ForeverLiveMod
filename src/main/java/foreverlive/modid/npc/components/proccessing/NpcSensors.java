@@ -1,14 +1,21 @@
 package foreverlive.modid.npc.components.proccessing;
 
 import foreverlive.modid.Foreverlive;
+import foreverlive.modid.domain.perception.ObservedActor;
+import foreverlive.modid.domain.perception.PerceptionSnapshot;
+import foreverlive.modid.domain.perception.WorldPosition;
+import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryTag;
 import foreverlive.modid.entities.NpcEntity;
 import foreverlive.modid.npc.BrainController;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
@@ -63,6 +70,7 @@ public class NpcSensors {
 
         if (entities.isEmpty()) {
             npc.memory.updateL0(Collections.emptyList());
+            npc.agentState().updatePerception(PerceptionSnapshot.emptyAt(npc.level().getGameTime()));
             return;
         }
 
@@ -73,6 +81,7 @@ public class NpcSensors {
         }
 
         npc.memory.updateL0(entities);
+        updateDomainPerception(entities);
 
         for (Entity e : entities) {
             if (e instanceof Monster) {
@@ -80,13 +89,41 @@ public class NpcSensors {
             } else if (e instanceof ItemEntity item) {
                 // Если это бутылка воды или еда — помечаем специально
                 if (isUsefulItem(item.getItem())) {
-                    npc.memory.rememberEntity(MemoryCategory.DROP, e.blockPosition(), e.getUUID(), MemoryTag.ITEM);
+                    if (item.getItem().is(Items.POTION)) {
+                        npc.memory.rememberEntity(MemoryCategory.DROP, e.blockPosition(), e.getUUID(), MemoryTag.ITEM, MemoryTag.WATER);
+                    } else if (item.getItem().has(DataComponents.FOOD)) {
+                        npc.memory.rememberEntity(MemoryCategory.DROP, e.blockPosition(), e.getUUID(), MemoryTag.ITEM, MemoryTag.FOOD);
+                    }
                 }
             } else if (e instanceof NpcEntity) {
                 npc.memory.rememberEntity(MemoryCategory.SOCIAL, e.blockPosition(), e.getUUID(), MemoryTag.NPC);
             }
         }
     }
+    private void updateDomainPerception(List<Entity> entities) {
+        List<ObservedActor> observations = new java.util.ArrayList<>(Math.min(entities.size(), PerceptionSnapshot.MAX_ACTORS));
+        String dimension = npc.level().dimension().toString();
+        for (Entity entity : entities) {
+            java.util.Set<String> capabilities = new java.util.HashSet<>(4);
+            capabilities.add("entity");
+            if (entity instanceof LivingEntity) capabilities.add("living");
+            if (entity instanceof Monster) capabilities.add("hostile");
+            if (entity instanceof Player) capabilities.add("player");
+            if (entity instanceof NpcEntity) capabilities.add("social-participant");
+            if (entity instanceof ItemEntity item) {
+                capabilities.add("item");
+                if (item.getItem().has(DataComponents.FOOD)) capabilities.add("food");
+                if (item.getItem().is(Items.POTION)) capabilities.add("drink");
+            }
+            ActorId actorId = entity instanceof NpcEntity otherNpc ? otherNpc.actorId() : ActorId.fromUuid(entity.getUUID());
+            BlockPos pos = entity.blockPosition();
+            observations.add(new ObservedActor(actorId,
+                    new WorldPosition(dimension, pos.getX(), pos.getY(), pos.getZ()),
+                    npc.distanceToSqr(entity), capabilities));
+        }
+        npc.agentState().updatePerception(new PerceptionSnapshot(npc.level().getGameTime(), observations));
+    }
+
     private boolean isUsefulItem(ItemStack stack) {
         return stack.is(Items.POTION) || stack.has(DataComponents.FOOD);
     }
@@ -97,6 +134,19 @@ public class NpcSensors {
         // 1. POI (Кровати)
         world.getPoiManager().getInSquare(type -> type.is(PoiTypes.HOME), eyePos, SCAN_RADIUS, PoiManager.Occupancy.ANY)
                 .forEach(poi -> npc.memory.rememberBlock(MemoryCategory.REST, poi.getPos().immutable(), MemoryTag.BED));
+
+        // Sample nearby terrain for natural water sources. Randomized samples avoid a costly
+        // full-volume scan for every NPC while still letting moving NPCs discover water.
+        for (int sample = 0; sample < 16; sample++) {
+            int x = eyePos.getX() + npc.getRandom().nextInt(SCAN_RADIUS * 2 + 1) - SCAN_RADIUS;
+            int y = eyePos.getY() + npc.getRandom().nextInt(5) - 2;
+            int z = eyePos.getZ() + npc.getRandom().nextInt(SCAN_RADIUS * 2 + 1) - SCAN_RADIUS;
+            BlockPos candidate = new BlockPos(x, y, z);
+            var fluid = world.getFluidState(candidate);
+            if (fluid.is(FluidTags.WATER) && fluid.isSource()) {
+                npc.memory.rememberBlock(MemoryCategory.BLOCKS, candidate, MemoryTag.WATER);
+            }
+        }
 
         // 2. Блоки которые по POI не пробиваются
         int chunkMinX = (eyePos.getX() - SCAN_RADIUS) >> 4;
@@ -120,7 +170,6 @@ public class NpcSensors {
                     if ((dx * dx + dz * dz) <= (SCAN_RADIUS * SCAN_RADIUS)) {
                         if (be instanceof ChestBlockEntity) {
                             // Важно: передаем immutable, чтобы не хранить ссылку на мутабельный объект
-                            Foreverlive.LOGGER.info("Find chest {}",be.getBlockPos());
                             npc.memory.rememberBlock(MemoryCategory.BLOCKS, pos.immutable(), MemoryTag.CHEST);
                         }
                     }

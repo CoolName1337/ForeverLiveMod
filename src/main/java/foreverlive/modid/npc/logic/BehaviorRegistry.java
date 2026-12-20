@@ -25,15 +25,16 @@ import java.util.*;
 
 
 public class BehaviorRegistry {
-    private static final Map<NeedType, Behavior> BEHAVIORS = new EnumMap<>(NeedType.class);
+    private static final Map<NeedType, java.util.function.Supplier<Behavior>> BEHAVIORS = new EnumMap<>(NeedType.class);
 
     static {
-        BEHAVIORS.put(NeedType.THIRST, new Behavior() {
+        BEHAVIORS.put(NeedType.THIRST, () -> new Behavior() {
             private static final int DRINK_DURATION = 20;
             private BlockPos targetPos;
             private Entity targetItem;
             private int drinkTimer = 0;
             private boolean isInspectingChest = false;
+            private boolean consumeDrinkOnFinish = true;
 
             @Override
             public void onStart(NpcEntity npc) {
@@ -41,11 +42,12 @@ public class BehaviorRegistry {
                 targetPos = null;
                 targetItem = null;
                 isInspectingChest = false;
+                consumeDrinkOnFinish = true;
 
                 // 1. ИНВЕНТАРЬ
                 if (NpcUtils.hasDrinkInInventory(npc)) {
+                    // Keep the item until the drinking animation finishes; consume it exactly once.
                     drinkTimer = DRINK_DURATION;
-                    NpcUtils.consumeDrinkFromInventory(npc);
                     return;
                 }
 
@@ -63,10 +65,13 @@ public class BehaviorRegistry {
                 var knownSource = npc.memory.getBest(MemoryCategory.BLOCKS, npc.blockPosition(), MemoryTag.WATER);
                 if (knownSource.isPresent()) {
                     targetPos = knownSource.get().getPosition();
+                    isInspectingChest = knownSource.get().hasTag(MemoryTag.CHEST);
                 } else {
                     // 4. РАЗВЕДКА: Ищем любой сундук, который мы ЕЩЕ НЕ ПРОВЕРЯЛИ на наличие воды
-                    var unknownChest = npc.memory.getBest(MemoryCategory.BLOCKS, npc.blockPosition(), MemoryTag.CHEST);
-                    if (unknownChest.isPresent() && !unknownChest.get().hasTag(MemoryTag.EMPTY_WATER)) {
+                    var unknownChest = npc.memory.getAllByCategory(MemoryCategory.BLOCKS).stream()
+                            .filter(entry -> entry.hasTag(MemoryTag.CHEST) && !entry.hasTag(MemoryTag.EMPTY_WATER))
+                            .min(Comparator.comparingDouble(entry -> entry.getPosition().distSqr(npc.blockPosition())));
+                    if (unknownChest.isPresent()) {
                         targetPos = unknownChest.get().getPosition();
                         isInspectingChest = true;
                     }
@@ -89,7 +94,9 @@ public class BehaviorRegistry {
                     if (--drinkTimer % 10 == 0) npc.playSound(SoundEvents.GENERIC_DRINK.value(), 0.5f, 1.0f);
 
                     if (drinkTimer <= 0) {
-                        NpcUtils.consumeDrinkFromInventory(npc); // Либо черпаем из блока
+                        if (consumeDrinkOnFinish) {
+                            NpcUtils.consumeDrinkFromInventory(npc);
+                        }
                         npc.setNeedValue(NeedType.THIRST, 100f);
                     }
                     return;
@@ -103,14 +110,16 @@ public class BehaviorRegistry {
                         // Пытаемся найти воду в сундуке
                         if (NpcUtils.tryDrinkFromStorage(npc, targetPos)) {
                             npc.memory.rememberBlock(MemoryCategory.BLOCKS, targetPos, MemoryTag.CHEST, MemoryTag.WATER);
-                            if (NpcUtils.hasDrinkInInventory(npc)) drinkTimer = DRINK_DURATION;
+                            targetPos = null;
+                            isInspectingChest = false;
                         } else {
                             // Воды нет — ставим метку, чтобы не проверять этот сундук на жажду какое-то время
                             npc.memory.rememberBlock(MemoryCategory.BLOCKS, targetPos, MemoryTag.CHEST, MemoryTag.EMPTY_WATER);
                             onStart(npc); // Ищем дальше
                         }
                     } else {
-                        // Это просто блок воды (озеро/котел) — пьем прямо оттуда
+                        // Natural water is consumed directly; never remove an inventory item for it.
+                        consumeDrinkOnFinish = false;
                         drinkTimer = DRINK_DURATION;
                     }
                 }
@@ -129,8 +138,10 @@ public class BehaviorRegistry {
 
             @Override public boolean isFinished(NpcEntity npc) { return npc.getNeedValue(NeedType.THIRST) >= 100f || (targetPos == null && targetItem == null && drinkTimer == 0); }
         });
-        BEHAVIORS.put(NeedType.SLEEP, new Behavior() {
+        BEHAVIORS.put(NeedType.SLEEP, () -> new Behavior() {
             private BlockPos targetBed;
+            private boolean targetIsBed;
+            private int searchRetryTicks;
             private float startSleepVal; // Чтобы знать, сколько мы реально проспали
 
             @Override
@@ -138,11 +149,14 @@ public class BehaviorRegistry {
                 startSleepVal = npc.getNeedValue(NeedType.SLEEP);
                 var bedMem = npc.memory.getBest(MemoryCategory.REST, MemoryTag.BED);
 
-                // Ищем кровать, если нет - только в крайнем случае ищем "тихий угол"
+                // Prefer a known bed, but a homeless NPC must still be able to rest outdoors.
                 targetBed = bedMem.map(MemoryEntry::getPosition).orElse(null);
+                targetIsBed = targetBed != null;
 
-                if (targetBed == null && startSleepVal < 10.0f) {
-                    targetBed = NpcUtils.findQuietSpot(npc); // Падаем где стоим только при смерти
+                if (targetBed == null) {
+                    targetBed = findOutdoorRestSpot(npc);
+                    targetIsBed = false;
+                    searchRetryTicks = 100;
                 }
 
                 if (targetBed != null) {
@@ -151,9 +165,23 @@ public class BehaviorRegistry {
                 }
             }
 
+            private BlockPos findOutdoorRestSpot(NpcEntity npc) {
+                BlockPos candidate = NpcUtils.findQuietSpot(npc);
+                return candidate != null && NpcUtils.validateSleepingSpot(npc, candidate) ? candidate : null;
+            }
+
             @Override
             public void onUpdate(NpcEntity npc) {
-                if (targetBed == null) return;
+                if (targetBed == null) {
+                    if (--searchRetryTicks <= 0) {
+                        targetBed = findOutdoorRestSpot(npc);
+                        searchRetryTicks = 100;
+                        if (targetBed != null) {
+                            npc.getNavigation().moveTo(targetBed.getX() + 0.5, targetBed.getY(), targetBed.getZ() + 0.5, 0.8f);
+                        }
+                    }
+                    return;
+                }
 
                 if (npc.getPose() == Pose.SLEEPING) {
                     if (npc.tickCount % 20 == 0) {
@@ -164,8 +192,26 @@ public class BehaviorRegistry {
                 }
 
                 double distSqr = npc.blockPosition().distSqr(targetBed);
+                if (npc.getNavigation().isDone() && distSqr >= 2) {
+                    targetBed = targetIsBed ? null : findOutdoorRestSpot(npc);
+                    targetIsBed = false;
+                    searchRetryTicks = 100;
+                    if (targetBed != null) {
+                        npc.getNavigation().moveTo(targetBed.getX() + 0.5, targetBed.getY(), targetBed.getZ() + 0.5, 0.8f);
+                    }
+                    return;
+                }
                 if (distSqr < 2) {
-                    // Если пришли к кровати или совсем устали
+                    // Re-check outdoor spots on arrival: another NPC may have occupied it while we travelled.
+                    if (!targetIsBed && !NpcUtils.validateSleepingSpot(npc, targetBed)) {
+                        targetBed = findOutdoorRestSpot(npc);
+                        searchRetryTicks = 100;
+                        if (targetBed != null) {
+                            npc.getNavigation().moveTo(targetBed.getX() + 0.5, targetBed.getY(), targetBed.getZ() + 0.5, 0.8f);
+                        }
+                        return;
+                    }
+
                     npc.getNavigation().stop();
                     npc.setDeltaMovement(Vec3.ZERO);
                     npc.setPos(targetBed.getX() + 0.5, targetBed.getY() + 0.2, targetBed.getZ() + 0.5);
@@ -181,6 +227,7 @@ public class BehaviorRegistry {
                     npc.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 100, 1));
                 }
                 targetBed = null;
+                targetIsBed = false;
             }
 
             @Override
@@ -190,8 +237,9 @@ public class BehaviorRegistry {
             }
         });
 
-        BEHAVIORS.put(NeedType.HUNGER, new Behavior() {
+        BEHAVIORS.put(NeedType.HUNGER, () -> new Behavior() {
             private BlockPos targetPos;
+            private Entity targetItem;
             private int eatProgress = 0;
             private boolean isFromInventory = false;
             private int EAT_TIME = 40;
@@ -200,6 +248,7 @@ public class BehaviorRegistry {
             public void onStart(NpcEntity npc) {
                 eatProgress = 0;
                 targetPos = null;
+                targetItem = null;
                 isFromInventory = false;
 
                 // 1. Сначала карманы. Если поел - мы закончили, не начиная.
@@ -208,7 +257,17 @@ public class BehaviorRegistry {
                     return;
                 }
 
-                // 2. Ищем сундук, где ТОЧНО есть еда (по нашей памяти)
+                // 2. Еда на земле: сначала используем доступную добычу, прежде чем идти к сундукам.
+                var droppedFood = npc.memory.getBest(MemoryCategory.DROP, MemoryTag.FOOD);
+                if (droppedFood.isPresent() && droppedFood.get().getEntityId() != null) {
+                    targetItem = npc.level().getEntity(droppedFood.get().getEntityId());
+                    if (targetItem != null && targetItem.isAlive()) {
+                        npc.getNavigation().moveTo(targetItem, 1.1f);
+                        return;
+                    }
+                }
+
+                // 3. Ищем сундук, где ТОЧНО есть еда (по нашей памяти)
                 var confirmedFood = npc.memory.getBest(MemoryCategory.BLOCKS, npc.blockPosition(), MemoryTag.CHEST, MemoryTag.FOOD);
 
                 if (confirmedFood.isPresent()) {
@@ -234,8 +293,30 @@ public class BehaviorRegistry {
 
             @Override
             public void onUpdate(NpcEntity npc) {
-                // Если мы уже поели из инвентаря, просто ждем завершения тика или мгновенно финишируем
-                if (isFromInventory || targetPos == null) return;
+                if (isFromInventory) return;
+
+                if (targetItem != null) {
+                    if (!targetItem.isAlive()) {
+                        targetItem = null;
+                        if (NpcUtils.tryEatFromInventory(npc)) {
+                            isFromInventory = true;
+                            return;
+                        }
+                        onStart(npc);
+                        return;
+                    }
+
+                    if (npc.distanceToSqr(targetItem) <= 2.25) {
+                        npc.getNavigation().stop();
+                        if (NpcUtils.tryEatFromInventory(npc)) {
+                            targetItem = null;
+                            isFromInventory = true;
+                        }
+                    }
+                    return;
+                }
+
+                if (targetPos == null) return;
 
                 if (targetPos.closerThan(npc.blockPosition(), 2)) {
                     npc.getNavigation().stop();
@@ -275,10 +356,11 @@ public class BehaviorRegistry {
             @Override
             public boolean isFinished(NpcEntity npc) {
                 // Заканчиваем если: сыты, если поели из кармана, или если цель потеряна
-                return npc.getNeedValue(NeedType.HUNGER) > 90 || isFromInventory || (targetPos == null && !npc.getNavigation().isInProgress());
+                return npc.getNeedValue(NeedType.HUNGER) > 90 || isFromInventory
+                        || (targetPos == null && targetItem == null && !npc.getNavigation().isInProgress());
             }
         });
-        BEHAVIORS.put(NeedType.IDLE, new Behavior() {
+        BEHAVIORS.put(NeedType.IDLE, () -> new Behavior() {
             enum SubState { WANDER, LOOK_AROUND, VISIT_INTEREST, WATCH_SKY }
 
             private SubState state;
@@ -408,7 +490,7 @@ public class BehaviorRegistry {
             public boolean isFinished(NpcEntity npc) { return false; }
         });
 
-        BEHAVIORS.put(NeedType.SAFETY, new Behavior() {
+        BEHAVIORS.put(NeedType.SAFETY, () -> new Behavior() {
             private LivingEntity primaryThreat;
             private int rethinkTimer;
             private boolean isFleeing; // Флаг текущей стратегии
@@ -514,5 +596,13 @@ public class BehaviorRegistry {
         });
     }
 
-    public static Behavior get(NeedType type) { return BEHAVIORS.get(type); }
+    /** Creates a fresh behavior instance. Mutable behavior state must never be shared by NPCs. */
+    public static Behavior create(NeedType type) {
+        java.util.function.Supplier<Behavior> factory = BEHAVIORS.get(type);
+        return factory == null ? null : factory.get();
+    }
+
+    /** @deprecated Use {@link #create(NeedType)} to make the per-agent lifecycle explicit. */
+    @Deprecated
+    public static Behavior get(NeedType type) { return create(type); }
 }

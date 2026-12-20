@@ -194,7 +194,7 @@ public class NpcUtils {
         Level level = npc.level();
         RandomSource random = npc.getRandom();
 
-        BlockPos bestSpot = currentPos;
+        BlockPos bestSpot = null;
         int bestScore = -1;
 
         // Делаем всего 15 попыток. Этого достаточно, чтобы найти угол.
