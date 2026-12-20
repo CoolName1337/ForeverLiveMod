@@ -229,6 +229,19 @@ public class NpcBrain {
             }
         }
 
+        // Natural food acquisition uses remembered world knowledge. The action adapter
+        // revalidates the live block state before harvesting a remembered source.
+        if (type == NeedType.HUNGER) {
+            AgentAction berries = new AgentAction(npc.actorId(), ActionType.GATHER_BERRIES, null);
+            if (npc.startAction(berries, now, "Gather food from a known ripe sweet-berry bush")) {
+                currentActiveGoal = NeedType.HUNGER;
+                lastGoalScore = score;
+                npc.agentState().setActiveGoal(new GoalIntent(GoalId.EAT, score, now));
+                npc.syncTracker.markDirty(SyncCategory.GOAL);
+                return;
+            }
+        }
+
         Behavior next = BehaviorRegistry.create(type);
         if (next == null && type != NeedType.IDLE) {
             type = NeedType.IDLE;
