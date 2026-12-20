@@ -7,6 +7,7 @@ import foreverlive.modid.S2C.NpcSyncManager;
 import foreverlive.modid.S2C.ObservabilityPayload;
 import foreverlive.modid.S2C.ObservabilityRequestPayload;
 import foreverlive.modid.S2C.ObservabilitySyncManager;
+import foreverlive.modid.S2C.WorkMarketPayload;
 import foreverlive.modid.npc.SyncCategory;
 import foreverlive.modid.config.ModConfig;
 import foreverlive.modid.entities.NpcEntity;
@@ -58,6 +59,7 @@ public class Foreverlive implements ModInitializer {
 		FabricDefaultAttributeRegistry.register(ModEntities.NPC, NpcEntity.createAttributes());
 		PayloadTypeRegistry.clientboundPlay().register(BulkNpcStatePayload.ID, BulkNpcStatePayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ObservabilityPayload.ID, ObservabilityPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(WorkMarketPayload.ID, WorkMarketPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(ObservabilityRequestPayload.ID, ObservabilityRequestPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(ObservabilityRequestPayload.ID,
 				(payload, context) -> context.server().execute(() ->
