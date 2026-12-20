@@ -6,6 +6,7 @@ import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
 import foreverlive.modid.npc.exploration.ExplorationActionPort;
 import foreverlive.modid.application.action.AgentActionDispatcher;
+import foreverlive.modid.application.action.AgentActionRuntime;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.agent.DecisionTrace;
 import foreverlive.modid.domain.observability.SimulationObservability;
@@ -53,7 +54,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.function.Consumer;
 
-public class NpcEntity extends PathfinderMob {
+public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     private static final List<String> NAMES = List.of("Small Dickenson", "Remi Rat", "Harry Sex", "Peter Tvar", "Sigma Shitfun", "Dick Sucker");
     private static final float DOMAIN_TIME_UNITS_PER_MINECRAFT_TICK = 0.013888f;
     public static final int NEEDS_UPDATE_PER_TICK = 20;
@@ -133,13 +134,18 @@ public class NpcEntity extends PathfinderMob {
         return started && action.status() == AgentAction.Status.RUNNING;
     }
 
+    @Override
+    public boolean start(AgentAction action, long now, String reason) {
+        return startAction(action, now, reason);
+    }
+
     public boolean hasRunningAction() {
         return activeRuntimeAction != null && activeRuntimeAction.status() == AgentAction.Status.RUNNING;
     }
 
-    public void tickRuntimeAction(long now) {
-        AgentAction action = activeRuntimeAction;
-        if (action == null) return;
+    @Override
+    public void tick(AgentAction action, long now) {
+        if (activeRuntimeAction != action) return;
         if (action.status() == AgentAction.Status.RUNNING) actionDispatcher.tick(action, now);
         if (action.status() != AgentAction.Status.RUNNING) {
             if (ActionType.EXPLORE.equals(action.type())) {
@@ -153,11 +159,21 @@ public class NpcEntity extends PathfinderMob {
         }
     }
 
-    public void stopActiveAction(long now, String reason) {
+    public void tickRuntimeAction(long now) {
         AgentAction action = activeRuntimeAction;
-        if (action == null) return;
+        if (action != null) tick(action, now);
+    }
+
+    @Override
+    public void cancel(AgentAction action, long now, String reason) {
+        if (activeRuntimeAction != action) return;
         if (action.status() == AgentAction.Status.RUNNING) actionDispatcher.cancel(action, now, reason);
         activeRuntimeAction = null;
+    }
+
+    public void stopActiveAction(long now, String reason) {
+        AgentAction action = activeRuntimeAction;
+        if (action != null) cancel(action, now, reason);
     }
 
     public void stopWoodcutting() {
@@ -407,7 +423,6 @@ public class NpcEntity extends PathfinderMob {
         }
 
         this.woodcuttingProcess.tick();
-        this.woodcuttingActionPort.tickActive(gameTime);
         this.tickRuntimeAction(gameTime);
 
         if(isPhase(200)){
