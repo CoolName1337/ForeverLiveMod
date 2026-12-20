@@ -225,8 +225,9 @@ public class Foreverlive implements ModInitializer {
 		var market = foreverlive.modid.npc.economy.WorkMarketSavedData.get(level);
 		market.board().post(offer, now);
 		market.markChanged();
+		String issuerName = issuer.getNpcName();
 		context.getSource().sendSuccess(() -> net.minecraft.network.chat.Component.literal(
-				"Posted offer " + offer.id() + " from " + issuer.getNpcName()), false);
+				"Posted offer " + offer.id() + " from " + issuerName), false);
 		return 1;
 	}
 
