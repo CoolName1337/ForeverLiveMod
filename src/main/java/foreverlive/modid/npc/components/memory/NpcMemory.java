@@ -127,18 +127,15 @@ public class NpcMemory {
                 if (tag == MemoryTag.EMPTY_FOOD) existing.removeTag(MemoryTag.FOOD);
                 existing.addTags(tag);
             }
-            promoteEntityObservationToTransient(existing);
+            promoteToTransient(existing);
         }
         mirrorDomainFact(existing);
     }
 
-    private void promoteEntityObservationToTransient(MemoryEntry entry) {
+    private void promoteToTransient(MemoryEntry entry) {
         persistentFacts.entrySet().removeIf(existing -> existing.getValue() == entry);
-        List<MemoryEntry> entries = storage.get(entry.getCategory());
-        if (!entries.contains(entry)) {
-            entries.removeIf(existing -> isSameTarget(existing, entry));
-            entries.add(entry);
-        }
+        // Reuse the normal insertion path so category limits and duplicate handling stay consistent.
+        remember(entry);
     }
 
     private @Nullable MemoryEntry findEntry(MemoryCategory category, @Nullable UUID uuid, @Nullable BlockPos pos) {
