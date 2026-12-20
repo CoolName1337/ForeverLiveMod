@@ -8,7 +8,7 @@ import net.minecraft.network.codec.StreamCodec;
 /** Minecraft-side registry/configuration and network representation of available needs. */
 public enum NeedType {
     HUNGER(true, true), THIRST(true, true), SLEEP(true, true), POOP(true, true),
-    SAFETY(false, false), SOCIAL(false, false), EXPLORE(false, true), IDLE(false, false);
+    SAFETY(false, false), SOCIAL(false, true), EXPLORE(false, true), IDLE(false, false);
 
     private final boolean persistent;
     private final boolean decaysOverTime;
