@@ -35,6 +35,20 @@ class AgentActionDispatcherTest {
     }
 
     @Test
+    void cancellationStopsTheExecutorAndTerminatesTheAction() {
+        AgentActionDispatcher dispatcher = new AgentActionDispatcher();
+        FakePort port = new FakePort();
+        dispatcher.register(ActionType.WOODCUT, port);
+        AgentAction action = new AgentAction(ActorId.random(), ActionType.WOODCUT, null);
+
+        assertTrue(dispatcher.start(action, 10L, "Start action"));
+        dispatcher.cancel(action, 12L, "A higher-priority goal replaced it");
+
+        assertEquals(AgentAction.Status.CANCELLED, action.status());
+        assertEquals(1, port.stops);
+    }
+
+    @Test
     void convertsExecutorStartFailureIntoFailedActionWithoutThrowing() {
         AgentActionDispatcher dispatcher = new AgentActionDispatcher();
         FakePort port = new FakePort();
