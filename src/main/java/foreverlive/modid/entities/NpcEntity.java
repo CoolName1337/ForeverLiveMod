@@ -4,6 +4,7 @@ import foreverlive.modid.Foreverlive;
 import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
+import foreverlive.modid.npc.exploration.ExplorationActionPort;
 import foreverlive.modid.application.action.AgentActionDispatcher;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.agent.DecisionTrace;
@@ -71,8 +72,11 @@ public class NpcEntity extends PathfinderMob {
     private final WoodcuttingProcess woodcuttingProcess = new WoodcuttingProcess(this);
     private final AgentActionDispatcher actionDispatcher = new AgentActionDispatcher();
     private final WoodcuttingActionPort woodcuttingActionPort = new WoodcuttingActionPort(this, actionDispatcher);
+    private final ExplorationActionPort explorationActionPort = new ExplorationActionPort(this, actionDispatcher);
+    private AgentAction activeRuntimeAction;
     {
         actionDispatcher.register(ActionType.WOODCUT, woodcuttingActionPort);
+        actionDispatcher.register(ActionType.EXPLORE, explorationActionPort);
     }
     private boolean observabilityRegistered;
     private DecisionTrace lastObservedDecisionTrace;
@@ -123,11 +127,31 @@ public class NpcEntity extends PathfinderMob {
     }
 
     public boolean startAction(AgentAction action, long now, String reason) {
-        return actionDispatcher.start(action, now, reason);
+        if (activeRuntimeAction != null && activeRuntimeAction.status() == AgentAction.Status.RUNNING) return false;
+        boolean started = actionDispatcher.start(action, now, reason);
+        if (started && action.status() == AgentAction.Status.RUNNING) {
+            activeRuntimeAction = action;
+            return true;
+        }
+        return false;
     }
 
-    public void tickAction(AgentAction action, long now) {
-        actionDispatcher.tick(action, now);
+    public boolean hasRunningAction() {
+        return activeRuntimeAction != null && activeRuntimeAction.status() == AgentAction.Status.RUNNING;
+    }
+
+    public void tickRuntimeAction(long now) {
+        AgentAction action = activeRuntimeAction;
+        if (action == null) return;
+        if (action.status() == AgentAction.Status.RUNNING) actionDispatcher.tick(action, now);
+        if (action.status() != AgentAction.Status.RUNNING) activeRuntimeAction = null;
+    }
+
+    public void stopActiveAction(long now, String reason) {
+        AgentAction action = activeRuntimeAction;
+        if (action == null) return;
+        if (action.status() == AgentAction.Status.RUNNING) actionDispatcher.cancel(action, now, reason);
+        activeRuntimeAction = null;
     }
 
     public void stopWoodcutting() {
@@ -378,6 +402,7 @@ public class NpcEntity extends PathfinderMob {
 
         this.woodcuttingProcess.tick();
         this.woodcuttingActionPort.tickActive(gameTime);
+        this.tickRuntimeAction(gameTime);
 
         if(isPhase(200)){
             this.memory.tick(gameTime);
