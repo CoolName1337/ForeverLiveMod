@@ -18,7 +18,8 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.arguments.StringArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.arguments.LongArgumentType;
 import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -109,7 +110,7 @@ public class Foreverlive implements ModInitializer {
 		var title = Commands.argument("title", StringArgumentType.greedyString())
 				.executes(Foreverlive::createNpcOffer);
 		var duration = Commands.argument("durationTicks",
-				net.minecraft.commands.arguments.LongArgumentType.longArg(20, 72000)).then(title);
+				LongArgumentType.longArg(20, 72000)).then(title);
 		var rewardUnits = Commands.argument("rewardUnits",
 				net.minecraft.commands.arguments.LongArgumentType.longArg(1, 4096)).then(duration);
 		var reward = Commands.argument("reward", StringArgumentType.word()).then(rewardUnits);
@@ -118,7 +119,47 @@ public class Foreverlive implements ModInitializer {
 		var output = Commands.argument("output", StringArgumentType.word()).then(units);
 		var task = Commands.argument("task", StringArgumentType.word()).then(output);
 		var issuer = Commands.argument("issuer", StringArgumentType.word()).then(task);
-		dispatcher.register(Commands.literal("flwork").then(Commands.literal("offer").then(issuer)));
+		dispatcher.register(Commands.literal("flwork")
+				.then(Commands.literal("offer").then(issuer))
+				.then(Commands.literal("project").then(Commands.argument("founder", StringArgumentType.word())
+						.then(Commands.argument("resource", StringArgumentType.word())
+								.then(Commands.argument("amount", LongArgumentType.longArg(1, 4096))
+									.then(Commands.argument("title", StringArgumentType.greedyString())
+										.executes(Foreverlive::createDeveloperProject)))))));
+	}
+
+	private static int createDeveloperProject(
+			com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context) {
+		var level = context.getSource().getLevel();
+		var founderId = foreverlive.modid.domain.shared.ActorId.parse(StringArgumentType.getString(context, "founder"));
+		var resourceId = new foreverlive.modid.domain.economy.resource.ResourceId(
+				StringArgumentType.getString(context, "resource"));
+		long amount = LongArgumentType.getLong(context, "amount");
+		foreverlive.modid.entities.NpcEntity founder = null;
+		for (var entity : level.getAllEntities()) {
+			if (entity instanceof foreverlive.modid.entities.NpcEntity candidate
+					&& candidate.isAlive() && candidate.actorId().equals(founderId)) {
+				founder = candidate;
+				break;
+			}
+		}
+		if (founder == null) {
+			context.getSource().sendFailure(net.minecraft.network.chat.Component.literal(
+					"Founder NPC is not loaded in this world"));
+			return 0;
+		}
+		var project = new foreverlive.modid.domain.economy.work.WorkProject(
+				foreverlive.modid.domain.economy.work.WorkProjectId.random(), founderId,
+				StringArgumentType.getString(context, "title"),
+				"Developer-authored project",
+				foreverlive.modid.domain.economy.resource.ResourceBundle.of(java.util.Map.of(resourceId, amount)),
+				level.getGameTime());
+		var saved = foreverlive.modid.npc.economy.WorkProjectSavedData.get(level);
+		saved.board().post(project);
+		saved.markChanged();
+		context.getSource().sendSuccess(() -> net.minecraft.network.chat.Component.literal(
+				"Created project " + project.id() + " (" + project.title() + ")"), false);
+		return 1;
 	}
 
 	private static int createNpcOffer(
