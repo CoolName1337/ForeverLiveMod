@@ -72,14 +72,14 @@ public class NpcBrain {
 
     public void tick() {
         if (npc.level().isClientSide()) return;
-        updateActiveBehavior();
+        updateActiveAction();
         if (BrainController.isPhase(this.npc, 5)) return;
         think();
     }
 
     public void reThink() {
         if (npc.level().isClientSide()) return;
-        stopActiveBehavior();
+        stopCurrentGoal();
         think();
     }
 
@@ -124,7 +124,7 @@ public class NpcBrain {
         lastGoalScore = evaluation.currentGoalScore();
         boolean isFree = currentActiveGoal == null || currentActiveGoal == NeedType.IDLE;
         if (GoalSelectionPolicy.shouldReplace(evaluation.bestScore(), lastGoalScore, isFree)) {
-            startBehavior(winner, evaluation.bestScore());
+            startActionForGoal(winner, evaluation.bestScore());
             GoalId activeAfter = goalIdFor(currentActiveGoal == null ? NeedType.IDLE : currentActiveGoal);
             lastDecisionTrace = new DecisionTrace(
                     worldTime,
@@ -168,7 +168,7 @@ public class NpcBrain {
         };
     }
 
-    /** Translate a domain goal into an available Minecraft behavior. */
+    /** Translate a domain goal into its executable action type. */
     private NeedType resolveGoal(GoalId goalId) {
         for (NeedType type : NeedType.values()) {
             if (goalIdFor(type).equals(goalId)) return type;
@@ -187,7 +187,7 @@ public class NpcBrain {
                                 && !entry.hasTag(foreverlive.modid.npc.components.memory.MemoryTag.EMPTY_FOOD));
     }
 
-    private void startBehavior(NeedType type, float score) {
+    private void startActionForGoal(NeedType type, float score) {
         long now = npc.level().getGameTime();
         npc.stopActiveAction(now, "A more important goal replaced the current action");
 
@@ -246,18 +246,18 @@ public class NpcBrain {
             }
         }
 
-        ActionType behaviorType = switch (type) {
+        ActionType actionType = switch (type) {
             case THIRST -> ActionType.DRINK;
             case SLEEP -> ActionType.SLEEP;
             case SAFETY -> ActionType.DEFEND;
             case IDLE -> ActionType.IDLE;
             default -> null;
         };
-        if (behaviorType == null) {
+        if (actionType == null) {
             type = NeedType.IDLE;
-            behaviorType = ActionType.IDLE;
+            actionType = ActionType.IDLE;
         }
-        AgentAction action = new AgentAction(npc.actorId(), behaviorType, null);
+        AgentAction action = new AgentAction(npc.actorId(), actionType, null);
         if (npc.startAction(action, now, "Execute the selected " + type.name().toLowerCase() + " goal")) {
             setActiveGoal(type, score, now);
         } else if (type != NeedType.IDLE) {
@@ -283,7 +283,7 @@ public class NpcBrain {
         return true;
     }
 
-    private void updateActiveBehavior() {
+    private void updateActiveAction() {
         if (npc.hasRunningAction()) return;
         long now = npc.level().getGameTime();
         if (currentActiveGoal == NeedType.HUNGER && startEatingAction(now, lastGoalScore)) return;
@@ -299,7 +299,7 @@ public class NpcBrain {
         }
     }
 
-    public void stopActiveBehavior() {
+    public void stopCurrentGoal() {
         npc.stopActiveAction(npc.level().getGameTime(), "The active goal was explicitly stopped");
         currentActiveGoal = NeedType.IDLE;
         npc.agentState().setActiveGoal(new GoalIntent(GoalId.IDLE, 0.0f, npc.level().getGameTime()));
