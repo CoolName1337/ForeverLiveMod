@@ -14,6 +14,8 @@ import foreverlive.modid.npc.economy.WorkProjectSavedData;
 import foreverlive.modid.npc.social.RelationshipGraphSavedData;
 import net.minecraft.server.level.ServerLevel;
 import foreverlive.modid.domain.agent.AgentDecisionEngine;
+import foreverlive.modid.domain.observability.SimulationEventType;
+import foreverlive.modid.npc.observability.ServerSimulationObservability;
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
 import foreverlive.modid.npc.BrainController;
@@ -217,6 +219,8 @@ public class NpcBrain {
             WorkAssignment resumed = service.resume(existing, npc.resourceStore(), issuer.get()).orElseThrow();
             if (service.start(resumed, npc, now)) {
                 activeWorkAssignment = resumed;
+                recordWorkEvent(serverLevel, SimulationEventType.WORK_CONTRACT_RESUMED, existing,
+                        "Resumed accepted work after world reload");
                 setWorkGoal(idleScore, now);
                 return true;
             }
@@ -251,6 +255,9 @@ public class NpcBrain {
         }
         activeWorkAssignment = assignment;
         market.markChanged();
+        recordWorkEvent(serverLevel, SimulationEventType.WORK_OFFER_ACCEPTED, assignment.contract(),
+                "Voluntarily accepted offer; reward escrowed: " + assignment.contract().offer().reward()
+                        + "; expected output: " + assignment.contract().offer().expectedOutput());
         setWorkGoal(idleScore, now);
         return true;
     }
@@ -265,6 +272,11 @@ public class NpcBrain {
         return java.util.Optional.empty();
     }
 
+    private void recordWorkEvent(ServerLevel level, SimulationEventType type, WorkContract contract, String summary) {
+        ServerSimulationObservability.get(level).eventJournal().append(
+                level.getGameTime(), npc.actorId(), type, contract.offer().title(),
+                summary + " [contract=" + contract.id() + ", issuer=" + contract.issuerId() + "]");
+    }
     private void restartIdleAction(long now) {
         if (!npc.hasRunningAction()) {
             AgentAction idle = new AgentAction(npc.actorId(), ActionType.IDLE, null);
@@ -299,9 +311,19 @@ public class NpcBrain {
                     service.complete(assignment, now, assignment.action().explanation(),
                             event -> RelationshipGraphSavedData.get(serverLevel.getServer()).record(event));
                     WorkProjectSavedData.get(serverLevel).markChanged();
+                    recordWorkEvent(serverLevel, SimulationEventType.WORK_CONTRACT_COMPLETED, assignment.contract(),
+                            assignment.action().explanation());
                 }
-                case FAILED -> service.fail(assignment, now, assignment.action().explanation());
-                case CANCELLED -> service.cancel(assignment, now, assignment.action().explanation());
+                case FAILED -> {
+                    service.fail(assignment, now, assignment.action().explanation());
+                    recordWorkEvent(serverLevel, SimulationEventType.WORK_CONTRACT_FAILED, assignment.contract(),
+                            assignment.action().explanation());
+                }
+                case CANCELLED -> {
+                    service.cancel(assignment, now, assignment.action().explanation());
+                    recordWorkEvent(serverLevel, SimulationEventType.WORK_CONTRACT_CANCELLED, assignment.contract(),
+                            assignment.action().explanation());
+                }
             }
             market.markChanged();
             activeWorkAssignment = null;
