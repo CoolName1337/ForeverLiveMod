@@ -214,14 +214,13 @@ public class NpcBrain {
             type = NeedType.IDLE;
         }
 
-        if (type == NeedType.HUNGER && startEatingAction(now)) {
+        if (type == NeedType.HUNGER && startEatingAction(now, score)) {
             lastGoalScore = score;
             return;
         }
 
-        // Collect nearby consumables through the shared action runtime. If no suitable
-        // drop is available, the existing need behavior remains free to inspect storage,
-        // seek natural water, or explore for supplies.
+        // First try a remembered dropped consumable. If none is known, hunger-specific
+        // world actions below try natural and stored food sources.
         ActionType collectionType = switch (type) {
             case HUNGER -> ActionType.COLLECT_FOOD;
             case THIRST -> ActionType.COLLECT_DRINK;
@@ -281,11 +280,13 @@ public class NpcBrain {
         npc.syncTracker.markDirty(SyncCategory.GOAL);
     }
 
-    private boolean startEatingAction(long now) {
+    private boolean startEatingAction(long now, float score) {
+        if (npc.getNeedValue(NeedType.HUNGER) > 90.0f) return false;
         AgentAction eating = new AgentAction(npc.actorId(), ActionType.EAT_FOOD, null);
         if (!npc.startAction(eating, now, "Eat food carried in personal inventory")) return false;
         currentActiveGoal = NeedType.HUNGER;
-        npc.agentState().setActiveGoal(new GoalIntent(GoalId.EAT, lastGoalScore, now));
+        lastGoalScore = score;
+        npc.agentState().setActiveGoal(new GoalIntent(GoalId.EAT, score, now));
         npc.syncTracker.markDirty(SyncCategory.GOAL);
         return true;
     }
@@ -294,7 +295,7 @@ public class NpcBrain {
         if (npc.hasRunningAction()) return;
 
         if (activeBehavior == null) {
-            if (currentActiveGoal == NeedType.HUNGER && startEatingAction(npc.level().getGameTime())) return;
+            if (currentActiveGoal == NeedType.HUNGER && startEatingAction(npc.level().getGameTime(), lastGoalScore)) return;
             activeBehavior = BehaviorRegistry.create(currentActiveGoal);
             if (activeBehavior != null) activeBehavior.onStart(npc);
         }
