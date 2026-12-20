@@ -11,6 +11,7 @@ import foreverlive.modid.application.action.AgentActionRuntime;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.agent.DecisionTrace;
 import foreverlive.modid.domain.observability.SimulationObservability;
+import foreverlive.modid.domain.observability.SimulationEventType;
 import foreverlive.modid.npc.observability.ServerSimulationObservability;
 import foreverlive.modid.domain.agent.NeedState;
 import foreverlive.modid.domain.agent.AgentPersonality;
@@ -140,7 +141,10 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     public boolean startAction(AgentAction action, long now, String reason) {
         if (activeRuntimeAction != null && activeRuntimeAction.status() == AgentAction.Status.RUNNING) return false;
         boolean started = actionDispatcher.start(action, now, reason);
-        if (started) activeRuntimeAction = action;
+        if (started) {
+            activeRuntimeAction = action;
+            recordActionEvent(action, SimulationEventType.ACTION_STARTED, now, reason);
+        }
         return started && action.status() == AgentAction.Status.RUNNING;
     }
 
@@ -158,6 +162,13 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         if (activeRuntimeAction != action) return;
         if (action.status() == AgentAction.Status.RUNNING) actionDispatcher.tick(action, now);
         if (action.status() != AgentAction.Status.RUNNING) {
+            SimulationEventType eventType = switch (action.status()) {
+                case COMPLETED -> SimulationEventType.ACTION_COMPLETED;
+                case FAILED -> SimulationEventType.ACTION_FAILED;
+                case CANCELLED -> SimulationEventType.ACTION_CANCELLED;
+                default -> null;
+            };
+            if (eventType != null) recordActionEvent(action, eventType, now, action.explanation());
             if (ActionType.EXPLORE.equals(action.type())) {
                 NeedState curiosity = agentState.getNeed(foreverlive.modid.domain.agent.NeedId.EXPLORE);
                 if (curiosity != null) {
@@ -177,8 +188,18 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     @Override
     public void cancel(AgentAction action, long now, String reason) {
         if (activeRuntimeAction != action) return;
-        if (action.status() == AgentAction.Status.RUNNING) actionDispatcher.cancel(action, now, reason);
+        if (action.status() == AgentAction.Status.RUNNING) {
+            actionDispatcher.cancel(action, now, reason);
+            recordActionEvent(action, SimulationEventType.ACTION_CANCELLED, now, reason);
+        }
         activeRuntimeAction = null;
+    }
+
+    private void recordActionEvent(AgentAction action, SimulationEventType type, long now, String summary) {
+        if (level() instanceof ServerLevel serverLevel) {
+            ServerSimulationObservability.get(serverLevel).eventJournal().append(
+                    now, actorId(), type, action.type().value(), summary);
+        }
     }
 
     public void stopActiveAction(long now, String reason) {
