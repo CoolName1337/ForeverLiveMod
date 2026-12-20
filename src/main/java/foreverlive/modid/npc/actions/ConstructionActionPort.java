@@ -208,8 +208,15 @@ public final class ConstructionActionPort implements AgentActionPort {
         }
         if (ActionType.BUILD_CAMPFIRE.equals(actionType)) {
             BlockPos position = plan.getFirst().position();
-            if (!level.getBlockState(position.below()).blocksMotion()) {
+            if (!level.hasChunkAt(position.below()) || !level.getBlockState(position.below()).blocksMotion()) {
                 throw new IllegalStateException("A campfire requires a solid supporting block");
+            }
+        } else {
+            for (int index = 0; index < 8; index += 2) {
+                BlockPos postBase = plan.get(index).position();
+                if (!level.hasChunkAt(postBase.below()) || !level.getBlockState(postBase.below()).blocksMotion()) {
+                    throw new IllegalStateException("Shelter support posts require solid ground");
+                }
             }
         }
     }
