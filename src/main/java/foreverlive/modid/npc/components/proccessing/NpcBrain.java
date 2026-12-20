@@ -87,10 +87,13 @@ public class NpcBrain {
         if (npc.level().isClientSide()) return;
         long worldTime = npc.level().getGameTime();
         boolean recentlyHurt = npc.getLastHurtByMob() != null && npc.getLastHurtByMob().isAlive();
+        var relationships = foreverlive.modid.npc.social.RelationshipGraphSavedData
+                .get(((net.minecraft.server.level.ServerLevel) npc.level()).getServer()).graph();
         var evaluation = decisionEngine.evaluate(
                 npc.agentState(),
                 worldTime % 24_000L,
-                recentlyHurt
+                recentlyHurt,
+                relationships
         );
 
         NeedType winner = resolveGoal(evaluation.bestGoalId());

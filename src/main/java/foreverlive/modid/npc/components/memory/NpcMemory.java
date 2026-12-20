@@ -356,7 +356,7 @@ public class NpcMemory {
         // world-level graph; subsequent saves no longer duplicate this data per entity.
         if (socialSchema == 1 && npc.level() instanceof ServerLevel serverLevel) {
             RelationshipGraphSavedData.get(serverLevel.getServer())
-                    .importLegacy(npc.actorId(), restoredRelations);
+                    .importLegacy(npc.actorId(), restoredRelations, serverLevel.getGameTime());
         }
     }
 

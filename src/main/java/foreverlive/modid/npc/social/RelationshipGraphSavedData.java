@@ -14,10 +14,14 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
+import java.util.Comparator;
 import java.util.List;
 
-/** World-level persistence adapter for the canonical directed social graph. */
+/** Versioned world-level persistence adapter for the canonical directed social graph. */
 public final class RelationshipGraphSavedData extends SavedData {
+    private static final int SCHEMA_VERSION = 1;
+    private static final int MAX_OUTGOING_EDGES_PER_ACTOR = 256;
+
     private record Entry(String source, String target, String type, float strength, long observedAt) {
         private static final Codec<Entry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.STRING.fieldOf("source").forGetter(Entry::source),
@@ -38,9 +42,17 @@ public final class RelationshipGraphSavedData extends SavedData {
         }
     }
 
-    private static final Codec<RelationshipGraphSavedData> CODEC = Entry.CODEC.listOf()
-            .xmap(RelationshipGraphSavedData::new,
-                    data -> data.graph.allRelations().stream().map(Entry::from).toList());
+    private record StoredGraph(int schemaVersion, List<Entry> relations) {
+        private static final Codec<StoredGraph> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.INT.fieldOf("schema_version").forGetter(StoredGraph::schemaVersion),
+                Entry.CODEC.listOf().fieldOf("relations").forGetter(StoredGraph::relations)
+        ).apply(instance, StoredGraph::new));
+    }
+
+    private static final Codec<RelationshipGraphSavedData> CODEC = StoredGraph.CODEC.xmap(
+            RelationshipGraphSavedData::new,
+            data -> new StoredGraph(SCHEMA_VERSION,
+                    data.graph.allRelations().stream().map(Entry::from).toList()));
 
     private static final SavedDataType<RelationshipGraphSavedData> TYPE = new SavedDataType<>(
             Identifier.fromNamespaceAndPath("forever_live", "relationships"),
@@ -53,12 +65,15 @@ public final class RelationshipGraphSavedData extends SavedData {
 
     public RelationshipGraphSavedData() { }
 
-    private RelationshipGraphSavedData(List<Entry> stored) {
-        for (Entry entry : stored) {
+    private RelationshipGraphSavedData(StoredGraph stored) {
+        if (stored.schemaVersion() != SCHEMA_VERSION) {
+            throw new IllegalArgumentException("Unsupported relationship graph schema: " + stored.schemaVersion());
+        }
+        for (Entry entry : stored.relations()) {
             try {
                 graph.put(entry.toDomain());
             } catch (IllegalArgumentException exception) {
-                // A malformed edge must not prevent the rest of the world's social graph loading.
+                // A malformed edge must not prevent the rest of the world's graph loading.
             }
         }
     }
@@ -71,11 +86,12 @@ public final class RelationshipGraphSavedData extends SavedData {
 
     public void record(SocialInteractionEvent event) {
         SocialInteractionPolicy.apply(event, graph);
+        trimWeakEdges(event.observerId(), event.gameTime());
         setDirty();
     }
 
     /** Imports the previous per-NPC social-memory format once, then stores it world-wide. */
-    public void importLegacy(ActorId observer, List<SocialEntry> legacyRelations) {
+    public void importLegacy(ActorId observer, List<SocialEntry> legacyRelations, long now) {
         boolean changed = false;
         for (SocialEntry old : legacyRelations) {
             if (old == null || observer.equals(old.getTargetId())) continue;
@@ -89,7 +105,10 @@ public final class RelationshipGraphSavedData extends SavedData {
             changed |= putIfNewer(new SocialRelation(observer, old.getTargetId(),
                     RelationshipType.RESPECT, old.getRespect() - 50.0f, tick));
         }
-        if (changed) setDirty();
+        if (changed) {
+            trimWeakEdges(observer, now);
+            setDirty();
+        }
     }
 
     private boolean putIfNewer(SocialRelation candidate) {
@@ -97,5 +116,28 @@ public final class RelationshipGraphSavedData extends SavedData {
         if (previous != null && previous.observedAt() > candidate.observedAt()) return false;
         graph.put(candidate);
         return true;
+    }
+
+    /**
+     * Bounds ordinary social history while never evicting kinship, debt, or explicit obligations.
+     * Weak and old impressions are discarded before strong/recent evidence.
+     */
+    private void trimWeakEdges(ActorId actor, long now) {
+        while (graph.outgoingFrom(actor).size() > MAX_OUTGOING_EDGES_PER_ACTOR) {
+            SocialRelation eviction = graph.outgoingFrom(actor).stream()
+                    .filter(edge -> edge.type() != RelationshipType.KINSHIP
+                            && edge.type() != RelationshipType.DEBT
+                            && edge.type() != RelationshipType.OBLIGATION)
+                    .min(Comparator.comparingDouble(edge -> retentionScore(edge, now)))
+                    .orElse(null);
+            if (eviction == null) return; // All remaining edges are durable social/economic commitments.
+            graph.remove(eviction.source(), eviction.target(), eviction.type());
+        }
+    }
+
+    private static double retentionScore(SocialRelation edge, long now) {
+        // Strength protects meaningful ties; old evidence becomes easier to forget.
+        long age = Math.max(0L, now - edge.observedAt());
+        return Math.abs(edge.strength()) - Math.min(100.0, age / 24_000.0);
     }
 }
