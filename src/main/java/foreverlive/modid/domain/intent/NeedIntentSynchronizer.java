@@ -36,7 +36,10 @@ public final class NeedIntentSynchronizer {
             if (!unmet) {
                 existing.ifPresent(intent -> agent.intents().transition(intent.id(), IntentStatus.COMPLETED, now));
             } else {
-                float motivation = Math.clamp(need.getScore(), 0.0f, 100.0f);
+                // NeedState.getScore() deliberately returns zero below the activation threshold.
+                // An already-active intent must still retain a smoothly declining motivation
+                // while it traverses the hysteresis band.
+                float motivation = Math.clamp(deficit * need.getPriority(), 0.0f, 100.0f);
                 agent.intents().raise(Intent.create(agent.id(), kind, outcome,
                         "Unmet need " + needId.value(), motivation, now, now + DEFAULT_LIFETIME));
             }
