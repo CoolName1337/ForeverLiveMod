@@ -242,6 +242,17 @@ public class NpcBrain {
             }
         }
 
+        if (type == NeedType.HUNGER) {
+            AgentAction containerFood = new AgentAction(npc.actorId(), ActionType.TAKE_FOOD_FROM_CONTAINER, null);
+            if (npc.startAction(containerFood, now, "Inspect a remembered container for food and take available stock")) {
+                currentActiveGoal = NeedType.HUNGER;
+                lastGoalScore = score;
+                npc.agentState().setActiveGoal(new GoalIntent(GoalId.EAT, score, now));
+                npc.syncTracker.markDirty(SyncCategory.GOAL);
+                return;
+            }
+        }
+
         Behavior next = BehaviorRegistry.create(type);
         if (next == null && type != NeedType.IDLE) {
             type = NeedType.IDLE;
