@@ -237,28 +237,13 @@ public class BehaviorRegistry {
             }
         });
 
-        // Hunger execution is intentionally small: acquisition is handled by modular
-        // world actions in NpcBrain; this behavior only consumes food already carried.
+        // Hunger has no legacy movement behavior. Acquisition and consumption are
+        // handled exclusively by the modular action ports selected by NpcBrain.
         BEHAVIORS.put(NeedType.HUNGER, () -> new Behavior() {
-            private boolean ateFromInventory;
-
-            @Override
-            public void onStart(NpcEntity npc) {
-                ateFromInventory = NpcUtils.tryEatFromInventory(npc);
-            }
-
-            @Override
-            public void onUpdate(NpcEntity npc) {
-                if (!ateFromInventory) ateFromInventory = NpcUtils.tryEatFromInventory(npc);
-            }
-
-            @Override
-            public void onStop(NpcEntity npc) { }
-
-            @Override
-            public boolean isFinished(NpcEntity npc) {
-                return !ateFromInventory || npc.getNeedValue(NeedType.HUNGER) > 90.0f;
-            }
+            @Override public void onStart(NpcEntity npc) { }
+            @Override public void onUpdate(NpcEntity npc) { }
+            @Override public void onStop(NpcEntity npc) { }
+            @Override public boolean isFinished(NpcEntity npc) { return true; }
         });
 
         BEHAVIORS.put(NeedType.IDLE, () -> new Behavior() {
