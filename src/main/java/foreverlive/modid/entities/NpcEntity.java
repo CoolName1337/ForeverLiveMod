@@ -217,8 +217,9 @@ public class NpcEntity extends PathfinderMob {
     public void readAdditionalSaveData(@NonNull ValueInput valueInput){
         super.readAdditionalSaveData(valueInput);
 
-        memory.read(valueInput);
+        // Restore the persistent domain identity before migrating any legacy social records.
         agentPersistence.load(agentState, valueInput, NeedType.values());
+        memory.read(valueInput);
         brain.load(valueInput);
 
         long posLong = valueInput.getLongOr("target_pos", -1L);
