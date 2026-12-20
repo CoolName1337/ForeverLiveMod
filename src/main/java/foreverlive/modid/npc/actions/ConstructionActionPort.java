@@ -70,6 +70,12 @@ public final class ConstructionActionPort implements AgentActionPort {
         WorkContract contract = WorkMarketSavedData.get(level).board().findContract(action.contractId())
                 .filter(WorkContract::isActive)
                 .orElseThrow(() -> new IllegalStateException("Construction contract is missing or inactive"));
+        plan.clear();
+        originals.clear();
+        nextPlacement = 0;
+        issuer = null;
+        travelling = false;
+        consumedMaterials = ResourceBundle.empty();
         ResourceBundle requiredMaterials = contract.offer().requiredMaterials();
         ResourceBundle blueprintMaterials = ActionType.BUILD_SHELTER.equals(actionType)
                 ? ResourceBundle.of(Map.of(OAK_LOG, 8L, OAK_PLANKS, 9L))
