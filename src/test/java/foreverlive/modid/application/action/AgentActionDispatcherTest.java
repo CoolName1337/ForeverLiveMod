@@ -35,6 +35,18 @@ class AgentActionDispatcherTest {
     }
 
     @Test
+    void runningActionCanExposeItsSelectedTargetInTheExecutionTrace() {
+        AgentActionDispatcher dispatcher = new AgentActionDispatcher();
+        dispatcher.register(ActionType.WOODCUT, new FakePort());
+        AgentAction action = new AgentAction(ActorId.random(), ActionType.WOODCUT, null);
+
+        assertTrue(dispatcher.start(action, 10L, "Gather wood"));
+        action.updateExplanation("Travelling to the remembered oak at 12, 64, -4");
+
+        assertEquals("Travelling to the remembered oak at 12, 64, -4", action.explanation());
+    }
+
+    @Test
     void cancellationStopsTheExecutorAndTerminatesTheAction() {
         AgentActionDispatcher dispatcher = new AgentActionDispatcher();
         FakePort port = new FakePort();
