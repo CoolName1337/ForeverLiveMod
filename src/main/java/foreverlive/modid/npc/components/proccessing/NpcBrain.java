@@ -196,6 +196,55 @@ public class NpcBrain {
     }
 
     /**
+     * Developer-directed suggestion, not forced assignment: the selected NPC
+     * evaluates the named offer using its own utility policy and may decline it.
+     */
+    public boolean considerSpecificOffer(String rawOfferId) {
+        if (!(npc.level() instanceof ServerLevel level)) return false;
+        long now = level.getGameTime();
+        var marketData = WorkMarketSavedData.get(level);
+        var board = marketData.board();
+        foreverlive.modid.domain.economy.work.WorkOfferId offerId;
+        try {
+            offerId = new foreverlive.modid.domain.economy.work.WorkOfferId(
+                    java.util.UUID.fromString(rawOfferId));
+        } catch (IllegalArgumentException invalidId) {
+            return false;
+        }
+        if (!board.openOfferIds().contains(offerId)) return false;
+        var offer = board.allOffers().stream().filter(candidate -> candidate.id().equals(offerId))
+                .findFirst().orElse(null);
+        if (offer == null || offer.issuerId().equals(npc.actorId())) return false;
+        var issuerStore = findNpcStore(level, offer.issuerId());
+        if (issuerStore.isEmpty()) return false;
+        var service = new WorkExecutionService(board, new WorkOfferEvaluator(),
+                WorkProjectSavedData.get(level).board());
+        boolean committed = board.contractsFor(npc.actorId()).stream()
+                .anyMatch(WorkContract::isActive);
+        var evaluation = service.evaluate(npc.agentState(), offer, npc.resourceStore().snapshot(), committed);
+        if (!evaluation.acceptable()) {
+            ServerSimulationObservability.get(level).eventJournal().append(now, npc.actorId(),
+                    SimulationEventType.DECISION_CHANGED, offer.title(),
+                    "Player suggested offer; NPC declined: " + evaluation.explanation());
+            return false;
+        }
+        if (npc.isIdleActionRunning()) {
+            npc.stopActiveAction(now, "Yielding idle activity to a player-suggested offer under consideration");
+        }
+        var accepted = service.acceptBacked(npc.agentState(), offer, npc.resourceStore(), issuerStore.get(), now);
+        if (accepted.isEmpty() || !service.start(accepted.get(), npc, now)) {
+            restartIdleAction(now);
+            return false;
+        }
+        activeWorkAssignment = accepted.get();
+        marketData.markChanged();
+        recordWorkEvent(level, SimulationEventType.WORK_OFFER_ACCEPTED, accepted.get().contract(),
+                "Accepted after player suggestion; NPC utility: " + evaluation.explanation());
+        setWorkGoal(lastGoalScore, now);
+        return true;
+    }
+
+    /**
      * An idle agent may independently inspect the shared market. No system assigns
      * it a profession: it compares offers, checks the issuer's physical escrow,
      * and accepts only one contract it considers worthwhile.
