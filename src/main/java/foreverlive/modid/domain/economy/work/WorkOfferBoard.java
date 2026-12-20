@@ -11,10 +11,10 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Domain registry for offers and the contracts created by accepting them.
+ * Domain registry for offers and accepted contracts.
  *
- * <p>It does not assign work. An agent decides whether an offer is worth
- * accepting; the board only enforces that one open offer can be claimed once.</p>
+ * <p>The board does not assign work. Agents decide whether an offer is worth
+ * accepting; the board only enforces expiry and finite worker capacity.</p>
  */
 public final class WorkOfferBoard {
     private final Map<WorkOfferId, WorkOffer> openOffers = new LinkedHashMap<>();
@@ -39,12 +39,29 @@ public final class WorkOfferBoard {
             openOffers.remove(offerId);
             return Optional.empty();
         }
-        if (offer.issuerId().equals(workerId)) return Optional.empty();
+        if (offer.issuerId().equals(workerId) || remainingSlots(offerId) <= 0) return Optional.empty();
 
         WorkContract contract = new WorkContract(WorkContractId.random(), offer, workerId, now);
-        openOffers.remove(offerId);
         contracts.put(contract.id(), contract);
+        if (remainingSlots(offerId) <= 0) openOffers.remove(offerId);
         return Optional.of(contract);
+    }
+
+    /** Number of remaining acceptances; completed and failed contracts consume a slot. */
+    public int remainingSlots(WorkOfferId offerId) {
+        Objects.requireNonNull(offerId, "offerId");
+        WorkOffer offer = openOffers.get(offerId);
+        if (offer == null) {
+            offer = contracts.values().stream()
+                    .filter(contract -> contract.offer().id().equals(offerId))
+                    .map(WorkContract::offer)
+                    .findFirst().orElse(null);
+        }
+        if (offer == null) return 0;
+        long accepted = contracts.values().stream()
+                .filter(contract -> contract.offer().id().equals(offerId))
+                .count();
+        return (int) Math.max(0L, offer.workerSlots() - accepted);
     }
 
     public boolean withdraw(WorkOfferId offerId, ActorId issuerId) {
@@ -58,7 +75,9 @@ public final class WorkOfferBoard {
 
     public List<WorkOffer> openOffers(long now) {
         expireOffers(now);
-        return List.copyOf(openOffers.values());
+        return openOffers.values().stream()
+                .filter(offer -> remainingSlots(offer.id()) > 0)
+                .toList();
     }
 
     public Collection<WorkContract> contracts() {
@@ -82,7 +101,8 @@ public final class WorkOfferBoard {
 
     public int expireOffers(long now) {
         int before = openOffers.size();
-        openOffers.values().removeIf(offer -> offer.isExpired(now));
+        openOffers.values().removeIf(offer -> offer.isExpired(now)
+                || remainingSlots(offer.id()) <= 0);
         return before - openOffers.size();
     }
 }
