@@ -74,10 +74,12 @@ public final class SocializeActionPort implements AgentActionPort {
             return;
         }
 
-        if (npc.distanceToSqr(target) > TALK_DISTANCE_SQUARED) {
+        boolean inRange = npc.distanceToSqr(target) <= TALK_DISTANCE_SQUARED;
+        boolean mutuallyVisible = npc.hasLineOfSight(target) && target.hasLineOfSight(npc);
+        if (!inRange || !mutuallyVisible) {
             if (npc.getNavigation().isDone()) {
                 if (replans++ >= MAX_REPLANS || !npc.getNavigation().moveTo(target, 1.0)) {
-                    dispatcher.fail(action, now, "Could not reach the social partner");
+                    dispatcher.fail(action, now, "Could not reach a visible conversation distance");
                 }
             }
             return;
@@ -115,7 +117,12 @@ public final class SocializeActionPort implements AgentActionPort {
                 .map(foreverlive.modid.domain.social.SocialRelation::strength).orElse(0.0f);
         float fear = graph.find(npc.actorId(), candidate.actorId(), RelationshipType.FEAR)
                 .map(foreverlive.modid.domain.social.SocialRelation::strength).orElse(0.0f);
-        return hostility < 40.0f && fear < 60.0f;
+        float reciprocalHostility = graph.find(candidate.actorId(), npc.actorId(), RelationshipType.HOSTILITY)
+                .map(foreverlive.modid.domain.social.SocialRelation::strength).orElse(0.0f);
+        float reciprocalFear = graph.find(candidate.actorId(), npc.actorId(), RelationshipType.FEAR)
+                .map(foreverlive.modid.domain.social.SocialRelation::strength).orElse(0.0f);
+        return hostility < 40.0f && fear < 60.0f
+                && reciprocalHostility < 40.0f && reciprocalFear < 60.0f;
     }
 
     @Override
