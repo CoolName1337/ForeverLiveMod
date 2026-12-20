@@ -31,6 +31,24 @@ class WorkProjectTest {
     }
 
     @Test
+    void projectProgressAndContributorSharesSurviveRehydration() {
+        ActorId founder = ActorId.random();
+        ActorId contributor = ActorId.random();
+        WorkProject original = new WorkProject(WorkProjectId.random(), founder,
+                "Build shelter", "Gather timber", ResourceBundle.of(java.util.Map.of(LOG, 4L)), 5L);
+        original.recordDelivery(contributor, ResourceBundle.of(java.util.Map.of(LOG, 2L)), 10L);
+
+        WorkProject restored = WorkProject.restore(original.id(), original.founderId(),
+                original.title(), original.description(), original.target(), original.createdAt(),
+                original.deliveredBundle(), original.contributions(), original.status(), original.finishedAt());
+
+        assertEquals(2L, restored.delivered(LOG));
+        assertEquals(2L, restored.remaining(LOG));
+        assertEquals(2L, restored.contributions().get(contributor).amountOf(LOG));
+        assertEquals(WorkProject.Status.OPEN, restored.status());
+    }
+
+    @Test
     void projectCannotBeCancelledByAnotherActorOrReceiveDeliveryAfterCompletion() {
         ActorId founder = ActorId.random();
         WorkProject project = new WorkProject(WorkProjectId.random(), founder,
