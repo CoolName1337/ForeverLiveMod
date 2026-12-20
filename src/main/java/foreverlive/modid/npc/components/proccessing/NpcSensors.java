@@ -157,7 +157,7 @@ public class NpcSensors {
             int z = eyePos.getZ() + npc.getRandom().nextInt(SCAN_RADIUS * 2 + 1) - SCAN_RADIUS;
             BlockPos candidate = new BlockPos(x, y, z);
             if (world.getBlockState(candidate).is(Blocks.SWEET_BERRY_BUSH)) {
-                npc.memory.rememberBlock(MemoryCategory.BLOCKS, candidate,
+                npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, candidate, 12_000L,
                         MemoryTag.BERRY_BUSH, MemoryTag.FOOD);
             }
         }
