@@ -2,6 +2,7 @@ package foreverlive.modid.client;
 
 import foreverlive.modid.S2C.ObservabilityPayload;
 import foreverlive.modid.S2C.ObservabilityRequestPayload;
+import foreverlive.modid.S2C.WorkMarketPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -18,6 +19,8 @@ public final class ObservabilityDashboardScreen extends Screen {
     private static final ArrayDeque<ObservabilityPayload.EventData> EVENTS = new ArrayDeque<>();
     private static long cursor;
     private static String selectedActor;
+    private static WorkMarketPayload market = WorkMarketPayload.empty();
+    private boolean marketView;
     private int refreshTicks;
     private int agentScroll;
 
@@ -46,6 +49,10 @@ public final class ObservabilityDashboardScreen extends Screen {
         }
         if (!payload.fullSnapshot()) cursor = Math.max(cursor, payload.cursor());
         if (selectedActor == null && !AGENTS.isEmpty()) selectedActor = AGENTS.keySet().iterator().next();
+    }
+
+    public static void acceptMarket(WorkMarketPayload payload) {
+        market = payload;
     }
 
     @Override
@@ -79,6 +86,10 @@ public final class ObservabilityDashboardScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         double mouseX = event.x();
         double mouseY = event.y();
+        if (event.button() == 0 && mouseY >= 36 && mouseY < 55) {
+            marketView = mouseX >= 92;
+            return true;
+        }
         if (event.button() == 0 && mouseX < width * 0.34 && mouseY >= 61 && mouseY < height - 24) {
             int index = agentScroll + (int) ((mouseY - 61) / 22);
             if (index >= 0 && index < AGENTS.size()) {
@@ -109,8 +120,17 @@ public final class ObservabilityDashboardScreen extends Screen {
         graphics.fill(0, 0, width, height, 0xE910141B);
         graphics.fill(0, 0, width, 34, 0xFF202A36);
         drawText(graphics, "FOREVERLIVE  /  SIMULATION OBSERVABILITY", 12, 12, 0xFFE7EDF5);
+        drawText(graphics, (marketView ? "AGENTS" : "[ AGENTS ]") + "     "
+                + (marketView ? "[ WORK MARKET ]" : "WORK MARKET"), 12, 40, 0xFF9EADBD);
+        if (marketView) {
+            renderWorkMarket(graphics);
+            drawText(graphics, "Market snapshot refreshes every second  •  ESC to close",
+                    12, height - 10, 0xFF7F8D9B);
+            super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+            return;
+        }
         drawText(graphics, "Loaded agents: " + AGENTS.size() + "   Event cursor: " + cursor,
-                12, 39, 0xFF9EADBD);
+                220, 40, 0xFF9EADBD);
 
         int leftWidth = Math.max(130, width / 3);
         graphics.fill(8, 58, leftWidth, height - 12, 0x99232D39);
@@ -190,6 +210,50 @@ public final class ObservabilityDashboardScreen extends Screen {
         drawText(graphics, "Read-only dashboard  •  Updates while this screen is open  •  ESC to close",
                 12, height - 10, 0xFF7F8D9B);
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    }
+
+    private void renderWorkMarket(GuiGraphicsExtractor graphics) {
+        int left = 14;
+        int y = 66;
+        drawText(graphics, "PROJECTS  (" + market.projects().size() + ")", left, y, 0xFF8FB6D8);
+        y += 14;
+        for (var project : market.projects().stream().limit(5).toList()) {
+            drawText(graphics, trim(project.title(), 42) + "  [" + project.status() + "]",
+                    left + 8, y, 0xFFD5DDE6);
+            y += 12;
+            drawText(graphics, "Owner " + trim(project.founder(), 36) + "  "
+                    + trim(project.delivered(), 64) + " / " + trim(project.target(), 64),
+                    left + 16, y, 0xFF9EADBD);
+            y += 14;
+        }
+        y += 4;
+        drawText(graphics, "OPEN OFFERS  (" + market.offers().stream().filter(o -> o.remainingSlots() > 0).count() + ")",
+                left, y, 0xFF8FB6D8);
+        y += 14;
+        for (var offer : market.offers().stream().filter(o -> o.remainingSlots() > 0).limit(6).toList()) {
+            drawText(graphics, trim(offer.title(), 52) + "  •  " + offer.task()
+                    + "  •  slots " + offer.remainingSlots(), left + 8, y, 0xFFD5DDE6);
+            y += 12;
+            drawText(graphics, "Issuer " + trim(offer.issuer(), 36) + "  pays " + trim(offer.reward(), 72),
+                    left + 16, y, 0xFF9EADBD);
+            y += 12;
+            drawText(graphics, "Needs " + trim(offer.materials(), 64)
+                    + "  delivers " + trim(offer.output(), 64), left + 16, y, 0xFF9EADBD);
+            y += 14;
+        }
+        int contractY = Math.max(y + 4, height - 112);
+        drawText(graphics, "CONTRACTS  (" + market.contracts().size() + ")", left, contractY, 0xFF8FB6D8);
+        contractY += 14;
+        for (var contract : market.contracts().stream()
+                .sorted((a, b) -> Long.compare(b.acceptedAt(), a.acceptedAt())).limit(5).toList()) {
+            if (contractY > height - 18) break;
+            drawText(graphics, trim(contract.title(), 44) + "  [" + contract.status() + "]",
+                    left + 8, contractY, 0xFFD5DDE6);
+            contractY += 12;
+            drawText(graphics, "worker " + trim(contract.worker(), 34)
+                    + "  issuer " + trim(contract.issuer(), 34), left + 16, contractY, 0xFF9EADBD);
+            contractY += 13;
+        }
     }
 
     private void drawText(GuiGraphicsExtractor graphics, String value, int x, int y, int color) {
