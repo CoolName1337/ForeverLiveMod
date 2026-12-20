@@ -109,6 +109,12 @@ public final class WorkExecutionService {
         Objects.requireNonNull(workerStore, "workerStore");
         Objects.requireNonNull(issuerStore, "issuerStore");
 
+        if (offer.projectId() != null
+                && (projects == null || projects.find(offer.projectId()).filter(
+                        project -> project.status() == WorkProject.Status.OPEN).isEmpty())) {
+            return Optional.empty();
+        }
+
         boolean committed = board.contractsFor(agent.id()).stream().anyMatch(WorkContract::isActive);
         ResourceSnapshot workerSnapshot = workerStore.snapshot();
         if (!evaluator.evaluate(agent, offer, workerSnapshot, committed).acceptable()) return Optional.empty();
