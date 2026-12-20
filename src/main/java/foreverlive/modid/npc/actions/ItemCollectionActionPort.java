@@ -144,7 +144,7 @@ public final class ItemCollectionActionPort implements AgentActionPort {
     private boolean isSuitable(ItemEntity item) {
         return collectFood
                 ? item.getItem().has(DataComponents.FOOD)
-                : item.getItem().is(Items.POTION);
+                : item.getItem().is(Items.POTION) || item.getItem().has(DataComponents.POTION_CONTENTS);
     }
 
     private boolean hasMatchingInventoryItem() {
