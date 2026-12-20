@@ -110,6 +110,19 @@ class SimulationObservabilityTest {
     }
 
     @Test
+    void deathRemovesTheAgentAndJournalsADeathSpecificEvent() {
+        ActorId actorId = ActorId.random();
+        SimulationObservability observability = new SimulationObservability(8);
+        observability.observeAgent(new AgentState(actorId), "Marek", 10L);
+
+        observability.removeAgent(actorId, 20L, true);
+
+        assertTrue(observability.readModel().find(actorId).isEmpty());
+        assertEquals(SimulationEventType.AGENT_DIED,
+                observability.eventJournal().readAfter(1L, 10).getFirst().type());
+    }
+
+    @Test
     void economicInventoryChangesArePublishedAndJournaled() {
         ActorId actorId = ActorId.random();
         AgentState agent = new AgentState(actorId);
