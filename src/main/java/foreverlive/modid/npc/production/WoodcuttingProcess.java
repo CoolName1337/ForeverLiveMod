@@ -10,6 +10,8 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.function.Consumer;
+
 /**
  * Minecraft adapter for the woodcutting production process.
  *
@@ -38,6 +40,9 @@ public final class WoodcuttingProcess {
     private long lastUpdateTick;
     private int swingCooldown;
     private float breakProgress;
+    private Runnable onCompleted;
+    private Consumer<String> onFailed;
+    private int unsuccessfulSearches;
 
     public WoodcuttingProcess(NpcEntity npc) {
         this.npc = npc;
@@ -48,7 +53,15 @@ public final class WoodcuttingProcess {
     }
 
     public void start() {
+        start(null, null);
+    }
+
+    /** Starts one bounded work action and reports only an observed completion or failure. */
+    public void start(Runnable onCompleted, Consumer<String> onFailed) {
         if (npc.level().isClientSide()) return;
+        this.onCompleted = onCompleted;
+        this.onFailed = onFailed;
+        unsuccessfulSearches = 0;
         state = State.SEARCHING;
         target = null;
         standPosition = null;
@@ -64,6 +77,30 @@ public final class WoodcuttingProcess {
         target = null;
         standPosition = null;
         breakProgress = 0.0f;
+        onCompleted = null;
+        onFailed = null;
+        npc.getNavigation().stop();
+    }
+
+    private void completeAction() {
+        Runnable callback = onCompleted;
+        resetAfterAction();
+        if (callback != null) callback.run();
+    }
+
+    private void failAction(String reason) {
+        Consumer<String> callback = onFailed;
+        resetAfterAction();
+        if (callback != null) callback.accept(reason);
+    }
+
+    private void resetAfterAction() {
+        state = State.INACTIVE;
+        target = null;
+        standPosition = null;
+        breakProgress = 0.0f;
+        onCompleted = null;
+        onFailed = null;
         npc.getNavigation().stop();
     }
 
@@ -124,6 +161,8 @@ public final class WoodcuttingProcess {
             target = best;
             state = State.APPROACHING;
             nextPathTick = 0L;
+        } else if (onCompleted != null && ++unsuccessfulSearches >= 30) {
+            failAction("No reachable log was found after 30 bounded searches");
         }
     }
 
@@ -223,8 +262,12 @@ public final class WoodcuttingProcess {
         if (destroyed && !tool.isEmpty() && tool.isDamageableItem()) {
             tool.hurtAndBreak(1, npc, EquipmentSlot.MAINHAND);
         }
-        clearTarget();
-        nextSearchTick = level.getGameTime() + SEARCH_INTERVAL;
+        if (destroyed && onCompleted != null) {
+            completeAction();
+        } else {
+            clearTarget();
+            nextSearchTick = level.getGameTime() + SEARCH_INTERVAL;
+        }
     }
 
     private boolean isValidLog() {
