@@ -6,6 +6,7 @@ import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
 import foreverlive.modid.npc.exploration.ExplorationActionPort;
 import foreverlive.modid.npc.actions.ItemCollectionActionPort;
+import foreverlive.modid.npc.actions.ConstructionActionPort;
 import foreverlive.modid.npc.actions.HarvestBerryBushActionPort;
 import foreverlive.modid.npc.actions.TakeFoodFromContainerActionPort;
 import foreverlive.modid.npc.actions.EatFoodActionPort;
@@ -101,6 +102,8 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     private final BehaviorActionPort sleepBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.SLEEP, ActionType.SLEEP);
     private final BehaviorActionPort safetyBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.SAFETY, ActionType.DEFEND);
     private final BehaviorActionPort idleBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.IDLE, ActionType.IDLE);
+    private final ConstructionActionPort shelterConstructionPort = new ConstructionActionPort(this, actionDispatcher, ActionType.BUILD_SHELTER);
+    private final ConstructionActionPort campfireConstructionPort = new ConstructionActionPort(this, actionDispatcher, ActionType.BUILD_CAMPFIRE);
     private AgentAction activeRuntimeAction;
     {
         actionDispatcher.register(ActionType.WOODCUT, woodcuttingActionPort);
@@ -117,6 +120,8 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         actionDispatcher.register(ActionType.SLEEP, sleepBehaviorPort);
         actionDispatcher.register(ActionType.DEFEND, safetyBehaviorPort);
         actionDispatcher.register(ActionType.IDLE, idleBehaviorPort);
+        actionDispatcher.register(ActionType.BUILD_SHELTER, shelterConstructionPort);
+        actionDispatcher.register(ActionType.BUILD_CAMPFIRE, campfireConstructionPort);
     }
     private boolean observabilityRegistered;
     private boolean deathReported;
