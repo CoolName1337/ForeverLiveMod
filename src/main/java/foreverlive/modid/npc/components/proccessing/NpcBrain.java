@@ -201,6 +201,7 @@ public class NpcBrain {
      */
     public boolean considerSpecificOffer(String rawOfferId) {
         if (!(npc.level() instanceof ServerLevel level)) return false;
+        if (activeWorkAssignment != null || (npc.hasRunningAction() && !npc.isIdleActionRunning())) return false;
         long now = level.getGameTime();
         var marketData = WorkMarketSavedData.get(level);
         var board = marketData.board();
