@@ -3,8 +3,13 @@ package foreverlive.modid.entities;
 import foreverlive.modid.Foreverlive;
 import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.agent.AgentState;
+import foreverlive.modid.domain.agent.DecisionTrace;
+import foreverlive.modid.domain.observability.SimulationObservability;
+import foreverlive.modid.npc.observability.ServerSimulationObservability;
 import foreverlive.modid.domain.agent.NeedState;
 import foreverlive.modid.domain.agent.AgentPersonality;
+import foreverlive.modid.domain.economy.resource.ResourceStore;
+import foreverlive.modid.npc.economy.InventoryResourceStore;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryTag;
 import foreverlive.modid.npc.components.proccessing.NeedType;
@@ -12,6 +17,8 @@ import foreverlive.modid.npc.*;
 import foreverlive.modid.npc.components.proccessing.NpcBrain;
 import foreverlive.modid.npc.components.memory.NpcMemory;
 import foreverlive.modid.npc.persistence.AgentStatePersistenceAdapter;
+import foreverlive.modid.npc.production.WoodcuttingProcess;
+import foreverlive.modid.npc.social.ServerSocialInteractionAdapter;
 import foreverlive.modid.npc.components.proccessing.NpcSensors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -56,6 +63,18 @@ public class NpcEntity extends PathfinderMob {
     public final AgentPersonality personality = agentState.personality();
     public final NpcSyncTracker syncTracker = new NpcSyncTracker(this);
     private final SimpleContainer inventory = new SimpleContainer(27);
+    private final WoodcuttingProcess woodcuttingProcess = new WoodcuttingProcess(this);
+    private boolean observabilityRegistered;
+    private DecisionTrace lastObservedDecisionTrace;
+    private final ResourceStore resourceStore = new InventoryResourceStore(
+            inventory,
+            () -> !level().isClientSide(),
+            snapshot -> {
+                if (level() instanceof ServerLevel serverLevel) {
+                    ServerSimulationObservability.get(serverLevel).observeAgent(
+                            agentState, getNpcName(), serverLevel.getGameTime(), snapshot);
+                }
+            });
 
     private static final EntityDataAccessor<String> NPC_NAME =
             SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.STRING);
@@ -69,6 +88,23 @@ public class NpcEntity extends PathfinderMob {
 
     public SimpleContainer getInventory(){
         return inventory;
+    }
+
+    /**
+     * Server-authoritative economic view of this NPC's physical inventory.
+     * Call only from the logical server thread.
+     */
+    public ResourceStore resourceStore() {
+        return resourceStore;
+    }
+
+    /** Starts an explicitly assigned woodcutting work order. */
+    public void startWoodcutting() {
+        woodcuttingProcess.start();
+    }
+
+    public void stopWoodcutting() {
+        woodcuttingProcess.stop();
     }
 
     public float getNeedThreshold(NeedType type){
@@ -181,8 +217,9 @@ public class NpcEntity extends PathfinderMob {
     public void readAdditionalSaveData(@NonNull ValueInput valueInput){
         super.readAdditionalSaveData(valueInput);
 
-        memory.read(valueInput);
+        // Restore the persistent domain identity before migrating any legacy social records.
         agentPersistence.load(agentState, valueInput, NeedType.values());
+        memory.read(valueInput);
         brain.load(valueInput);
 
         long posLong = valueInput.getLongOr("target_pos", -1L);
@@ -227,21 +264,27 @@ public class NpcEntity extends PathfinderMob {
         }
     }
     public void pickUpItems() {
-        // Ищем предметы в радиусе 1.5 блоков (чтобы не пылесосило через стены)
-        List<ItemEntity> items = level().getEntitiesOfClass(ItemEntity.class, getBoundingBox().inflate(1.5, 1.0, 1.5));
+        List<ItemEntity> items = level().getEntitiesOfClass(
+                ItemEntity.class, getBoundingBox().inflate(1.5, 1.0, 1.5));
+        boolean inventoryChanged = false;
 
         for (ItemEntity itemEntity : items) {
             ItemStack stack = itemEntity.getItem();
-
-            // Пытаемся засунуть в наш кастомный инвентарь
-            ItemStack remainder = inventory.addItem(stack); // Метод addItem должен быть в твоем классе инвентаря
+            int originalCount = stack.getCount();
+            ItemStack remainder = inventory.addItem(stack);
 
             if (remainder.isEmpty()) {
-                itemEntity.discard(); // Подобрали всё
+                inventoryChanged = true;
+                itemEntity.discard();
                 playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1.5f);
             } else {
-                itemEntity.setItem(remainder); // Если инвентарь забит, часть останется на земле
+                if (remainder.getCount() < originalCount) inventoryChanged = true;
+                itemEntity.setItem(remainder);
             }
+        }
+
+        if (inventoryChanged && !level().isClientSide()) {
+            resourceStore.snapshot();
         }
     }
 
@@ -259,6 +302,7 @@ public class NpcEntity extends PathfinderMob {
 
         // Если это не урон от падения или голода, а реально кто-то втащил
         if (source.getEntity() != null) {
+            ServerSocialInteractionAdapter.recordAttack(level, this, source.getEntity());
             // Мгновенно пробуждаем мозг, не дожидаясь фазы в 5 тиков
             this.sensors.senseEntities();
 
@@ -268,22 +312,47 @@ public class NpcEntity extends PathfinderMob {
         }
     }
     @Override
+    public void remove(Entity.RemovalReason reason) {
+        if (observabilityRegistered && this.level() instanceof ServerLevel serverLevel) {
+            ServerSimulationObservability.get(serverLevel)
+                    .removeAgent(agentState.id(), serverLevel.getGameTime());
+            observabilityRegistered = false;
+        }
+        super.remove(reason);
+    }
+
+    @Override
     public void tick() {
         super.tick();
         if (this.level().isClientSide()) return;
-        // Нужды тикают сами по себе
-        this.updateNeeds();
-        // Sync
-        this.syncTracker.tickSync();
 
-        // Частота скана указана внутри
+        ServerLevel serverLevel = (ServerLevel) this.level();
+        SimulationObservability observability = ServerSimulationObservability.get(serverLevel);
+        long gameTime = serverLevel.getGameTime();
+        if (!observabilityRegistered) {
+            observability.observeAgent(agentState, getNpcName(), gameTime);
+            observabilityRegistered = true;
+        }
+
+        // Domain changes publish snapshots; the read model never polls all agents.
+        if (this.updateNeeds()) {
+            observability.observeAgent(agentState, getNpcName(), gameTime);
+        }
+
+        this.syncTracker.tickSync();
         this.sensors.senseWorld();
 
-        this.brain.tick(); // <- тут updateBehavior() + think()
+        this.brain.tick();
+        DecisionTrace decision = this.brain.getLastDecisionTrace();
+        if (decision != null && decision != lastObservedDecisionTrace) {
+            observability.recordDecision(agentState, getNpcName(), decision);
+            lastObservedDecisionTrace = decision;
+        }
 
-        // Память чистит старые записи
+        this.woodcuttingProcess.tick();
+
         if(isPhase(200)){
-            this.memory.tick(this.level().getGameTime());
+            this.memory.tick(gameTime);
         }
     }
     public boolean isPhase(int interval) {
@@ -291,18 +360,18 @@ public class NpcEntity extends PathfinderMob {
         return BrainController.isPhase (this, interval);
     }
 
-    private void updateNeeds() {
-        // Тикаем по фазе, чтобы не грузить проц
-        if ((this.tickCount + this.getId()) % NEEDS_UPDATE_PER_TICK != 0) return;
+    private boolean updateNeeds() {
+        // Stagger need evolution; publish only when this agent actually advances.
+        if ((this.tickCount + this.getId()) % NEEDS_UPDATE_PER_TICK != 0) return false;
 
         agentState.advanceNeeds(NEEDS_UPDATE_PER_TICK * DOMAIN_TIME_UNITS_PER_MINECRAFT_TICK);
 
-        // Synchronization is infrastructure; the domain aggregate owns the actual need evolution.
         for (NeedType type : NeedType.values()) {
             var need = agentState.getNeed(type.id());
             if (need != null && need.decaysOverTime()) {
                 syncTracker.checkNeedThreshold(type, need.getValue());
             }
         }
+        return true;
     }
 }

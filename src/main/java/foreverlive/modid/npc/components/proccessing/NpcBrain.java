@@ -2,6 +2,7 @@ package foreverlive.modid.npc.components.proccessing;
 
 import foreverlive.modid.npc.SyncCategory;
 import foreverlive.modid.domain.agent.GoalId;
+import foreverlive.modid.domain.agent.DecisionTrace;
 import foreverlive.modid.domain.agent.GoalIntent;
 import foreverlive.modid.domain.agent.GoalSelectionPolicy;
 import foreverlive.modid.domain.agent.AgentDecisionEngine;
@@ -24,6 +25,12 @@ public class NpcBrain {
     private NeedType currentActiveGoal;
     private Behavior activeBehavior;
     private float lastGoalScore = 0f;
+    private DecisionTrace lastDecisionTrace;
+
+    /** Latest completed server-side arbitration; null until the first decision pass. */
+    public DecisionTrace getLastDecisionTrace() {
+        return lastDecisionTrace;
+    }
 
     public void setCurrentGoal(NeedType goal) {
         this.currentActiveGoal = goal;
@@ -87,8 +94,20 @@ public class NpcBrain {
         );
 
         NeedType winner = resolveGoal(evaluation.bestGoalId());
+        GoalId incumbentGoal = goalIdFor(currentActiveGoal == null ? NeedType.IDLE : currentActiveGoal);
         if (winner == currentActiveGoal) {
             lastGoalScore = evaluation.currentGoalScore();
+            lastDecisionTrace = new DecisionTrace(
+                    worldTime,
+                    incumbentGoal,
+                    evaluation.bestGoalId(),
+                    goalIdFor(currentActiveGoal == null ? NeedType.IDLE : currentActiveGoal),
+                    evaluation.bestScore(),
+                    evaluation.currentGoalScore(),
+                    DecisionTrace.Outcome.ALREADY_ACTIVE,
+                    evaluation.candidates(),
+                    "The highest-scoring goal is already active; no behavior transition was needed"
+            );
             return;
         }
 
@@ -96,6 +115,32 @@ public class NpcBrain {
         boolean isFree = currentActiveGoal == null || currentActiveGoal == NeedType.IDLE;
         if (GoalSelectionPolicy.shouldReplace(evaluation.bestScore(), lastGoalScore, isFree)) {
             startBehavior(winner, evaluation.bestScore());
+            GoalId activeAfter = goalIdFor(currentActiveGoal == null ? NeedType.IDLE : currentActiveGoal);
+            lastDecisionTrace = new DecisionTrace(
+                    worldTime,
+                    incumbentGoal,
+                    evaluation.bestGoalId(),
+                    activeAfter,
+                    evaluation.bestScore(),
+                    evaluation.currentGoalScore(),
+                    DecisionTrace.Outcome.APPLIED,
+                    evaluation.candidates(),
+                    activeAfter.equals(evaluation.bestGoalId())
+                            ? "The preferred goal passed the replacement policy and its behavior was started"
+                            : "The preferred goal passed arbitration, but no matching behavior was available; the adapter fell back to idle"
+            );
+        } else {
+            lastDecisionTrace = new DecisionTrace(
+                    worldTime,
+                    incumbentGoal,
+                    evaluation.bestGoalId(),
+                    incumbentGoal,
+                    evaluation.bestScore(),
+                    evaluation.currentGoalScore(),
+                    DecisionTrace.Outcome.HELD_BY_HYSTERESIS,
+                    evaluation.candidates(),
+                    "The preferred goal did not exceed the incumbent score by the required hysteresis margin; the current behavior was retained"
+            );
         }
     }
 

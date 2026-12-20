@@ -1,14 +1,15 @@
 package foreverlive.modid.npc.components.memory;
 
 import foreverlive.modid.domain.social.SocialEntry;
-import foreverlive.modid.domain.social.SocialMemory;
 import foreverlive.modid.domain.shared.ActorId;
+import foreverlive.modid.npc.social.RelationshipGraphSavedData;
 import foreverlive.modid.domain.memory.MemoryFact;
 import foreverlive.modid.domain.perception.WorldPosition;
 
 import foreverlive.modid.Foreverlive;
 import foreverlive.modid.entities.NpcEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.storage.ValueInput;
@@ -21,7 +22,6 @@ public class NpcMemory {
     private static final int MAX_ENTRIES_PER_CAT = 50;
     private final NpcEntity npc;
     private long lastScanTick = -1;
-    public final SocialMemory socialMemory;
 
     // L0: Instant data
     public final List<Entity> nearestEntities = new ArrayList<>();
@@ -41,7 +41,6 @@ public class NpcMemory {
             readOnlyStorage.put(cat, Collections.unmodifiableList(entries));
         }
         this.npc = npc;
-        this.socialMemory = npc.agentState().socialMemory();
     }
     private boolean isNewScanTick() {
         long now = npc.level().getGameTime();
@@ -259,20 +258,7 @@ public class NpcMemory {
             saveEntry(out, e, "pers_" + idx++ + "_");
         }
 
-        // 3. Save social relationships using stable field names and an explicit schema version.
-        List<SocialEntry> socialRelations = socialMemory.getRelations();
-        out.putInt("social_schema", 1);
-        out.putInt("social_size", socialRelations.size());
-        for (int i = 0; i < socialRelations.size(); i++) {
-            SocialEntry relation = socialRelations.get(i);
-            String prefix = "social_" + i + "_";
-            out.putString(prefix + "uuid", relation.getTargetId().toString());
-            out.putFloat(prefix + "opinion", relation.getOpinion());
-            out.putFloat(prefix + "trust", relation.getTrust());
-            out.putFloat(prefix + "fear", relation.getFear());
-            out.putFloat(prefix + "respect", relation.getRespect());
-            out.putLong(prefix + "last_tick", relation.getLastInteractionTick());
-        }
+
     }
 
     private void saveEntry(ValueOutput out, MemoryEntry e, String prefix) {
@@ -366,7 +352,12 @@ public class NpcMemory {
             Foreverlive.LOGGER.warn("Unsupported social memory schema {}; skipping relationship data", socialSchema);
         }
         rebuildDomainMemory();
-        socialMemory.restoreRelations(restoredRelations);
+        // Older entity saves stored social relations per NPC. Migrate them into the
+        // world-level graph; subsequent saves no longer duplicate this data per entity.
+        if (socialSchema == 1 && npc.level() instanceof ServerLevel serverLevel) {
+            RelationshipGraphSavedData.get(serverLevel.getServer())
+                    .importLegacy(npc.actorId(), restoredRelations);
+        }
     }
 
     private WorldPosition toWorldPosition(BlockPos pos) {
