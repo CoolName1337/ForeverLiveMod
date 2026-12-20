@@ -11,7 +11,6 @@ public enum MemoryTag {
     ITEM,
 
     FOOD,
-    BERRY_BUSH,
     WATER,
     EMPTY,
     EMPTY_WATER,
@@ -25,5 +24,5 @@ public enum MemoryTag {
     QUIET,
 
     HEARD,
-    // Сюда будешь докидывать новые по мере развития
+    BERRY_BUSH, // Append-only: ordinal values are persisted in memory bitmasks.
 }
