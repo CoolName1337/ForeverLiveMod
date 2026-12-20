@@ -83,7 +83,7 @@ class WorkExecutionEscrowTest {
         MemoryStore workerStore = new MemoryStore(Map.of(LOG, 4L));
         MemoryStore issuerStore = new MemoryStore(Map.of());
         WorkOffer offer = offer(issuer, ResourceBundle.of(Map.of(LOG, 2L)),
-                ResourceBundle.of(Map.of(COIN, 1L)));
+                ResourceBundle.of(Map.of(COIN, 5L)));
         WorkOfferBoard board = new WorkOfferBoard();
         board.post(offer, 0L);
         WorkExecutionService service = new WorkExecutionService(board, new WorkOfferEvaluator());
