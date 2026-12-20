@@ -4,6 +4,7 @@ import foreverlive.modid.ModEntities;
 import foreverlive.modid.S2C.BulkNpcStatePayload;
 import foreverlive.modid.S2C.ObservabilityPayload;
 import foreverlive.modid.S2C.WorkMarketPayload;
+import foreverlive.modid.S2C.WorkMarketAssignPayload;
 import foreverlive.modid.entities.NpcEntity;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
