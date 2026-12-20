@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Comparator;
 import java.util.function.Function;
+import java.util.function.Consumer;
 
 /** Coordinates voluntary offer acceptance, resource-backed contracts, actions, and social evidence. */
 public final class WorkExecutionService {
@@ -136,6 +137,26 @@ public final class WorkExecutionService {
                 new WorkAssignment.Escrow(issuerStore, workerStore, offer.reward(), offer.expectedOutput(), offer.requiredMaterials())));
     }
 
+    /**
+     * Rebuilds the runtime wrapper for a persisted active contract after world reload.
+     * The offer's materials and reward were already removed from their physical stores
+     * when the contract was accepted, so the escrow resumes in the reserved state.
+     */
+    public Optional<WorkAssignment> resume(
+            WorkContract contract, ResourceStore workerStore, ResourceStore issuerStore
+    ) {
+        Objects.requireNonNull(contract, "contract");
+        Objects.requireNonNull(workerStore, "workerStore");
+        Objects.requireNonNull(issuerStore, "issuerStore");
+        if (!contract.isActive()) return Optional.empty();
+        if (!board.findContract(contract.id()).filter(stored -> stored == contract).isPresent()) {
+            throw new IllegalArgumentException("Contract does not belong to this work board");
+        }
+        return Optional.of(new WorkAssignment(contract, createAction(contract),
+                new WorkAssignment.Escrow(issuerStore, workerStore, contract.offer().reward(),
+                        contract.offer().expectedOutput(), contract.offer().requiredMaterials())));
+    }
+
     /** Starts the accepted contract through the executor registered for its ActionType. */
     public boolean start(WorkAssignment assignment, AgentActionRuntime runtime, long now) {
         Objects.requireNonNull(assignment, "assignment");
@@ -174,8 +195,16 @@ public final class WorkExecutionService {
 
     /** Complete only after the executor confirms that the promised result actually occurred. */
     public void complete(WorkAssignment assignment, long now, String outcome, RelationshipGraph relationships) {
-        Objects.requireNonNull(assignment, "assignment");
         Objects.requireNonNull(relationships, "relationships");
+        complete(assignment, now, outcome,
+                event -> SocialInteractionPolicy.apply(event, relationships));
+    }
+
+    /** Completion variant allowing the platform adapter to persist social evidence atomically. */
+    public void complete(WorkAssignment assignment, long now, String outcome,
+                         Consumer<SocialInteractionEvent> socialRecorder) {
+        Objects.requireNonNull(assignment, "assignment");
+        Objects.requireNonNull(socialRecorder, "socialRecorder");
         WorkContract contract = assignment.contract();
         AgentAction action = assignment.action();
         if (!contract.isActive()) throw new IllegalStateException("Work contract is no longer active");
@@ -200,9 +229,8 @@ public final class WorkExecutionService {
             project.recordDelivery(contract.workerId(), assignment.escrow().expectedOutput(), now);
         }
         contract.complete(action.actorId(), now, outcome);
-        SocialInteractionPolicy.apply(new SocialInteractionEvent(
-                contract.issuerId(), contract.workerId(), SocialInteractionEvent.Kind.COOPERATED, now),
-                relationships);
+        socialRecorder.accept(new SocialInteractionEvent(
+                contract.issuerId(), contract.workerId(), SocialInteractionEvent.Kind.COOPERATED, now));
     }
 
     public void fail(WorkAssignment assignment, long now, String reason) {
@@ -212,6 +240,16 @@ public final class WorkExecutionService {
         if (!contract.isActive()) throw new IllegalStateException("Work contract is no longer active");
         if (action.status() != AgentAction.Status.FAILED) {
             throw new IllegalStateException("Work action must report failure before the contract is failed");
+        }
+        failContractAndRefund(assignment, now, reason);
+    }
+
+    /** Refunds a contract whose running action was cancelled by its worker or safety logic. */
+    public void cancel(WorkAssignment assignment, long now, String reason) {
+        Objects.requireNonNull(assignment, "assignment");
+        if (!assignment.contract().isActive()) throw new IllegalStateException("Work contract is no longer active");
+        if (assignment.action().status() != AgentAction.Status.CANCELLED) {
+            throw new IllegalStateException("Work action must be cancelled before its contract is abandoned");
         }
         failContractAndRefund(assignment, now, reason);
     }
