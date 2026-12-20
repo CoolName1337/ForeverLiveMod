@@ -71,11 +71,11 @@ public final class ConstructionActionPort implements AgentActionPort {
                 .filter(WorkContract::isActive)
                 .orElseThrow(() -> new IllegalStateException("Construction contract is missing or inactive"));
         ResourceBundle requiredMaterials = contract.offer().requiredMaterials();
-        if (ActionType.BUILD_SHELTER.equals(actionType)) {
-            requireAtLeast(requiredMaterials, OAK_LOG, 8L);
-            requireAtLeast(requiredMaterials, OAK_PLANKS, 9L);
-        } else {
-            requireAtLeast(requiredMaterials, CAMPFIRE, 1L);
+        ResourceBundle blueprintMaterials = ActionType.BUILD_SHELTER.equals(actionType)
+                ? ResourceBundle.of(Map.of(OAK_LOG, 8L, OAK_PLANKS, 9L))
+                : ResourceBundle.of(Map.of(CAMPFIRE, 1L));
+        if (!requiredMaterials.equals(blueprintMaterials)) {
+            throw new IllegalArgumentException("Construction offer materials must exactly match the selected blueprint");
         }
 
         issuer = findIssuer(level, contract);
@@ -214,12 +214,6 @@ public final class ConstructionActionPort implements AgentActionPort {
                     && candidate.actorId().equals(contract.issuerId())) return candidate;
         }
         return null;
-    }
-
-    private static void requireAtLeast(ResourceBundle bundle, ResourceId id, long amount) {
-        if (bundle.amountOf(id) < amount) {
-            throw new IllegalArgumentException("Construction offer must reserve at least " + amount + " of " + id);
-        }
     }
 
     private void rollbackAndRefund() {
