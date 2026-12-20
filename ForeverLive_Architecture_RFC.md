@@ -1,11 +1,11 @@
 # ForeverLive Architecture RFC
 
-**Статус:** Living RFC — architecture baseline implemented in part; next gameplay phase pending discussion  
-**Дата аудита:** 19 декабря 2026  
+**Статус:** Living RFC — architecture baseline implemented; gameplay systems are in progress  
+**Дата аудита:** 20 декабря 2026  
 **Репозиторий:** [CoolName1337/ForeverLiveMod](https://github.com/CoolName1337/ForeverLiveMod)  
-**Актуальная ветка реализации:** `architecture/agent-ai-foundation` (PR #2 открыт; изменения ещё не влиты в `main`)
+**Актуальная рабочая линия:** `feature/social-graph-runtime` на базе `feature/decision-observability`; PR #2–#4 остаются открытыми и не влиты в `main`.
 
- > RFC обновлён по фактическому состоянию ветки `architecture/agent-ai-foundation` на commit `a87ebb07125793f6908831ad6e715aca4b628379`. Реализация находится в открытом PR #2 и ещё не влита в `main`. Исторический аудит `main` ниже следует читать как снимок до текущего этапа; актуальный статус реализации приведён в разделе 3.5. CI для последнего commit на момент обновления ещё выполнялся.
+> Этот RFC сверяется с несколькими параллельными ветками. Исторический аудит `main` и раздел 3.5 описывают исходный архитектурный фундамент; актуальное состояние и расхождения веток зафиксированы в разделе 3.6. Не считать наличие отдельной feature-ветки доказательством интеграции её кода с остальными ветками.
 
 ## 1. Резюме
 
@@ -227,6 +227,42 @@ Definition immutable; instance принадлежит одному агенту.
 - Производства, домохозяйства, профессии, поселения, экономика и политика.
 
 **Важно:** в модели нет универсального ActorKind/LivingBeing. ActorId — только идентичность. Различия между NPC, игроками, животными, драконами и другими участниками должны выражаться через отдельные capability contracts, наблюдения и специализированные policies, а не через единый enum и switch по типам.
+
+
+### 3.6 Актуальный срез реализации и расхождения веток (20 декабря 2026)
+
+**Структура Git:**
+- PR #2 (architecture/agent-ai-foundation) — автономность NPC и domain-agent foundation; открыт, CI ранее проходил.
+- PR #3 (feature/economy-resource-foundation) — resource identity/storage; stacked on PR #2, открыт, CI ранее проходил.
+- PR #4 (feature/settlement-domain-commands) — household/settlement persistence и административные команды; stacked on PR #3, открыт, CI ранее проходил.
+- feature/decision-observability содержит dashboard, DecisionTrace, event journal, typed RelationshipGraph, action/work scaffolding и тесты. Эта ветка разошлась с PR #4 и не является его продолжением.
+- feature/social-graph-runtime — рабочая ветка для интеграции социального графа, основанная на feature/decision-observability. Изменения ещё проходят CI; не считать их принятыми до зелёной сборки и review.
+
+**Подтверждённые подсистемы в отдельных ветках:**
+- Экономическая модель ресурсов и Minecraft InventoryResourceStore; инвентарь NPC остаётся физическим источником истины.
+- Work offers/contracts/evaluation в domain/economy/work.
+- Work motivation/scoring и альтернативная модель employment в domain/employment на ветке PR #4.
+- Settlement и Household aggregates, membership services, Overworld SavedData и команды управления.
+- DecisionTrace, SimulationReadModel, EventJournal и клиентский dashboard.
+- AgentAction lifecycle и AgentActionPort contract.
+
+**Критические интеграционные расхождения:**
+1. Две конкурирующие модели работы: domain/economy/work (WorkOffer, WorkOfferBoard, WorkContract) и domain/employment (WorkOffer, WorkOfferBoard, EmploymentContract). До реализации полноценного трудового цикла выбрать одну каноническую модель и мигрировать потребителей.
+2. WorkGoalScorer/WorkMotivation находятся в settlement/employment линии, но отсутствуют в decision-observability линии; работа пока не является сквозной целью работающего decision engine.
+3. AgentAction и AgentActionPort пока не образуют исполняемый pipeline: конкретный Minecraft action adapter и диспетчер отсутствуют. WoodcuttingProcess работает отдельно от action/contract lifecycle.
+4. RelationshipGraph ранее существовал как отдельная domain-модель без runtime persistence и без вызовов из игровых событий. В feature/social-graph-runtime добавлены world-level SavedData, typed social events/policy, combat adapter и миграция старых per-NPC social records. Пока интегрировано только событие нападения; graph ещё не влияет на goal scoring, а decay/retention и отображение связей в dashboard остаются задачами.
+5. Domain memory пока частично зеркалирует Minecraft-owned NpcMemory; persistence adapter агента сохраняет identity/needs/personality, но не весь aggregate и не реализует world-level AgentRepository/migrations.
+6. Наблюдаемость является диагностическим read model загруженных агентов, а не долговременным журналом всей симуляции.
+
+**RFC compliance gaps:**
+- Persisted enum ordinals/array indices остаются в части personality и legacy memory serialization, несмотря на требование stable IDs.
+- Foreverlive.loadConfig() всё ещё использует не закрываемый reader и printStackTrace().
+- Item pickup и часть sensor scans остаются частыми; performance throttling/spatial indexes не завершены.
+- Нет полного unload/materialize lifecycle, world-level AgentRepository, versioned aggregate snapshots и offline scheduler.
+- Нет интеграционных сценариев dedicated-server, save/reload и unload/reload; GitHub build workflow проверяет сборку и unit tests, но не runtime-поведение Minecraft.
+
+**Решение по дальнейшей реализации:** не добавлять новые параллельные Work/Employment сущности. Сначала завершить и проверить вертикальный социальный срез на feature/social-graph-runtime: persistent graph → Minecraft interaction event → domain relationship update → observable evidence → relationship-aware decision. Затем объединить settlement/employment линию с актуальной observability/action линией и выбрать единственный контракт работы.
+
 
 ## 4. Архитектурные принципы и модули
 
@@ -463,7 +499,7 @@ Minecraft/Fabric-specific код держать в adapters; common code не д
 
 **Остаток перед закрытием фундамента:** проверить CI; добавить минимальные domain/persistence tests; уточнить save/load round-trip и identity invariants; зафиксировать точную границу unload/materialize как отдельную будущую инфраструктурную задачу, не блокируя переход к gameplay systems. Полноценное world-level repository/migrations не объявлять сделанными.
 
-### Phase 2 — социальное взаимодействие и жизненный цикл NPC (следующий этап для обсуждения)
+### Phase 2 — социальное взаимодействие и жизненный цикл NPC (в реализации; сквозной сценарий не завершён)
 Сначала превратить текущую социальную память из пассивной структуры в работающую систему событий и решений:
 - Ввести ограниченный набор доменных social events: встреча/знакомство, разговор, помощь/обмен, угроза/нападение, наблюдаемое сотрудничество.
 - Определить, кто может быть участником взаимодействия, через небольшие capability contracts; не вводить ActorKind или универсальный LivingBeing.
@@ -471,6 +507,9 @@ Minecraft/Fabric-specific код держать в adapters; common code не д
 - Подключить события из Minecraft interaction/combat/trade adapters к domain social policies.
 - Задать частоту, лимиты памяти, decay/forgetting и explainability причин изменения отношений.
 - Сделать первый вертикальный сценарий: два NPC встречаются, узнают друг друга, взаимодействуют, сохраняют изменение отношения и используют его при выборе последующего поведения.
+
+
+**Текущий статус:** в feature/social-graph-runtime добавлены world-level persistence для RelationshipGraph, стабильные string IDs типов отношений, доменные события ATTACKED/HELPED/COOPERATED/TRADED, политика изменения typed edges, Minecraft adapter для фактического получения урона NPC и миграция старых per-NPC social records. Пока только ATTACKED подключён к игровому событию. Следующие критерии выхода остаются обязательными: тестируемая миграция/save-load round-trip, события помощи/сотрудничества/торговли, влияние графа на решения и объяснение этого влияния в dashboard.
 
 **Выход:** отношения меняются вследствие наблюдаемых игровых событий и влияют на поведение; без LLM и без симуляции всего поселения.
 
