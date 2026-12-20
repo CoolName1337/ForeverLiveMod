@@ -32,20 +32,43 @@ public record WorkAssignment(WorkContract contract, AgentAction action, Escrow e
         private final ResourceStore issuerStore;
         private final ResourceStore workerStore;
         private final ResourceBundle reward;
+        private final ResourceBundle requiredMaterials;
         private final ResourceBundle expectedOutput;
+        private boolean materialsReleased;
         private boolean settled;
         private boolean refunded;
 
         public Escrow(ResourceStore issuerStore, ResourceStore workerStore, ResourceBundle reward) {
-            this(issuerStore, workerStore, reward, ResourceBundle.empty());
+            this(issuerStore, workerStore, reward, ResourceBundle.empty(), ResourceBundle.empty());
         }
 
         public Escrow(ResourceStore issuerStore, ResourceStore workerStore,
                       ResourceBundle reward, ResourceBundle expectedOutput) {
+            this(issuerStore, workerStore, reward, expectedOutput, ResourceBundle.empty());
+        }
+
+        public Escrow(ResourceStore issuerStore, ResourceStore workerStore,
+                      ResourceBundle reward, ResourceBundle expectedOutput,
+                      ResourceBundle requiredMaterials) {
             this.issuerStore = Objects.requireNonNull(issuerStore, "issuerStore");
             this.workerStore = Objects.requireNonNull(workerStore, "workerStore");
             this.reward = Objects.requireNonNull(reward, "reward");
             this.expectedOutput = Objects.requireNonNull(expectedOutput, "expectedOutput");
+            this.requiredMaterials = Objects.requireNonNull(requiredMaterials, "requiredMaterials");
+            this.materialsReleased = requiredMaterials.isEmpty();
+        }
+
+        /**
+         * Return reserved inputs to the worker immediately before execution. This
+         * keeps them unavailable while the contract is pending, but visible to the
+         * action adapter that may need to consume them during actual work.
+         */
+        public void releaseMaterials() {
+            if (materialsReleased) return;
+            if (!workerStore.tryStore(requiredMaterials)) {
+                throw new IllegalStateException("Worker inventory cannot receive its reserved input materials");
+            }
+            materialsReleased = true;
         }
 
         /**
@@ -97,6 +120,8 @@ public record WorkAssignment(WorkContract contract, AgentAction action, Escrow e
         public boolean isRefunded() { return refunded; }
         public ResourceBundle reward() { return reward; }
         public ResourceBundle expectedOutput() { return expectedOutput; }
+        public ResourceBundle requiredMaterials() { return requiredMaterials; }
+        public boolean areMaterialsReleased() { return materialsReleased; }
 
         private static void restoreOrThrow(ResourceStore store, ResourceBundle goods, String message) {
             if (!goods.isEmpty() && !store.tryStore(goods)) throw new IllegalStateException(message);
