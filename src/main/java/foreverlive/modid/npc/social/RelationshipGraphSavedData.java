@@ -86,12 +86,12 @@ public final class RelationshipGraphSavedData extends SavedData {
 
     public void record(SocialInteractionEvent event) {
         SocialInteractionPolicy.apply(event, graph);
-        trimWeakEdges(event.observerId());
+        trimWeakEdges(event.observerId(), event.gameTime());
         setDirty();
     }
 
     /** Imports the previous per-NPC social-memory format once, then stores it world-wide. */
-    public void importLegacy(ActorId observer, List<SocialEntry> legacyRelations) {
+    public void importLegacy(ActorId observer, List<SocialEntry> legacyRelations, long now) {
         boolean changed = false;
         for (SocialEntry old : legacyRelations) {
             if (old == null || observer.equals(old.getTargetId())) continue;
@@ -106,7 +106,7 @@ public final class RelationshipGraphSavedData extends SavedData {
                     RelationshipType.RESPECT, old.getRespect() - 50.0f, tick));
         }
         if (changed) {
-            trimWeakEdges(observer);
+            trimWeakEdges(observer, now);
             setDirty();
         }
     }
@@ -122,21 +122,22 @@ public final class RelationshipGraphSavedData extends SavedData {
      * Bounds ordinary social history while never evicting kinship, debt, or explicit obligations.
      * Weak and old impressions are discarded before strong/recent evidence.
      */
-    private void trimWeakEdges(ActorId actor) {
-        List<SocialRelation> outgoing = graph.outgoingFrom(actor);
-        if (outgoing.size() <= MAX_OUTGOING_EDGES_PER_ACTOR) return;
-
-        SocialRelation eviction = outgoing.stream()
-                .filter(edge -> edge.type() != RelationshipType.KINSHIP
-                        && edge.type() != RelationshipType.DEBT
-                        && edge.type() != RelationshipType.OBLIGATION)
-                .min(Comparator.comparingDouble(RelationshipGraphSavedData::retentionScore))
-                .orElse(null);
-        if (eviction != null) graph.remove(eviction.source(), eviction.target(), eviction.type());
+    private void trimWeakEdges(ActorId actor, long now) {
+        while (graph.outgoingFrom(actor).size() > MAX_OUTGOING_EDGES_PER_ACTOR) {
+            SocialRelation eviction = graph.outgoingFrom(actor).stream()
+                    .filter(edge -> edge.type() != RelationshipType.KINSHIP
+                            && edge.type() != RelationshipType.DEBT
+                            && edge.type() != RelationshipType.OBLIGATION)
+                    .min(Comparator.comparingDouble(edge -> retentionScore(edge, now)))
+                    .orElse(null);
+            if (eviction == null) return; // All remaining edges are durable social/economic commitments.
+            graph.remove(eviction.source(), eviction.target(), eviction.type());
+        }
     }
 
-    private static double retentionScore(SocialRelation edge) {
-        // Strength protects meaningful ties; older evidence becomes easier to forget.
-        return Math.abs(edge.strength()) - Math.min(100.0, edge.observedAt() / 24_000.0);
+    private static double retentionScore(SocialRelation edge, long now) {
+        // Strength protects meaningful ties; old evidence becomes easier to forget.
+        long age = Math.max(0L, now - edge.observedAt());
+        return Math.abs(edge.strength()) - Math.min(100.0, age / 24_000.0);
     }
 }
