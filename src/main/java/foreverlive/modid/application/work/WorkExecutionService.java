@@ -62,17 +62,25 @@ public final class WorkExecutionService {
         try {
             boolean started = runtime.start(assignment.action(), now,
                     "Executing accepted work offer: " + assignment.contract().offer().title());
-            if (!started) {
-                assignment.action().reject(now, "No compatible action executor is available");
-                assignment.contract().fail(assignment.action().actorId(), now,
-                        "No compatible action executor is available");
+            if (!started && assignment.contract().isActive()) {
+                if (assignment.action().status() == AgentAction.Status.REQUESTED) {
+                    assignment.action().reject(now, "No compatible action executor is available");
+                }
+                if (assignment.action().status() == AgentAction.Status.FAILED) {
+                    assignment.contract().fail(assignment.action().actorId(), now,
+                            assignment.action().explanation());
+                }
             }
             return started;
         } catch (RuntimeException exception) {
-            if (assignment.contract().isActive()
-                    && assignment.action().status() == AgentAction.Status.FAILED) {
-                assignment.contract().fail(assignment.action().actorId(), now,
-                        "Action executor failed to start");
+            if (assignment.contract().isActive()) {
+                if (assignment.action().status() == AgentAction.Status.REQUESTED) {
+                    assignment.action().reject(now, "Action executor failed before accepting the action");
+                }
+                if (assignment.action().status() == AgentAction.Status.FAILED) {
+                    assignment.contract().fail(assignment.action().actorId(), now,
+                            assignment.action().explanation());
+                }
             }
             throw exception;
         }
