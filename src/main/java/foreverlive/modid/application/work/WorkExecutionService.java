@@ -11,6 +11,8 @@ import foreverlive.modid.domain.economy.work.WorkOffer;
 import foreverlive.modid.domain.economy.work.WorkOfferBoard;
 import foreverlive.modid.domain.economy.work.WorkOfferEvaluation;
 import foreverlive.modid.domain.economy.work.WorkOfferEvaluator;
+import foreverlive.modid.domain.economy.work.WorkProject;
+import foreverlive.modid.domain.economy.work.WorkProjectBoard;
 import foreverlive.modid.domain.social.RelationshipGraph;
 import foreverlive.modid.domain.social.SocialInteractionEvent;
 import foreverlive.modid.domain.social.SocialInteractionPolicy;
@@ -22,10 +24,16 @@ import java.util.Optional;
 public final class WorkExecutionService {
     private final WorkOfferBoard board;
     private final WorkOfferEvaluator evaluator;
+    private final WorkProjectBoard projects;
 
     public WorkExecutionService(WorkOfferBoard board, WorkOfferEvaluator evaluator) {
+        this(board, evaluator, null);
+    }
+
+    public WorkExecutionService(WorkOfferBoard board, WorkOfferEvaluator evaluator, WorkProjectBoard projects) {
         this.board = Objects.requireNonNull(board, "board");
         this.evaluator = Objects.requireNonNull(evaluator, "evaluator");
+        this.projects = projects;
     }
 
     public WorkOfferEvaluation evaluate(
@@ -90,7 +98,7 @@ public final class WorkExecutionService {
 
         WorkContract contract = accepted.get();
         return Optional.of(new WorkAssignment(contract, createAction(contract),
-                new WorkAssignment.Escrow(issuerStore, workerStore, offer.reward())));
+                new WorkAssignment.Escrow(issuerStore, workerStore, offer.reward(), offer.expectedOutput())));
     }
 
     /** Starts the accepted contract through the executor registered for its ActionType. */
@@ -138,8 +146,23 @@ public final class WorkExecutionService {
         if (action.status() != AgentAction.Status.COMPLETED) {
             throw new IllegalStateException("Work action must be completed by its executor before contract completion");
         }
-        // If the worker has no room, keep the contract active and retry settlement later.
+        WorkProject project = null;
+        if (contract.offer().projectId() != null) {
+            if (projects == null) throw new IllegalStateException("A project-linked offer requires a project board");
+            project = projects.find(contract.offer().projectId())
+                    .orElseThrow(() -> new IllegalStateException("The linked work project no longer exists"));
+            if (project.status() != WorkProject.Status.OPEN) {
+                throw new IllegalStateException("The linked work project is not open");
+            }
+            if (assignment.escrow() == null || assignment.escrow().expectedOutput().isEmpty()) {
+                throw new IllegalStateException("Project progress requires escrowed, verifiable deliverables");
+            }
+        }
+        // If either inventory has no room, keep the contract active and retry settlement later.
         if (assignment.escrow() != null) assignment.escrow().settle();
+        if (project != null) {
+            project.recordDelivery(contract.workerId(), assignment.escrow().expectedOutput(), now);
+        }
         contract.complete(action.actorId(), now, outcome);
         SocialInteractionPolicy.apply(new SocialInteractionEvent(
                 contract.issuerId(), contract.workerId(), SocialInteractionEvent.Kind.COOPERATED, now),
