@@ -237,129 +237,15 @@ public class BehaviorRegistry {
             }
         });
 
+        // Hunger has no legacy movement behavior. Acquisition and consumption are
+        // handled exclusively by the modular action ports selected by NpcBrain.
         BEHAVIORS.put(NeedType.HUNGER, () -> new Behavior() {
-            private BlockPos targetPos;
-            private Entity targetItem;
-            private int eatProgress = 0;
-            private boolean isFromInventory = false;
-            private int EAT_TIME = 40;
-
-            @Override
-            public void onStart(NpcEntity npc) {
-                eatProgress = 0;
-                targetPos = null;
-                targetItem = null;
-                isFromInventory = false;
-
-                // 1. Сначала карманы. Если поел - мы закончили, не начиная.
-                if (NpcUtils.tryEatFromInventory(npc)) {
-                    isFromInventory = true;
-                    return;
-                }
-
-                // 2. Еда на земле: сначала используем доступную добычу, прежде чем идти к сундукам.
-                var droppedFood = npc.memory.getBest(MemoryCategory.DROP, MemoryTag.FOOD);
-                if (droppedFood.isPresent() && droppedFood.get().getEntityId() != null) {
-                    targetItem = npc.level().getEntity(droppedFood.get().getEntityId());
-                    if (targetItem != null && targetItem.isAlive()) {
-                        npc.getNavigation().moveTo(targetItem, 1.1f);
-                        return;
-                    }
-                }
-
-                // 3. Ищем сундук, где ТОЧНО есть еда (по нашей памяти)
-                var confirmedFood = npc.memory.getBest(MemoryCategory.BLOCKS, npc.blockPosition(), MemoryTag.CHEST, MemoryTag.FOOD);
-
-                if (confirmedFood.isPresent()) {
-                    targetPos = confirmedFood.get().getPosition();
-                } else {
-                    // 3. Если таких нет, ищем сундук, который МЫ ЕЩЕ НЕ ПРОВЕРЯЛИ (без тега EMPTY_FOOD)
-                    // Тут важно: getBest должен уметь исключать теги, либо фильтруем вручную
-                    var unknownChest = npc.memory.getAllByCategory(MemoryCategory.BLOCKS).stream()
-                            .filter(e -> e.hasTag(MemoryTag.CHEST) && !e.hasTag(MemoryTag.EMPTY_FOOD))
-                            .min(Comparator.comparingDouble(e -> e.getPosition().distSqr(npc.blockPosition())));
-
-                    targetPos = unknownChest.map(MemoryEntry::getPosition).orElse(null);
-                }
-
-                if (targetPos != null) {
-                    npc.getNavigation().moveTo(targetPos.getX(), targetPos.getY(), targetPos.getZ(), 1.1f);
-                } else {
-                    // Совсем беда - идем искать новые горизонты (чанки)
-                    Vec3 searchPos = DefaultRandomPos.getPos(npc, 20, 10);
-                    if (searchPos != null) npc.getNavigation().moveTo(searchPos.x, searchPos.y, searchPos.z, 1.2f);
-                }
-            }
-
-            @Override
-            public void onUpdate(NpcEntity npc) {
-                if (isFromInventory) return;
-
-                if (targetItem != null) {
-                    if (!targetItem.isAlive()) {
-                        targetItem = null;
-                        if (NpcUtils.tryEatFromInventory(npc)) {
-                            isFromInventory = true;
-                            return;
-                        }
-                        onStart(npc);
-                        return;
-                    }
-
-                    if (npc.distanceToSqr(targetItem) <= 2.25) {
-                        npc.getNavigation().stop();
-                        if (NpcUtils.tryEatFromInventory(npc)) {
-                            targetItem = null;
-                            isFromInventory = true;
-                        }
-                    }
-                    return;
-                }
-
-                if (targetPos == null) return;
-
-                if (targetPos.closerThan(npc.blockPosition(), 2)) {
-                    npc.getNavigation().stop();
-                    npc.getLookControl().setLookAt(targetPos.getX(), targetPos.getY(), targetPos.getZ());
-
-                    if (eatProgress == 0) {
-                        // Визуальный эффект открытия только если это РЕАЛЬНО сундук
-                        npc.level().blockEvent(targetPos, npc.level().getBlockState(targetPos).getBlock(), 1, 1);
-                    }
-
-                    eatProgress++;
-
-                    if (eatProgress % 10 == 0) {
-                        npc.playSound(net.minecraft.sounds.SoundEvents.GENERIC_EAT.value(), 0.5f, 1.0f);
-                    }
-
-                    if (eatProgress >= EAT_TIME) {
-                        if (NpcUtils.tryEatFromStorage(npc, targetPos)) {
-                            npc.memory.rememberBlock(MemoryCategory.BLOCKS, targetPos, MemoryTag.CHEST, MemoryTag.FOOD);
-                            npc.level().blockEvent(targetPos, npc.level().getBlockState(targetPos).getBlock(), 1, 0);
-                            targetPos = null; // Мы сыты и довольны
-                        } else {
-                            // Пусто! Запоминаем это, чтобы не возвращаться
-                            npc.memory.rememberBlock(MemoryCategory.BLOCKS, targetPos, MemoryTag.CHEST, MemoryTag.EMPTY_FOOD);
-                            npc.level().blockEvent(targetPos, npc.level().getBlockState(targetPos).getBlock(), 1, 0);
-                            onStart(npc); // Ищем следующий "деликатес"
-                        }
-                    }
-                }
-            }
-
-            @Override
-            public void onStop(NpcEntity npc) {
-
-            }
-
-            @Override
-            public boolean isFinished(NpcEntity npc) {
-                // Заканчиваем если: сыты, если поели из кармана, или если цель потеряна
-                return npc.getNeedValue(NeedType.HUNGER) > 90 || isFromInventory
-                        || (targetPos == null && targetItem == null && !npc.getNavigation().isInProgress());
-            }
+            @Override public void onStart(NpcEntity npc) { }
+            @Override public void onUpdate(NpcEntity npc) { }
+            @Override public void onStop(NpcEntity npc) { }
+            @Override public boolean isFinished(NpcEntity npc) { return true; }
         });
+
         BEHAVIORS.put(NeedType.IDLE, () -> new Behavior() {
             enum SubState { WANDER, LOOK_AROUND, VISIT_INTEREST, WATCH_SKY }
 

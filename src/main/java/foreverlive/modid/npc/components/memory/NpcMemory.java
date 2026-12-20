@@ -72,7 +72,7 @@ public class NpcMemory {
             existing.setImportance(Math.max(existing.getImportance(), 70));
             // Entity observations are time-bound evidence, never permanent world facts.
             existing.setExpires(now + ENTITY_OBSERVATION_TTL_TICKS);
-            promoteEntityObservationToTransient(existing);
+            promoteToTransient(existing);
             mirrorDomainFact(existing);
         } else {
             // Создаем новую запись, если раньше не видели
@@ -110,13 +110,32 @@ public class NpcMemory {
             mirrorDomainFact(existing);
         }
     }
-    private void promoteEntityObservationToTransient(MemoryEntry entry) {
-        persistentFacts.entrySet().removeIf(existing -> existing.getValue() == entry);
-        List<MemoryEntry> entries = storage.get(entry.getCategory());
-        if (!entries.contains(entry)) {
-            entries.removeIf(existing -> isSameTarget(existing, entry));
-            entries.add(entry);
+    /** Records a temporary observation about a known block (for example, current container stock). */
+    public void rememberBlockObservation(MemoryCategory category, BlockPos pos, long ttl, MemoryTag... tags) {
+        MemoryEntry existing = findEntry(category, null, pos);
+        long now = npc.level().getGameTime();
+        if (existing == null) {
+            EnumSet<MemoryTag> tagSet = EnumSet.noneOf(MemoryTag.class);
+            Collections.addAll(tagSet, tags);
+            existing = new MemoryEntry(category, tagSet, 60, now, now + Math.max(1L, ttl), pos.immutable(), null);
+            remember(existing);
+        } else {
+            existing.setWhen(now);
+            existing.setExpires(now + Math.max(1L, ttl));
+            for (MemoryTag tag : tags) {
+                if (tag == MemoryTag.FOOD) existing.removeTag(MemoryTag.EMPTY_FOOD);
+                if (tag == MemoryTag.EMPTY_FOOD) existing.removeTag(MemoryTag.FOOD);
+                existing.addTags(tag);
+            }
+            promoteToTransient(existing);
         }
+        mirrorDomainFact(existing);
+    }
+
+    private void promoteToTransient(MemoryEntry entry) {
+        persistentFacts.entrySet().removeIf(existing -> existing.getValue() == entry);
+        // Reuse the normal insertion path so category limits and duplicate handling stay consistent.
+        remember(entry);
     }
 
     private @Nullable MemoryEntry findEntry(MemoryCategory category, @Nullable UUID uuid, @Nullable BlockPos pos) {
@@ -234,13 +253,22 @@ public class NpcMemory {
     }
 
     public List<MemoryEntry> getAllByCategory(MemoryCategory category){
-        return readOnlyStorage.get(category);
+        long now = npc.level().getGameTime();
+        List<MemoryEntry> entries = storage.get(category);
+        entries.removeIf(entry -> entry.isExpired(now));
+        List<MemoryEntry> result = new ArrayList<>(entries);
+        persistentFacts.values().stream()
+                .filter(entry -> entry.getCategory() == category && !entry.isExpired(now))
+                .forEach(result::add);
+        return List.copyOf(result);
     }
     public void tick(long currentTick) {
         npc.agentState().memory().expire(currentTick);
         for (List<MemoryEntry> list : storage.values()) {
             list.removeIf(e -> e.isExpired(currentTick));
         }
+        persistentFacts.entrySet().removeIf(entry -> entry.getValue().isExpired(currentTick));
+        persistentFacts.entrySet().removeIf(entry -> entry.getValue().isExpired(currentTick));
         // L0 выметаем только если сенсоры долго не работали (страховка)
         if ((currentTick - lastScanTick) > 100) {
             nearestEntities.clear();
