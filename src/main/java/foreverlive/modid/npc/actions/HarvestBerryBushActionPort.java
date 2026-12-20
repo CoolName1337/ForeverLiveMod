@@ -72,6 +72,7 @@ public final class HarvestBerryBushActionPort implements AgentActionPort {
             return;
         }
         if (!isRipeBush(target)) {
+            rememberSourceUnavailable(target);
             if (replans++ < MAX_REPLANS && selectAndApproach()) return;
             dispatcher.fail(action, now, "Remembered berry source is no longer ripe or available");
             return;
@@ -102,8 +103,7 @@ public final class HarvestBerryBushActionPort implements AgentActionPort {
         // Match vanilla sweet-berry-bush harvesting: keep the plant and reset it to age 1.
         npc.level().setBlock(target, state.setValue(SweetBerryBushBlock.AGE, 1), 3);
         npc.getInventory().setChanged();
-        npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, target, 12_000L,
-                MemoryTag.BERRY_BUSH, MemoryTag.FOOD);
+        rememberSourceUnavailable(target);
         npc.resourceStore().snapshot();
         dispatcher.complete(activeAction, now, "Harvested " + count + " sweet berries from a remembered source");
         clear();
@@ -125,6 +125,15 @@ public final class HarvestBerryBushActionPort implements AgentActionPort {
                 .filter(pos -> !attemptedTargets.contains(pos.asLong()) && isRipeBush(pos))
                 .min(java.util.Comparator.comparingDouble(npc.blockPosition()::distSqr))
                 .orElse(null);
+    }
+
+    private void rememberSourceUnavailable(BlockPos pos) {
+        if (pos == null) return;
+        npc.memory.forgetAt(MemoryCategory.BLOCKS, pos);
+        if (npc.level().hasChunkAt(pos)
+                && npc.level().getBlockState(pos).is(Blocks.SWEET_BERRY_BUSH)) {
+            npc.memory.rememberBlock(MemoryCategory.BLOCKS, pos, MemoryTag.BERRY_BUSH);
+        }
     }
 
     private boolean hasFoodInInventory() {

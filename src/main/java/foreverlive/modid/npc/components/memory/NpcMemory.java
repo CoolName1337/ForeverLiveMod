@@ -268,7 +268,6 @@ public class NpcMemory {
             list.removeIf(e -> e.isExpired(currentTick));
         }
         persistentFacts.entrySet().removeIf(entry -> entry.getValue().isExpired(currentTick));
-        persistentFacts.entrySet().removeIf(entry -> entry.getValue().isExpired(currentTick));
         // L0 выметаем только если сенсоры долго не работали (страховка)
         if ((currentTick - lastScanTick) > 100) {
             nearestEntities.clear();
