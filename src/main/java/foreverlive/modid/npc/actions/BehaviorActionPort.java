@@ -29,7 +29,9 @@ public final class BehaviorActionPort implements AgentActionPort {
 
     @Override
     public boolean canExecute(AgentAction action) {
-        return actionType.equals(action.type());
+        return action != null && actionType.equals(action.type())
+                && npc.actorId().equals(action.actorId())
+                && npc.isAlive() && !npc.level().isClientSide();
     }
 
     @Override
