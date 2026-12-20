@@ -53,7 +53,8 @@ public final class ItemCollectionActionPort implements AgentActionPort {
                 && activeAction == null
                 && npc.isAlive()
                 && !npc.level().isClientSide()
-                && !hasMatchingInventoryItem()\n                && findTarget() != null;
+                && !hasMatchingInventoryItem()
+                && findTarget() != null;
     }
 
     @Override
@@ -144,6 +145,15 @@ public final class ItemCollectionActionPort implements AgentActionPort {
         return collectFood
                 ? item.getItem().has(DataComponents.FOOD)
                 : item.getItem().is(Items.POTION);
+    }
+
+    private boolean hasMatchingInventoryItem() {
+        for (int slot = 0; slot < npc.getInventory().getContainerSize(); slot++) {
+            var stack = npc.getInventory().getItem(slot);
+            if (collectFood ? stack.has(DataComponents.FOOD)
+                    : stack.is(Items.POTION) || stack.has(DataComponents.POTION_CONTENTS)) return true;
+        }
+        return false;
     }
 
     @Override
