@@ -110,6 +110,12 @@ public record WorkAssignment(WorkContract contract, AgentAction action, Escrow e
         public void refund() {
             if (settled) throw new IllegalStateException("A settled escrow cannot be refunded");
             if (refunded) return;
+            if (!materialsReleased) {
+                if (!workerStore.tryStore(requiredMaterials)) {
+                    throw new IllegalStateException("Worker inventory cannot receive its returned input materials yet");
+                }
+                materialsReleased = true;
+            }
             if (!issuerStore.tryStore(reward)) {
                 throw new IllegalStateException("Issuer inventory cannot receive the refunded reward yet");
             }
