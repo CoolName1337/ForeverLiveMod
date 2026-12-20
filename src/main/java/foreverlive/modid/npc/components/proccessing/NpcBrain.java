@@ -299,7 +299,7 @@ public class NpcBrain {
     private void settleFinishedWork(long now) {
         WorkAssignment assignment = activeWorkAssignment;
         if (assignment == null) return;
-        WorkExecutionService service = null;
+        WorkExecutionService service;
         if (!(npc.level() instanceof ServerLevel serverLevel)) return;
         WorkMarketSavedData market = WorkMarketSavedData.get(serverLevel);
         NpcEntity issuerEntity = findNpcEntity(serverLevel, assignment.contract().issuerId());
@@ -317,7 +317,6 @@ public class NpcBrain {
             }
             return;
         }
-        var issuer = java.util.Optional.of(issuerEntity.resourceStore());
         service = new WorkExecutionService(market.board(), new WorkOfferEvaluator(),
                 WorkProjectSavedData.get(serverLevel).board());
 
