@@ -404,7 +404,6 @@ public class BehaviorRegistry {
                 }
 
                 if (hostiles.isEmpty()) {
-                    npc.brain.stopActiveBehavior();
                     return;
                 }
 

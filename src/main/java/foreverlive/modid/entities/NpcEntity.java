@@ -28,6 +28,7 @@ import foreverlive.modid.npc.components.proccessing.NpcBrain;
 import foreverlive.modid.npc.components.memory.NpcMemory;
 import foreverlive.modid.npc.persistence.AgentStatePersistenceAdapter;
 import foreverlive.modid.npc.production.WoodcuttingProcess;
+import foreverlive.modid.npc.actions.BehaviorActionPort;
 import foreverlive.modid.npc.production.WoodcuttingActionPort;
 import foreverlive.modid.npc.social.ServerSocialInteractionAdapter;
 import foreverlive.modid.npc.social.SocializeActionPort;
@@ -90,6 +91,10 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     private final TakeFoodFromContainerActionPort takeFoodFromContainerActionPort =
             new TakeFoodFromContainerActionPort(this, actionDispatcher);
     private final EatFoodActionPort eatFoodActionPort = new EatFoodActionPort(this, actionDispatcher);
+    private final BehaviorActionPort drinkBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.THIRST, ActionType.DRINK);
+    private final BehaviorActionPort sleepBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.SLEEP, ActionType.SLEEP);
+    private final BehaviorActionPort safetyBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.SAFETY, ActionType.DEFEND);
+    private final BehaviorActionPort idleBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.IDLE, ActionType.IDLE);
     private AgentAction activeRuntimeAction;
     {
         actionDispatcher.register(ActionType.WOODCUT, woodcuttingActionPort);
@@ -101,6 +106,10 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         actionDispatcher.register(ActionType.GATHER_BERRIES, berryHarvestActionPort);
         actionDispatcher.register(ActionType.TAKE_FOOD_FROM_CONTAINER, takeFoodFromContainerActionPort);
         actionDispatcher.register(ActionType.EAT_FOOD, eatFoodActionPort);
+        actionDispatcher.register(ActionType.DRINK, drinkBehaviorPort);
+        actionDispatcher.register(ActionType.SLEEP, sleepBehaviorPort);
+        actionDispatcher.register(ActionType.DEFEND, safetyBehaviorPort);
+        actionDispatcher.register(ActionType.IDLE, idleBehaviorPort);
     }
     private boolean observabilityRegistered;
     private DecisionTrace lastObservedDecisionTrace;

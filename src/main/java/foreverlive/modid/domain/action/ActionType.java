@@ -13,6 +13,10 @@ public record ActionType(String value) {
     public static final ActionType EAT_FOOD = new ActionType("action_eat_food");
     public static final ActionType COLLECT_DRINK = new ActionType("action_collect_drink");
     public static final ActionType SOCIALIZE = new ActionType("action_socialize");
+    public static final ActionType DRINK = new ActionType("action_drink");
+    public static final ActionType SLEEP = new ActionType("action_sleep");
+    public static final ActionType DEFEND = new ActionType("action_defend");
+    public static final ActionType IDLE = new ActionType("action_idle");
 
     public ActionType {
         Objects.requireNonNull(value, "value");

@@ -9,9 +9,7 @@ import foreverlive.modid.domain.agent.AgentDecisionEngine;
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
 import foreverlive.modid.npc.BrainController;
-import foreverlive.modid.npc.data.behaviors.Behavior;
 import foreverlive.modid.entities.NpcEntity;
-import foreverlive.modid.npc.logic.BehaviorRegistry;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
@@ -25,7 +23,6 @@ public class NpcBrain {
     private final AgentDecisionEngine decisionEngine = new AgentDecisionEngine();
     private final NpcEntity npc;
     private NeedType currentActiveGoal;
-    private Behavior activeBehavior;
     private float lastGoalScore = 0f;
     private DecisionTrace lastDecisionTrace;
     private long hungerRetryAfterTick;
@@ -181,46 +178,28 @@ public class NpcBrain {
     private void startBehavior(NeedType type, float score) {
         long now = npc.level().getGameTime();
         npc.stopActiveAction(now, "A more important goal replaced the current action");
-        Behavior previous = activeBehavior;
-        activeBehavior = null;
-        if (previous != null) previous.onStop(npc);
 
-        // SOCIAL is a real goal with a bounded social encounter adapter.
         if (type == NeedType.SOCIAL) {
             AgentAction action = new AgentAction(npc.actorId(), ActionType.SOCIALIZE, null);
             if (npc.startAction(action, now, "Find a nearby non-hostile NPC and socialize")) {
-                currentActiveGoal = NeedType.SOCIAL;
-                lastGoalScore = score;
-                npc.agentState().setActiveGoal(new GoalIntent(GoalId.SOCIALIZE, score, now));
-                npc.syncTracker.markDirty(SyncCategory.GOAL);
+                setActiveGoal(type, score, now);
                 return;
             }
-            // Short backoff when nobody suitable is nearby; do not spin on an impossible goal.
             npc.setNeedValue(NeedType.SOCIAL, 95.0f);
             type = NeedType.IDLE;
         }
 
-        // EXPLORE is a domain goal with a real action adapter, not a legacy behavior.
         if (type == NeedType.EXPLORE) {
             AgentAction action = new AgentAction(npc.actorId(), ActionType.EXPLORE, null);
             if (npc.startAction(action, now, "Explore the surrounding area")) {
-                currentActiveGoal = NeedType.EXPLORE;
-                lastGoalScore = score;
-                npc.agentState().setActiveGoal(new GoalIntent(
-                        GoalId.EXPLORE, score, now));
-                npc.syncTracker.markDirty(SyncCategory.GOAL);
+                setActiveGoal(type, score, now);
                 return;
             }
             type = NeedType.IDLE;
         }
 
-        if (type == NeedType.HUNGER && startEatingAction(now, score)) {
-            lastGoalScore = score;
-            return;
-        }
+        if (type == NeedType.HUNGER && startEatingAction(now, score)) return;
 
-        // First try a remembered dropped consumable. If none is known, hunger-specific
-        // world actions below try natural and stored food sources.
         ActionType collectionType = switch (type) {
             case HUNGER -> ActionType.COLLECT_FOOD;
             case THIRST -> ActionType.COLLECT_DRINK;
@@ -232,62 +211,52 @@ public class NpcBrain {
                     ? "Acquire nearby food to satisfy hunger"
                     : "Acquire nearby drinking supplies to satisfy thirst";
             if (npc.startAction(collection, now, reason)) {
-                currentActiveGoal = type;
-                lastGoalScore = score;
-                npc.agentState().setActiveGoal(new GoalIntent(goalIdFor(type), score, now));
-                npc.syncTracker.markDirty(SyncCategory.GOAL);
+                setActiveGoal(type, score, now);
                 return;
             }
         }
 
-        // Natural food acquisition uses remembered world knowledge. The action adapter
-        // revalidates the live block state before harvesting a remembered source.
         if (type == NeedType.HUNGER) {
             AgentAction berries = new AgentAction(npc.actorId(), ActionType.GATHER_BERRIES, null);
             if (npc.startAction(berries, now, "Gather food from a known ripe sweet-berry bush")) {
-                currentActiveGoal = NeedType.HUNGER;
-                lastGoalScore = score;
-                npc.agentState().setActiveGoal(new GoalIntent(GoalId.EAT, score, now));
-                npc.syncTracker.markDirty(SyncCategory.GOAL);
+                setActiveGoal(type, score, now);
                 return;
             }
-        }
-
-        if (type == NeedType.HUNGER) {
             AgentAction containerFood = new AgentAction(npc.actorId(), ActionType.TAKE_FOOD_FROM_CONTAINER, null);
             if (npc.startAction(containerFood, now, "Inspect a remembered container for food and take available stock")) {
-                currentActiveGoal = NeedType.HUNGER;
-                lastGoalScore = score;
-                npc.agentState().setActiveGoal(new GoalIntent(GoalId.EAT, score, now));
-                npc.syncTracker.markDirty(SyncCategory.GOAL);
+                setActiveGoal(type, score, now);
                 return;
             }
-
-            // No known source is currently actionable. Search with Minecraft navigation;
-            // world sensors keep updating knowledge while the agent moves.
             AgentAction search = new AgentAction(npc.actorId(), ActionType.SEARCH_FOR_FOOD, null);
             if (npc.startAction(search, now, "Search nearby for food sources and update world knowledge")) {
-                currentActiveGoal = NeedType.HUNGER;
-                lastGoalScore = score;
-                npc.agentState().setActiveGoal(new GoalIntent(GoalId.EAT, score, now));
-                npc.syncTracker.markDirty(SyncCategory.GOAL);
+                setActiveGoal(type, score, now);
                 return;
             }
         }
 
-        Behavior next = BehaviorRegistry.create(type);
-        if (next == null && type != NeedType.IDLE) {
+        ActionType behaviorType = switch (type) {
+            case THIRST -> ActionType.DRINK;
+            case SLEEP -> ActionType.SLEEP;
+            case SAFETY -> ActionType.DEFEND;
+            case IDLE -> ActionType.IDLE;
+            default -> null;
+        };
+        if (behaviorType == null) {
             type = NeedType.IDLE;
-            next = BehaviorRegistry.create(type);
+            behaviorType = ActionType.IDLE;
         }
+        AgentAction action = new AgentAction(npc.actorId(), behaviorType, null);
+        if (npc.startAction(action, now, "Execute the selected " + type.name().toLowerCase() + " goal")) {
+            setActiveGoal(type, score, now);
+        } else if (type != NeedType.IDLE) {
+            setActiveGoal(NeedType.IDLE, 5.0f, now);
+        }
+    }
 
+    private void setActiveGoal(NeedType type, float score, long now) {
         currentActiveGoal = type;
         lastGoalScore = score;
-        npc.agentState().setActiveGoal(new GoalIntent(
-                goalIdFor(type), score, npc.level().getGameTime()));
-        activeBehavior = next;
-
-        if (next != null) next.onStart(npc);
+        npc.agentState().setActiveGoal(new GoalIntent(goalIdFor(type), score, now));
         npc.syncTracker.markDirty(SyncCategory.GOAL);
     }
 
@@ -304,36 +273,23 @@ public class NpcBrain {
 
     private void updateActiveBehavior() {
         if (npc.hasRunningAction()) return;
-
-        if (activeBehavior == null) {
-            if (currentActiveGoal == NeedType.HUNGER && startEatingAction(npc.level().getGameTime(), lastGoalScore)) return;
-            activeBehavior = BehaviorRegistry.create(currentActiveGoal);
-            if (activeBehavior != null) activeBehavior.onStart(npc);
+        long now = npc.level().getGameTime();
+        if (currentActiveGoal == NeedType.HUNGER && startEatingAction(now, lastGoalScore)) return;
+        if (currentActiveGoal != NeedType.IDLE) {
+            if (currentActiveGoal == NeedType.HUNGER) hungerRetryAfterTick = now + 100L;
+            setActiveGoal(NeedType.IDLE, 5.0f, now);
         }
-
-        Behavior behavior = activeBehavior;
-        if (behavior == null) {
-            currentActiveGoal = NeedType.IDLE;
-            npc.agentState().setActiveGoal(new GoalIntent(GoalId.IDLE, 0.0f, npc.level().getGameTime()));
-            npc.syncTracker.markDirty(SyncCategory.GOAL);
-            return;
-        }
-
-        behavior.onUpdate(npc);
-        if (behavior != activeBehavior) return;
-
-        if (behavior.isFinished(npc) && currentActiveGoal != NeedType.IDLE) {
-            if (currentActiveGoal == NeedType.HUNGER) hungerRetryAfterTick = npc.level().getGameTime() + 100L;
-            startBehavior(NeedType.IDLE, 5.0f);
+        if (currentActiveGoal == NeedType.IDLE) {
+            AgentAction idle = new AgentAction(npc.actorId(), ActionType.IDLE, null);
+            if (npc.startAction(idle, now, "Continue ordinary idle life while no stronger goal is active")) {
+                setActiveGoal(NeedType.IDLE, 5.0f, now);
+            }
         }
     }
 
     public void stopActiveBehavior() {
         npc.stopActiveAction(npc.level().getGameTime(), "The active goal was explicitly stopped");
-        Behavior previous = activeBehavior;
-        activeBehavior = null;
         currentActiveGoal = NeedType.IDLE;
         npc.agentState().setActiveGoal(new GoalIntent(GoalId.IDLE, 0.0f, npc.level().getGameTime()));
-        if (previous != null) previous.onStop(npc);
     }
 }
