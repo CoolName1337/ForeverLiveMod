@@ -229,7 +229,9 @@ public class NpcBrain {
             return false;
         }
 
+        var openIdsBeforeExpiry = board.openOfferIds();
         var offers = board.openOffers(now);
+        if (!openIdsBeforeExpiry.equals(board.openOfferIds())) market.markChanged();
         if (offers.isEmpty()) return false;
         var resources = npc.resourceStore().snapshot();
         boolean hasWorthwhileOffer = offers.stream().anyMatch(offer ->
