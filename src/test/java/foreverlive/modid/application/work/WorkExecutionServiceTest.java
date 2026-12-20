@@ -53,6 +53,24 @@ class WorkExecutionServiceTest {
         assertEquals(3.0f, graph.find(issuer, worker, RelationshipType.RESPECT).orElseThrow().strength());
     }
 
+    @Test
+    void missingExecutorFailsTheContractInsteadOfLeavingItActive() {
+        ActorId issuer = ActorId.random();
+        ActorId worker = ActorId.random();
+        WorkOffer offer = new WorkOffer(WorkOfferId.random(), issuer, "action_unknown",
+                "Unknown task", "No platform adapter exists", ResourceBundle.empty(),
+                ResourceBundle.of(Map.of(new ResourceId("forever_live:coin"), 1L)), 0L, 100L);
+        WorkOfferBoard board = new WorkOfferBoard();
+        board.post(offer, 0L);
+        WorkExecutionService service = new WorkExecutionService(board, new WorkOfferEvaluator());
+        WorkAssignment assignment = service.accept(new AgentState(worker), offer,
+                new ResourceSnapshot(0L, ResourceBundle.empty()), 1L).orElseThrow();
+
+        assertFalse(service.start(assignment, new AgentActionDispatcher(), 2L));
+        assertEquals("FAILED", assignment.contract().status().name());
+        assertEquals(AgentAction.Status.FAILED, assignment.action().status());
+    }
+
     private static final class FakePort implements AgentActionPort {
         @Override public boolean canExecute(AgentAction action) { return true; }
         @Override public void start(AgentAction action) { }
