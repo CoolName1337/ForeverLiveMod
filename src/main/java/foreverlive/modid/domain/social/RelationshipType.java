@@ -2,6 +2,7 @@ package foreverlive.modid.domain.social;
 
 /** Independent kinds of social ties with stable persisted identifiers. */
 public enum RelationshipType {
+    FAMILIARITY("familiarity"),
     TRUST("trust"),
     AFFECTION("affection"),
     RESPECT("respect"),
