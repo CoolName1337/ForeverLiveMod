@@ -99,8 +99,8 @@ public final class ObservabilityDashboardScreen extends Screen {
             }
             return true;
         }
-        if (marketView && event.button() == 0 && mouseY >= 82) {
-            int index = (int) ((mouseY - 82) / 40);
+        if (marketView && event.button() == 0 && mouseY >= 118) {
+            int index = (int) ((mouseY - 118) / 40);
             var available = market.offers().stream().filter(o -> o.remainingSlots() > 0).toList();
             if (index >= 0 && index < available.size()) selectedOfferId = available.get(index).id();
             return true;
