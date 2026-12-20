@@ -14,7 +14,7 @@ import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Read-only client dashboard for live agent state, decisions, resources and journal events. */
+/** Developer dashboard for inspecting agents and intervening in the voluntary work market. */
 public final class ObservabilityDashboardScreen extends Screen {
     private static final Map<String, ObservabilityPayload.AgentData> AGENTS = new LinkedHashMap<>();
     private static final ArrayDeque<ObservabilityPayload.EventData> EVENTS = new ArrayDeque<>();
