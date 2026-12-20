@@ -7,6 +7,7 @@ public record PlanStep(String id,String desiredOutcome,String rationale,Set<Stri
   id=required(id,"id");desiredOutcome=required(desiredOutcome,"desiredOutcome");
   rationale=Objects.requireNonNullElse(rationale,"").trim();dependsOn=Set.copyOf(Objects.requireNonNull(dependsOn));
   if(dependsOn.contains(id))throw new IllegalArgumentException("Plan step cannot depend on itself");
+  if(dependsOn.size()>128)throw new IllegalArgumentException("A plan step cannot have more than 128 dependencies");
   Objects.requireNonNull(status);for(String dependency:dependsOn)required(dependency,"dependency");
  }
  public static PlanStep pending(String id,String outcome,String rationale,Set<String> dependencies){

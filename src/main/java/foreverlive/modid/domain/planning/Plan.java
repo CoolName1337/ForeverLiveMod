@@ -8,6 +8,7 @@ public record Plan(PlanId id,ActorId ownerId,ObjectiveId objectiveId,String rati
   Objects.requireNonNull(id);Objects.requireNonNull(ownerId);Objects.requireNonNull(objectiveId);
   rationale=Objects.requireNonNullElse(rationale,"").trim();Objects.requireNonNull(status);
   steps=List.copyOf(Objects.requireNonNull(steps));createdAt=Math.max(0L,createdAt);updatedAt=Math.max(createdAt,updatedAt);
+  if(steps.size()>128)throw new IllegalArgumentException("A plan cannot contain more than 128 steps");
   validateSteps(steps);
  }
  public static Plan draft(ActorId owner,ObjectiveId objective,String rationale,List<PlanStep> steps,long now){

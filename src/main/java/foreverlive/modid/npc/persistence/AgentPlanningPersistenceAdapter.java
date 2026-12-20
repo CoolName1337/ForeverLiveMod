@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Set;
 /** Minecraft serialization boundary for an agent's private objectives and candidate plans. */
 public final class AgentPlanningPersistenceAdapter {
- private static final int MAX_OBJECTIVES=64,MAX_PLANS=64,MAX_STEPS_PER_PLAN=32,MAX_DEPENDENCIES_PER_STEP=32;
+ private static final int MAX_OBJECTIVES=64,MAX_PLANS=64,MAX_STEPS_PER_PLAN=128,MAX_DEPENDENCIES_PER_STEP=128;
  public void save(AgentState state,ValueOutput out){
   List<Objective> objectives=state.objectives().all().stream().limit(MAX_OBJECTIVES).toList();
   out.putInt("planning_objective_count",objectives.size());
