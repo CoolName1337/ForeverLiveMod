@@ -130,6 +130,7 @@ public final class SocializeActionPort implements AgentActionPort {
                                 foreverlive.modid.domain.social.SocialHistory history,
                                 long now) {
         double score = 0.0;
+        score += strength(graph, npc, candidate, RelationshipType.FAMILIARITY) * 0.2;
         score += strength(graph, npc, candidate, RelationshipType.TRUST) * 0.7;
         score += strength(graph, npc, candidate, RelationshipType.AFFECTION);
         score += strength(graph, npc, candidate, RelationshipType.RESPECT) * 0.5;
