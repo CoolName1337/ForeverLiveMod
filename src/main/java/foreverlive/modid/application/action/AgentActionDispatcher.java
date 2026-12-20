@@ -7,10 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-/**
- * Application boundary between domain action lifecycles and platform executors.
- * The dispatcher routes work but never decides which goal an agent should pursue.
- */
+/** Routes an already selected domain action to its platform executor. */
 public final class AgentActionDispatcher {
     private final Map<ActionType, AgentActionPort> ports = new LinkedHashMap<>();
 
@@ -42,18 +39,18 @@ public final class AgentActionDispatcher {
         }
     }
 
-    public void tick(AgentAction action) {
+    public void tick(AgentAction action, long now) {
         AgentActionPort port = requireRunningPort(action);
         try {
             port.tick(action);
         } catch (RuntimeException exception) {
             port.stop(action, "Executor tick failed");
-            action.fail(Math.max(action.startedAt(), action.startedAt()), 
-                    "Executor tick failed: " + safeMessage(exception));
+            action.fail(now, "Executor tick failed: " + safeMessage(exception));
             throw exception;
         }
     }
 
+    /** Called by an adapter only after it has observed the actual in-world result. */
     public void complete(AgentAction action, long now, String reason) {
         requireRunningPort(action);
         action.complete(now, reason);
