@@ -52,6 +52,15 @@ public final class AgentAction {
 
     public void complete(long now, String reason) { finish(now, Status.COMPLETED, reason); }
     public void fail(long now, String reason) { finish(now, Status.FAILED, reason); }
+
+    /** Rejects an action before execution when no compatible platform executor is available. */
+    public void reject(long now, String reason) {
+        if (status != Status.REQUESTED) throw new IllegalStateException("Only a requested action can be rejected");
+        if (now < 0L) throw new IllegalArgumentException("now must not be negative");
+        status = Status.FAILED;
+        finishedAt = now;
+        explanation = requireText(reason);
+    }
     public void cancel(long now, String reason) { finish(now, Status.CANCELLED, reason); }
 
     private void finish(long now, Status result, String reason) {
