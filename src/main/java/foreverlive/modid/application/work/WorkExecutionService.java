@@ -5,6 +5,7 @@ import foreverlive.modid.domain.action.AgentAction;
 import foreverlive.modid.application.action.AgentActionRuntime;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.economy.resource.ResourceSnapshot;
+import foreverlive.modid.domain.economy.resource.ResourceStore;
 import foreverlive.modid.domain.economy.work.WorkContract;
 import foreverlive.modid.domain.economy.work.WorkOffer;
 import foreverlive.modid.domain.economy.work.WorkOfferBoard;
@@ -17,7 +18,7 @@ import foreverlive.modid.domain.social.SocialInteractionPolicy;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Coordinates voluntary offer acceptance, contracts, executable actions, and social evidence. */
+/** Coordinates voluntary offer acceptance, resource-backed contracts, actions, and social evidence. */
 public final class WorkExecutionService {
     private final WorkOfferBoard board;
     private final WorkOfferEvaluator evaluator;
@@ -32,7 +33,10 @@ public final class WorkExecutionService {
         return evaluator.evaluate(agent, offer, resources, hasActiveContract);
     }
 
-    /** Empty means the agent declined, lacked materials, or the offer was already claimed/expired. */
+    /**
+     * Lightweight domain-only acceptance retained for pure policy tests and simulations.
+     * Game adapters should use {@link #acceptBacked} so materials and payment are reserved.
+     */
     public Optional<WorkAssignment> accept(
             AgentState agent, WorkOffer offer, ResourceSnapshot resources, long now) {
         Objects.requireNonNull(agent, "agent");
@@ -41,12 +45,52 @@ public final class WorkExecutionService {
         if (!evaluator.evaluate(agent, offer, resources, committed).acceptable()) return Optional.empty();
 
         Optional<WorkContract> accepted = board.tryAccept(offer.id(), agent.id(), now);
-        if (accepted.isEmpty()) return Optional.empty();
+        return accepted.map(contract -> assignment(contract));
+    }
+
+    /**
+     * Accepts an offer only after the worker's input materials and issuer's promised
+     * reward have been physically reserved. The reservation is rolled back if the
+     * contract cannot be created. This is the required path for in-world trading.
+     */
+    public Optional<WorkAssignment> acceptBacked(
+            AgentState agent,
+            WorkOffer offer,
+            ResourceStore workerStore,
+            ResourceStore issuerStore,
+            long now
+    ) {
+        Objects.requireNonNull(agent, "agent");
+        Objects.requireNonNull(offer, "offer");
+        Objects.requireNonNull(workerStore, "workerStore");
+        Objects.requireNonNull(issuerStore, "issuerStore");
+
+        boolean committed = board.contractsFor(agent.id()).stream().anyMatch(WorkContract::isActive);
+        ResourceSnapshot workerSnapshot = workerStore.snapshot();
+        if (!evaluator.evaluate(agent, offer, workerSnapshot, committed).acceptable()) return Optional.empty();
+
+        if (!workerStore.tryConsume(offer.requiredMaterials())) return Optional.empty();
+        if (!issuerStore.tryConsume(offer.reward())) {
+            restoreOrThrow(workerStore, offer.requiredMaterials(),
+                    "Worker materials could not be restored after issuer failed to fund the offer");
+            return Optional.empty();
+        }
+
+        Optional<WorkContract> accepted;
+        try {
+            accepted = board.tryAccept(offer.id(), agent.id(), now);
+        } catch (RuntimeException exception) {
+            rollbackReservations(workerStore, issuerStore, offer);
+            throw exception;
+        }
+        if (accepted.isEmpty()) {
+            rollbackReservations(workerStore, issuerStore, offer);
+            return Optional.empty();
+        }
 
         WorkContract contract = accepted.get();
-        // taskType is the stable ActionType id (for example, action_woodcut).
-        AgentAction action = new AgentAction(agent.id(), new ActionType(offer.taskType()), contract.id());
-        return Optional.of(new WorkAssignment(contract, action));
+        return Optional.of(new WorkAssignment(contract, createAction(contract),
+                new WorkAssignment.Escrow(issuerStore, workerStore, offer.reward())));
     }
 
     /** Starts the accepted contract through the executor registered for its ActionType. */
@@ -67,8 +111,7 @@ public final class WorkExecutionService {
                     assignment.action().reject(now, "No compatible action executor is available");
                 }
                 if (assignment.action().status() == AgentAction.Status.FAILED) {
-                    assignment.contract().fail(assignment.action().actorId(), now,
-                            assignment.action().explanation());
+                    failContractAndRefund(assignment, now, assignment.action().explanation());
                 }
             }
             return started;
@@ -78,8 +121,7 @@ public final class WorkExecutionService {
                     assignment.action().reject(now, "Action executor failed before accepting the action");
                 }
                 if (assignment.action().status() == AgentAction.Status.FAILED) {
-                    assignment.contract().fail(assignment.action().actorId(), now,
-                            assignment.action().explanation());
+                    failContractAndRefund(assignment, now, assignment.action().explanation());
                 }
             }
             throw exception;
@@ -96,8 +138,9 @@ public final class WorkExecutionService {
         if (action.status() != AgentAction.Status.COMPLETED) {
             throw new IllegalStateException("Work action must be completed by its executor before contract completion");
         }
+        // If the worker has no room, keep the contract active and retry settlement later.
+        if (assignment.escrow() != null) assignment.escrow().settle();
         contract.complete(action.actorId(), now, outcome);
-        // The issuer is the observer: the worker's fulfilled promise becomes social evidence.
         SocialInteractionPolicy.apply(new SocialInteractionEvent(
                 contract.issuerId(), contract.workerId(), SocialInteractionEvent.Kind.COOPERATED, now),
                 relationships);
@@ -111,6 +154,32 @@ public final class WorkExecutionService {
         if (action.status() != AgentAction.Status.FAILED) {
             throw new IllegalStateException("Work action must report failure before the contract is failed");
         }
-        contract.fail(action.actorId(), now, reason);
+        failContractAndRefund(assignment, now, reason);
+    }
+
+    private static WorkAssignment assignment(WorkContract contract) {
+        return new WorkAssignment(contract, createAction(contract));
+    }
+
+    private static AgentAction createAction(WorkContract contract) {
+        // taskType is the stable ActionType id (for example, action_woodcut).
+        return new AgentAction(contract.workerId(),
+                new ActionType(contract.offer().taskType()), contract.id());
+    }
+
+    private static void failContractAndRefund(WorkAssignment assignment, long now, String reason) {
+        if (assignment.escrow() != null) assignment.escrow().refund();
+        assignment.contract().fail(assignment.action().actorId(), now, reason);
+    }
+
+    private static void rollbackReservations(ResourceStore worker, ResourceStore issuer, WorkOffer offer) {
+        restoreOrThrow(issuer, offer.reward(), "Could not roll back an offer reward reservation");
+        restoreOrThrow(worker, offer.requiredMaterials(), "Could not roll back worker material reservation");
+    }
+
+    private static void restoreOrThrow(ResourceStore store,
+                                       foreverlive.modid.domain.economy.resource.ResourceBundle goods,
+                                       String message) {
+        if (!goods.isEmpty() && !store.tryStore(goods)) throw new IllegalStateException(message);
     }
 }
