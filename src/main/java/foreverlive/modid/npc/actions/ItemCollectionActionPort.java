@@ -119,6 +119,7 @@ public final class ItemCollectionActionPort implements AgentActionPort {
         target.getItem().shrink(inserted);
         if (target.getItem().isEmpty()) target.discard();
         npc.getInventory().setChanged();
+        npc.resourceStore().snapshot();
 
         String category = collectFood ? "food" : "drink";
         dispatcher.complete(activeAction, now,
