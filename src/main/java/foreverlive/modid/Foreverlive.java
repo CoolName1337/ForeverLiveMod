@@ -8,6 +8,7 @@ import foreverlive.modid.S2C.ObservabilityPayload;
 import foreverlive.modid.S2C.ObservabilityRequestPayload;
 import foreverlive.modid.S2C.ObservabilitySyncManager;
 import foreverlive.modid.S2C.WorkMarketPayload;
+import foreverlive.modid.S2C.WorkMarketAssignPayload;
 import foreverlive.modid.npc.SyncCategory;
 import foreverlive.modid.config.ModConfig;
 import foreverlive.modid.entities.NpcEntity;
@@ -61,9 +62,26 @@ public class Foreverlive implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(ObservabilityPayload.ID, ObservabilityPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(WorkMarketPayload.ID, WorkMarketPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(ObservabilityRequestPayload.ID, ObservabilityRequestPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(WorkMarketAssignPayload.ID, WorkMarketAssignPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(ObservabilityRequestPayload.ID,
 				(payload, context) -> context.server().execute(() ->
 						ObservabilitySyncManager.request(context.player(), payload)));
+		ServerPlayNetworking.registerGlobalReceiver(WorkMarketAssignPayload.ID, (payload, context) ->
+				context.server().execute(() -> {
+					if (!(context.player().level() instanceof net.minecraft.server.level.ServerLevel level)) return;
+					try {
+						var workerId = foreverlive.modid.domain.shared.ActorId.parse(payload.workerId());
+						for (var entity : level.getAllEntities()) {
+							if (entity instanceof NpcEntity npc && npc.isAlive() && npc.actorId().equals(workerId)) {
+								npc.brain.considerSpecificOffer(payload.offerId());
+								break;
+							}
+						}
+					} catch (IllegalArgumentException ignored) {
+						LOGGER.warn("Ignored invalid work-market assignment request from {}",
+								context.player().getName().getString());
+					}
+				}));
 
 		ServerTickEvents.END_SERVER_TICK.register(world -> {
 			if (world.getTickCount() % 5 == 0) {
