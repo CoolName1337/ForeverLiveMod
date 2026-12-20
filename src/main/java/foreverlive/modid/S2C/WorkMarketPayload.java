@@ -14,12 +14,9 @@ import net.minecraft.server.level.ServerLevel;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/** Bounded read model for the world work market; contains no mutable domain objects. */
-public record WorkMarketPayload(
-        List<ProjectData> projects,
-        List<OfferData> offers,
-        List<ContractData> contracts
-) implements CustomPacketPayload {
+/** Bounded read model for Job Board developer inspection; contains no mutable domain objects. */
+public record WorkMarketPayload(List<ProjectData> projects, List<OfferData> offers,
+                                List<ContractData> contracts) implements CustomPacketPayload {
     private static final int MAX_ENTRIES = 64;
     private static final int MAX_TEXT = 256;
 
@@ -30,10 +27,8 @@ public record WorkMarketPayload(
                 writeList(buf, value.projects(), ProjectData.CODEC);
                 writeList(buf, value.offers(), OfferData.CODEC);
                 writeList(buf, value.contracts(), ContractData.CODEC);
-            }, buf -> new WorkMarketPayload(
-                    readList(buf, ProjectData.CODEC),
-                    readList(buf, OfferData.CODEC),
-                    readList(buf, ContractData.CODEC)));
+            }, buf -> new WorkMarketPayload(readList(buf, ProjectData.CODEC),
+                    readList(buf, OfferData.CODEC), readList(buf, ContractData.CODEC)));
 
     public WorkMarketPayload {
         projects = List.copyOf(projects);
@@ -43,9 +38,7 @@ public record WorkMarketPayload(
             throw new IllegalArgumentException("Work market payload exceeds limits");
     }
 
-    public static WorkMarketPayload empty() {
-        return new WorkMarketPayload(List.of(), List.of(), List.of());
-    }
+    public static WorkMarketPayload empty() { return new WorkMarketPayload(List.of(), List.of(), List.of()); }
 
     public static WorkMarketPayload snapshot(ServerLevel level) {
         var market = WorkMarketSavedData.get(level).board();
@@ -53,6 +46,9 @@ public record WorkMarketPayload(
                 .map(project -> new ProjectData(project.id().value().toString(), project.founderId().toString(),
                         project.title(), project.description(), project.status().name(),
                         bundle(project.target()), bundle(project.deliveredBundle()),
+                        project.contributions().entrySet().stream()
+                                .map(entry -> new ContributionData(entry.getKey().toString(), bundle(entry.getValue())))
+                                .toList(),
                         project.createdAt(), project.finishedAt()))
                 .limit(MAX_ENTRIES).toList();
         var offers = market.allOffers().stream()
@@ -78,16 +74,25 @@ public record WorkMarketPayload(
                 .collect(Collectors.joining(", "));
     }
 
+    public record ContributionData(String actorId, String goods) {
+        static final StreamCodec<RegistryFriendlyByteBuf, ContributionData> CODEC = StreamCodec.of(
+                (b, v) -> { write(b, v.actorId()); write(b, v.goods()); },
+                b -> new ContributionData(read(b), read(b)));
+    }
+
     public record ProjectData(String id, String founder, String title, String description, String status,
-                              String target, String delivered, long createdAt, long finishedAt) {
+                              String target, String delivered, List<ContributionData> contributors,
+                              long createdAt, long finishedAt) {
         static final StreamCodec<RegistryFriendlyByteBuf, ProjectData> CODEC = StreamCodec.of(
                 (b, v) -> {
                     write(b, v.id()); write(b, v.founder()); write(b, v.title()); write(b, v.description());
                     write(b, v.status()); write(b, v.target()); write(b, v.delivered());
+                    writeList(b, v.contributors(), ContributionData.CODEC);
                     b.writeLong(v.createdAt()); b.writeLong(v.finishedAt());
                 },
                 b -> new ProjectData(read(b), read(b), read(b), read(b), read(b), read(b), read(b),
-                        b.readLong(), b.readLong()));
+                        readList(b, ContributionData.CODEC), b.readLong(), b.readLong()));
+        public ProjectData { contributors = List.copyOf(contributors); }
     }
 
     public record OfferData(String id, String issuer, String task, String title, String description,
@@ -119,10 +124,7 @@ public record WorkMarketPayload(
         String safe = value == null ? "" : value;
         buf.writeUtf(safe.length() <= MAX_TEXT ? safe : safe.substring(0, MAX_TEXT), MAX_TEXT);
     }
-
-    private static String read(RegistryFriendlyByteBuf buf) {
-        return buf.readUtf(MAX_TEXT);
-    }
+    private static String read(RegistryFriendlyByteBuf buf) { return buf.readUtf(MAX_TEXT); }
 
     private static <T> void writeList(RegistryFriendlyByteBuf buf, List<T> values,
                                       StreamCodec<RegistryFriendlyByteBuf, T> codec) {
@@ -130,7 +132,6 @@ public record WorkMarketPayload(
         buf.writeVarInt(values.size());
         values.forEach(value -> codec.encode(buf, value));
     }
-
     private static <T> List<T> readList(RegistryFriendlyByteBuf buf,
                                         StreamCodec<RegistryFriendlyByteBuf, T> codec) {
         int size = buf.readVarInt();
@@ -139,6 +140,5 @@ public record WorkMarketPayload(
         for (int i = 0; i < size; i++) values.add(codec.decode(buf));
         return List.copyOf(values);
     }
-
     @Override public Type<? extends CustomPacketPayload> type() { return ID; }
 }
