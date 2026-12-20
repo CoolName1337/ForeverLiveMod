@@ -60,5 +60,6 @@ public final class BehaviorActionPort implements AgentActionPort {
         Behavior behavior = activeBehavior;
         activeBehavior = null;
         if (behavior != null) behavior.onStop(npc);
+        npc.getNavigation().stop();
     }
 }

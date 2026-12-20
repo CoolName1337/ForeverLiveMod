@@ -115,7 +115,7 @@ public class NpcBrain {
                     evaluation.currentGoalScore(),
                     DecisionTrace.Outcome.ALREADY_ACTIVE,
                     evaluation.candidates(),
-                    "The highest-scoring goal is already active; no behavior transition was needed"
+                    "The highest-scoring goal is already active; no action transition was needed"
             );
             return;
         }
@@ -135,8 +135,8 @@ public class NpcBrain {
                     DecisionTrace.Outcome.APPLIED,
                     evaluation.candidates(),
                     activeAfter.equals(evaluation.bestGoalId())
-                            ? "The preferred goal passed the replacement policy and its behavior was started"
-                            : "The preferred goal passed arbitration, but no matching behavior was available; the adapter fell back to idle"
+                            ? "The preferred goal passed the replacement policy and its action was started"
+                            : "The preferred goal passed arbitration, but no executable action was available; the adapter fell back to idle"
             );
         } else {
             lastDecisionTrace = new DecisionTrace(
@@ -148,7 +148,7 @@ public class NpcBrain {
                     evaluation.currentGoalScore(),
                     DecisionTrace.Outcome.HELD_BY_HYSTERESIS,
                     evaluation.candidates(),
-                    "The preferred goal did not exceed the incumbent score by the required hysteresis margin; the current behavior was retained"
+                    "The preferred goal did not exceed the incumbent score by the required hysteresis margin; the current action was retained"
             );
         }
     }
