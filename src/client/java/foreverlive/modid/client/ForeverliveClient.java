@@ -44,7 +44,7 @@ public class ForeverliveClient implements ClientModInitializer {
             if (useKeyDown && !useKeyWasDown && client.screen == null
                     && client.hitResult instanceof EntityHitResult hit
                     && hit.getEntity() instanceof NpcEntity) {
-                client.setScreen(new ObservabilityDashboardScreen());
+                client.setScreen(new ObservabilityDashboardScreen(((NpcEntity) hit.getEntity()).actorId().toString()));
             }
             useKeyWasDown = useKeyDown;
         });
@@ -52,6 +52,10 @@ public class ForeverliveClient implements ClientModInitializer {
         // Client-only command; it opens diagnostics but cannot issue NPC behavior commands.
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
                 dispatcher.register(ClientCommands.literal("foreverlive")
+                        .then(ClientCommands.literal("jobboard").executes(context -> {
+                            Minecraft.getInstance().setScreen(new ObservabilityDashboardScreen());
+                            return 1;
+                        }))
                         .then(ClientCommands.literal("dashboard").executes(context -> {
                             Minecraft.getInstance().setScreen(new ObservabilityDashboardScreen());
                             return 1;
