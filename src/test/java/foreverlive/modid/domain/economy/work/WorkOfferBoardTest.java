@@ -94,8 +94,15 @@ class WorkOfferBoardTest {
         WorkContract completed = original.tryAccept(single.id(), ActorId.random(), 2L).orElseThrow();
         completed.complete(completed.workerId(), 3L, "Delivered");
 
+        WorkContract restoredActive = WorkContract.restore(active.id(), active.offer(), active.workerId(),
+                active.acceptedAt(), active.status(), active.finishedAt(), active.outcome(),
+                active.materialsReleased());
+        WorkContract restoredCompleted = WorkContract.restore(completed.id(), completed.offer(), completed.workerId(),
+                completed.acceptedAt(), completed.status(), completed.finishedAt(), completed.outcome(),
+                completed.materialsReleased());
         WorkOfferBoard restored = new WorkOfferBoard();
-        restored.restoreSnapshot(original.allOffers(), original.contracts(), original.openOfferIds());
+        restored.restoreSnapshot(original.allOffers(), java.util.List.of(restoredActive, restoredCompleted),
+                original.openOfferIds());
 
         assertEquals(WorkContract.Status.ACTIVE, restored.findContract(active.id()).orElseThrow().status());
         assertTrue(restored.findContract(active.id()).orElseThrow().materialsReleased());
