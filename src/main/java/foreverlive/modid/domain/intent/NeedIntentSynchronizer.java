@@ -7,9 +7,13 @@ import foreverlive.modid.domain.agent.NeedState;
 import java.util.List;
 import java.util.Objects;
 
-/** Turns unmet needs into durable motivations without selecting or executing goals. */
+/**
+ * Turns unmet needs into durable motivations without selecting or executing goals.
+ * Activation and release thresholds intentionally differ to prevent motivational chatter.
+ */
 public final class NeedIntentSynchronizer {
     private static final long DEFAULT_LIFETIME = 24_000L;
+    private static final float RELEASE_HYSTERESIS = 8.0f;
     private static final List<NeedId> TRACKED = List.of(
             NeedId.HUNGER, NeedId.THIRST, NeedId.SLEEP, NeedId.POOP,
             NeedId.SAFETY, NeedId.SOCIAL, NeedId.EXPLORE);
@@ -22,11 +26,13 @@ public final class NeedIntentSynchronizer {
             if (need == null) continue;
             String kind = "need:" + needId.value();
             String outcome = "satisfy:" + needId.value();
-            boolean unmet = 100.0f - need.getValue() >= need.getThreshold();
             var existing = agent.intents().all().stream()
                     .filter(intent -> intent.kind().equals(kind) && intent.desiredOutcome().equals(outcome))
                     .filter(intent -> !intent.status().isTerminal())
                     .findFirst();
+            float deficit = 100.0f - need.getValue();
+            float releaseThreshold = Math.max(0.0f, need.getThreshold() - RELEASE_HYSTERESIS);
+            boolean unmet = deficit >= (existing.isPresent() ? releaseThreshold : need.getThreshold());
             if (!unmet) {
                 existing.ifPresent(intent -> agent.intents().transition(intent.id(), IntentStatus.COMPLETED, now));
             } else {

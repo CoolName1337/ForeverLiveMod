@@ -20,6 +20,21 @@ class NeedIntentSynchronizerTest {
         assertEquals(20, agent.intents().all().getFirst().updatedAt());
     }
 
+    @Test void activeIntentUsesLowerReleaseThresholdToAvoidChatter() {
+        AgentState agent = agent();
+        NeedIntentSynchronizer synchronizer = new NeedIntentSynchronizer();
+        synchronizer.synchronize(agent, 10);
+        Intent intent = agent.intents().all().getFirst();
+
+        agent.getNeed(NeedId.HUNGER).setValue(65); // deficit 35: below activation, above release
+        synchronizer.synchronize(agent, 20);
+        assertEquals(IntentStatus.ACTIVE, agent.intents().find(intent.id()).orElseThrow().status());
+
+        agent.getNeed(NeedId.HUNGER).setValue(69); // deficit 31: below release
+        synchronizer.synchronize(agent, 30);
+        assertEquals(IntentStatus.COMPLETED, agent.intents().find(intent.id()).orElseThrow().status());
+    }
+
     @Test void satisfyingNeedCompletesIntentAndLaterRecurrenceCreatesNewOne() {
         AgentState agent = agent();
         NeedIntentSynchronizer synchronizer = new NeedIntentSynchronizer();
