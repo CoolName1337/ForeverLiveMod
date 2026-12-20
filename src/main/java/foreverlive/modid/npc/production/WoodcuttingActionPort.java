@@ -33,7 +33,7 @@ public final class WoodcuttingActionPort implements AgentActionPort {
     public void start(AgentAction action) {
         if (!canStart(action)) throw new IllegalStateException("NPC cannot start this woodcutting action");
         activeAction = action;
-        npc.startWoodcutting(
+        npc.startWoodcutting(action,
                 () -> {
                     if (activeAction == action && action.status() == AgentAction.Status.RUNNING) {
                         activeAction = null;
@@ -51,7 +51,7 @@ public final class WoodcuttingActionPort implements AgentActionPort {
     @Override
     public void tick(AgentAction action) {
         if (activeAction != action) return;
-        npc.tickWoodcuttingProcess();
+        npc.tickWoodcuttingProcess(action);
         if (activeAction == action && !npc.isWoodcuttingActive()) {
             activeAction = null;
             dispatcher.fail(action, npc.level().getGameTime(), "Woodcutting process stopped before reporting completion");
@@ -62,7 +62,7 @@ public final class WoodcuttingActionPort implements AgentActionPort {
     public void stop(AgentAction action, String reason) {
         if (activeAction == action) {
             activeAction = null;
-            npc.stopWoodcutting();
+            npc.stopWoodcutting(action);
         }
     }
 

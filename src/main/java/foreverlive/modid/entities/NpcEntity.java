@@ -145,8 +145,12 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         return resourceStore;
     }
 
-    /** Starts the woodcutting executor and reports its observed terminal result. */
-    public void startWoodcutting(Runnable onCompleted, Consumer<String> onFailed) {
+    /** Starts woodcutting only for the currently dispatched WOODCUT action. */
+    public void startWoodcutting(AgentAction action, Runnable onCompleted, Consumer<String> onFailed) {
+        if (action == null || action.status() != AgentAction.Status.RUNNING
+                || !ActionType.WOODCUT.equals(action.type()) || !actorId().equals(action.actorId())) {
+            throw new IllegalStateException("Woodcutting requires this NPC's running WOODCUT action");
+        }
         woodcuttingProcess.start(onCompleted, onFailed);
     }
 
@@ -155,8 +159,9 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     }
 
     /** Ticked only by the registered WOODCUT action executor. */
-    public void tickWoodcuttingProcess() {
-        woodcuttingProcess.tick();
+    public void tickWoodcuttingProcess(AgentAction action) {
+        if (activeRuntimeAction == action && action.status() == AgentAction.Status.RUNNING
+                && ActionType.WOODCUT.equals(action.type())) woodcuttingProcess.tick();
     }
 
     public boolean startAction(AgentAction action, long now, String reason) {
@@ -238,8 +243,9 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         if (action != null) cancel(action, now, reason);
     }
 
-    public void stopWoodcutting() {
-        woodcuttingProcess.stop();
+    public void stopWoodcutting(AgentAction action) {
+        if (action != null && ActionType.WOODCUT.equals(action.type())
+                && actorId().equals(action.actorId())) woodcuttingProcess.stop();
     }
 
     public float getNeedThreshold(NeedType type){
