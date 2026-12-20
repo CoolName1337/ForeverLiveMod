@@ -50,6 +50,8 @@ public final class WoodcuttingActionPort implements AgentActionPort {
 
     @Override
     public void tick(AgentAction action) {
+        if (activeAction != action) return;
+        npc.tickWoodcuttingProcess();
         if (activeAction == action && !npc.isWoodcuttingActive()) {
             activeAction = null;
             dispatcher.fail(action, npc.level().getGameTime(), "Woodcutting process stopped before reporting completion");

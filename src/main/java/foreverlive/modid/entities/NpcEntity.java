@@ -145,11 +145,6 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         return resourceStore;
     }
 
-    /** Starts an explicitly assigned legacy woodcutting process. */
-    public void startWoodcutting() {
-        woodcuttingProcess.start();
-    }
-
     /** Starts the woodcutting executor and reports its observed terminal result. */
     public void startWoodcutting(Runnable onCompleted, Consumer<String> onFailed) {
         woodcuttingProcess.start(onCompleted, onFailed);
@@ -157,6 +152,11 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
 
     public boolean isWoodcuttingActive() {
         return woodcuttingProcess.isActive();
+    }
+
+    /** Ticked only by the registered WOODCUT action executor. */
+    public void tickWoodcuttingProcess() {
+        woodcuttingProcess.tick();
     }
 
     public boolean startAction(AgentAction action, long now, String reason) {
@@ -453,7 +453,6 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
             lastObservedDecisionTrace = decision;
         }
 
-        this.woodcuttingProcess.tick();
         this.tickRuntimeAction(gameTime);
 
         if(isPhase(200)){
