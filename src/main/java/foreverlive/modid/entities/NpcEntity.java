@@ -78,6 +78,8 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     private final AgentActionDispatcher actionDispatcher = new AgentActionDispatcher();
     private final WoodcuttingActionPort woodcuttingActionPort = new WoodcuttingActionPort(this, actionDispatcher);
     private final ExplorationActionPort explorationActionPort = new ExplorationActionPort(this, actionDispatcher);
+    private final ExplorationActionPort foodSearchActionPort =
+            new ExplorationActionPort(this, actionDispatcher, ActionType.SEARCH_FOR_FOOD);
     private final SocializeActionPort socializeActionPort = new SocializeActionPort(this, actionDispatcher);
     private final ItemCollectionActionPort foodCollectionActionPort =
             new ItemCollectionActionPort(this, actionDispatcher, ActionType.COLLECT_FOOD, true);
@@ -92,6 +94,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     {
         actionDispatcher.register(ActionType.WOODCUT, woodcuttingActionPort);
         actionDispatcher.register(ActionType.EXPLORE, explorationActionPort);
+        actionDispatcher.register(ActionType.SEARCH_FOR_FOOD, foodSearchActionPort);
         actionDispatcher.register(ActionType.SOCIALIZE, socializeActionPort);
         actionDispatcher.register(ActionType.COLLECT_FOOD, foodCollectionActionPort);
         actionDispatcher.register(ActionType.COLLECT_DRINK, drinkCollectionActionPort);

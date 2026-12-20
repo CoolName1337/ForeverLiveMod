@@ -23,6 +23,7 @@ public final class ExplorationActionPort implements AgentActionPort {
     private static final long REPLAN_DELAY_TICKS = 20L;
 
     private final NpcEntity npc;
+    private final ActionType actionType;
     private final AgentActionDispatcher dispatcher;
     private AgentAction activeAction;
     private BlockPos target;
@@ -31,14 +32,19 @@ public final class ExplorationActionPort implements AgentActionPort {
     private int replans;
 
     public ExplorationActionPort(NpcEntity npc, AgentActionDispatcher dispatcher) {
+        this(npc, dispatcher, ActionType.EXPLORE);
+    }
+
+    public ExplorationActionPort(NpcEntity npc, AgentActionDispatcher dispatcher, ActionType actionType) {
         this.npc = Objects.requireNonNull(npc, "npc");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
+        this.actionType = Objects.requireNonNull(actionType, "actionType");
     }
 
     @Override
     public boolean canExecute(AgentAction action) {
         return action != null
-                && ActionType.EXPLORE.equals(action.type())
+                && actionType.equals(action.type())
                 && npc.actorId().equals(action.actorId())
                 && activeAction == null
                 && !npc.level().isClientSide()

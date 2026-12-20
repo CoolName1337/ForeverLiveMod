@@ -262,6 +262,17 @@ public class NpcBrain {
                 npc.syncTracker.markDirty(SyncCategory.GOAL);
                 return;
             }
+
+            // No known source is currently actionable. Search with Minecraft navigation;
+            // world sensors keep updating knowledge while the agent moves.
+            AgentAction search = new AgentAction(npc.actorId(), ActionType.SEARCH_FOR_FOOD, null);
+            if (npc.startAction(search, now, "Search nearby for food sources and update world knowledge")) {
+                currentActiveGoal = NeedType.HUNGER;
+                lastGoalScore = score;
+                npc.agentState().setActiveGoal(new GoalIntent(GoalId.EAT, score, now));
+                npc.syncTracker.markDirty(SyncCategory.GOAL);
+                return;
+            }
         }
 
         Behavior next = BehaviorRegistry.create(type);
