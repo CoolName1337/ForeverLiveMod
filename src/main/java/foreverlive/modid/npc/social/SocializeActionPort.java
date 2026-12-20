@@ -5,6 +5,8 @@ import foreverlive.modid.application.action.AgentActionPort;
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
 import foreverlive.modid.domain.social.RelationshipType;
+import foreverlive.modid.domain.social.SocialInteractionEvent;
+import foreverlive.modid.domain.social.SocialRelation;
 import foreverlive.modid.entities.NpcEntity;
 import net.minecraft.server.level.ServerLevel;
 
@@ -12,8 +14,8 @@ import java.util.Comparator;
 import java.util.Objects;
 
 /**
- * A small, observable social encounter: approach a non-hostile NPC, face them,
- * spend time nearby, then persist the conversation as a directed social fact.
+ * A small, observable social encounter: approach a suitable NPC, face them,
+ * spend time nearby, then persist the conversation as directed social facts.
  * Vanilla navigation owns movement; the adapter owns only interaction timing.
  */
 public final class SocializeActionPort implements AgentActionPort {
@@ -22,6 +24,7 @@ public final class SocializeActionPort implements AgentActionPort {
     private static final long TIMEOUT_TICKS = 600L;
     private static final int CONVERSATION_TICKS = 80;
     private static final int MAX_REPLANS = 3;
+    private static final long REPEAT_PARTNER_COOLDOWN = 1_200L;
 
     private final NpcEntity npc;
     private final AgentActionDispatcher dispatcher;
@@ -103,27 +106,65 @@ public final class SocializeActionPort implements AgentActionPort {
 
     private NpcEntity findTarget() {
         if (!(npc.level() instanceof ServerLevel serverLevel)) return null;
-        var graph = RelationshipGraphSavedData.get(serverLevel.getServer()).graph();
+        var socialData = RelationshipGraphSavedData.get(serverLevel.getServer());
+        var graph = socialData.graph();
+        long now = serverLevel.getGameTime();
         return npc.level().getEntitiesOfClass(
                         NpcEntity.class,
                         npc.getBoundingBox().inflate(SEARCH_RADIUS),
                         candidate -> candidate != npc && candidate.isAlive() && !candidate.hasRunningAction()
                                 && isSociallySafe(candidate, graph))
                 .stream()
-                .min(Comparator.comparingDouble(npc::distanceToSqr))
+                .min(Comparator.comparingDouble(candidate ->
+                        -partnerScore(candidate, graph, socialData.history(), now)))
                 .orElse(null);
+    }
+
+    /**
+     * Prefer safe, mutually positive and not recently repeated encounters.
+     * Distance is only a tie-breaker; the nearest NPC is not automatically
+     * the most socially relevant partner.
+     */
+    private double partnerScore(NpcEntity candidate,
+                                foreverlive.modid.domain.social.RelationshipGraph graph,
+                                foreverlive.modid.domain.social.SocialHistory history,
+                                long now) {
+        double score = 0.0;
+        score += strength(graph, npc, candidate, RelationshipType.TRUST) * 0.7;
+        score += strength(graph, npc, candidate, RelationshipType.AFFECTION);
+        score += strength(graph, npc, candidate, RelationshipType.RESPECT) * 0.5;
+        score -= strength(graph, npc, candidate, RelationshipType.FEAR);
+        score -= strength(graph, npc, candidate, RelationshipType.HOSTILITY) * 1.5;
+        score -= strength(graph, npc, candidate, RelationshipType.RIVALRY) * 0.5;
+
+        score += strength(graph, candidate, npc, RelationshipType.TRUST) * 0.35;
+        score += strength(graph, candidate, npc, RelationshipType.AFFECTION) * 0.5;
+        score -= strength(graph, candidate, npc, RelationshipType.FEAR) * 0.5;
+        score -= strength(graph, candidate, npc, RelationshipType.HOSTILITY);
+
+        if (history.interactedRecently(npc.actorId(), candidate.actorId(),
+                SocialInteractionEvent.Kind.TALKED, now, REPEAT_PARTNER_COOLDOWN)) {
+            score -= 80.0;
+        } else {
+            score += 10.0;
+        }
+        score -= npc.distanceToSqr(candidate) * 0.02;
+        return score;
+    }
+
+    private static float strength(
+            foreverlive.modid.domain.social.RelationshipGraph graph,
+            NpcEntity observer, NpcEntity subject, RelationshipType type) {
+        return graph.find(observer.actorId(), subject.actorId(), type)
+                .map(SocialRelation::strength).orElse(0.0f);
     }
 
     private boolean isSociallySafe(NpcEntity candidate,
             foreverlive.modid.domain.social.RelationshipGraph graph) {
-        float hostility = graph.find(npc.actorId(), candidate.actorId(), RelationshipType.HOSTILITY)
-                .map(foreverlive.modid.domain.social.SocialRelation::strength).orElse(0.0f);
-        float fear = graph.find(npc.actorId(), candidate.actorId(), RelationshipType.FEAR)
-                .map(foreverlive.modid.domain.social.SocialRelation::strength).orElse(0.0f);
-        float reciprocalHostility = graph.find(candidate.actorId(), npc.actorId(), RelationshipType.HOSTILITY)
-                .map(foreverlive.modid.domain.social.SocialRelation::strength).orElse(0.0f);
-        float reciprocalFear = graph.find(candidate.actorId(), npc.actorId(), RelationshipType.FEAR)
-                .map(foreverlive.modid.domain.social.SocialRelation::strength).orElse(0.0f);
+        float hostility = strength(graph, npc, candidate, RelationshipType.HOSTILITY);
+        float fear = strength(graph, npc, candidate, RelationshipType.FEAR);
+        float reciprocalHostility = strength(graph, candidate, npc, RelationshipType.HOSTILITY);
+        float reciprocalFear = strength(graph, candidate, npc, RelationshipType.FEAR);
         return hostility < 40.0f && fear < 60.0f
                 && reciprocalHostility < 40.0f && reciprocalFear < 60.0f;
     }
