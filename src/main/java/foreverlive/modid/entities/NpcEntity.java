@@ -38,18 +38,16 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.storage.ValueInput;
@@ -319,6 +317,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
 
         memory.save(valueOutput);
         brain.save(valueOutput);
+        ContainerHelper.saveAllItems(valueOutput, inventory.getItems());
         agentPersistence.save(agentState, valueOutput);
 
 
@@ -336,6 +335,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         agentPersistence.load(agentState, valueInput, NeedType.values());
         memory.read(valueInput);
         brain.load(valueInput);
+        ContainerHelper.loadAllItems(valueInput, inventory.getItems());
 
         long posLong = valueInput.getLongOr("target_pos", -1L);
         if (posLong != -1L) {
@@ -368,39 +368,6 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
             player.sendSystemMessage(Component.literal(status.toString()));
         }
         return InteractionResult.SUCCESS;
-    }
-
-    @Override
-    public void aiStep() {
-        super.aiStep();
-        // Inventory mutations and item removal are authoritative server operations.
-        if (!level().isClientSide()) {
-            pickUpItems();
-        }
-    }
-    public void pickUpItems() {
-        List<ItemEntity> items = level().getEntitiesOfClass(
-                ItemEntity.class, getBoundingBox().inflate(1.5, 1.0, 1.5));
-        boolean inventoryChanged = false;
-
-        for (ItemEntity itemEntity : items) {
-            ItemStack stack = itemEntity.getItem();
-            int originalCount = stack.getCount();
-            ItemStack remainder = inventory.addItem(stack);
-
-            if (remainder.isEmpty()) {
-                inventoryChanged = true;
-                itemEntity.discard();
-                playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1.5f);
-            } else {
-                if (remainder.getCount() < originalCount) inventoryChanged = true;
-                itemEntity.setItem(remainder);
-            }
-        }
-
-        if (inventoryChanged && !level().isClientSide()) {
-            resourceStore.snapshot();
-        }
     }
 
     // дал пизды
