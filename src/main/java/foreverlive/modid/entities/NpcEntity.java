@@ -377,6 +377,7 @@ public class NpcEntity extends PathfinderMob {
         }
 
         this.woodcuttingProcess.tick();
+        this.woodcuttingActionPort.tickActive(gameTime);
 
         if(isPhase(200)){
             this.memory.tick(gameTime);
