@@ -53,7 +53,7 @@ public final class ItemCollectionActionPort implements AgentActionPort {
                 && activeAction == null
                 && npc.isAlive()
                 && !npc.level().isClientSide()
-                && findTarget() != null;
+                && !hasMatchingInventoryItem()\n                && findTarget() != null;
     }
 
     @Override
