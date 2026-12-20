@@ -29,6 +29,24 @@ public final class WorkContract {
         this.acceptedAt = acceptedAt;
     }
 
+    /** Rehydrates persisted agreement state without replaying acceptance side effects. */
+    public static WorkContract restore(
+            WorkContractId id, WorkOffer offer, ActorId workerId, long acceptedAt,
+            Status status, long finishedAt, String outcome
+    ) {
+        WorkContract contract = new WorkContract(id, offer, workerId, acceptedAt);
+        contract.status = Objects.requireNonNull(status, "status");
+        contract.finishedAt = finishedAt;
+        contract.outcome = Objects.requireNonNull(outcome, "outcome");
+        if (status == Status.ACTIVE && finishedAt != -1L) {
+            throw new IllegalArgumentException("Active contract cannot have a finish time");
+        }
+        if (status != Status.ACTIVE && (finishedAt < acceptedAt || outcome.isBlank())) {
+            throw new IllegalArgumentException("Finished contract has invalid persisted state");
+        }
+        return contract;
+    }
+
     public WorkContractId id() { return id; }
     public WorkOffer offer() { return offer; }
     public ActorId issuerId() { return offer.issuerId(); }
