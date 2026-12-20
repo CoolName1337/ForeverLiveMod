@@ -48,13 +48,6 @@ public final class WoodcuttingActionPort implements AgentActionPort {
                 });
     }
 
-    /** Called by the owning NPC after its process tick. */
-    public void tickActive(long now) {
-        if (activeAction != null && activeAction.status() == AgentAction.Status.RUNNING) {
-            dispatcher.tick(activeAction, now);
-        }
-    }
-
     @Override
     public void tick(AgentAction action) {
         if (activeAction == action && !npc.isWoodcuttingActive()) {
