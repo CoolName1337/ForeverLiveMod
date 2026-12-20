@@ -20,6 +20,7 @@ import java.util.*;
 
 public class NpcMemory {
     private static final int MAX_ENTRIES_PER_CAT = 50;
+    private static final long ENTITY_OBSERVATION_TTL_TICKS = 600L;
     private final NpcEntity npc;
     private long lastScanTick = -1;
 
@@ -69,11 +70,15 @@ public class NpcMemory {
             existing.setWhen(now);
             existing.addTags(tags);
             existing.setImportance(Math.max(existing.getImportance(), 70));
-            if (!existing.isPersistent()) existing.setExpires(now + 600);
+            // Entity observations are time-bound evidence, never permanent world facts.
+            existing.setExpires(now + ENTITY_OBSERVATION_TTL_TICKS);
+            promoteEntityObservationToTransient(existing);
             mirrorDomainFact(existing);
         } else {
             // Создаем новую запись, если раньше не видели
-            MemoryEntry newEntry = new MemoryEntry(cat, EnumSet.of(MemoryTag.ENTITY, tags), 70, npc.level().getGameTime(), -1, pos, uuid);
+            long now = npc.level().getGameTime();
+            MemoryEntry newEntry = new MemoryEntry(cat, EnumSet.of(MemoryTag.ENTITY, tags), 70,
+                    now, now + ENTITY_OBSERVATION_TTL_TICKS, pos, uuid);
             remember(newEntry);
         }
     }
@@ -105,6 +110,15 @@ public class NpcMemory {
             mirrorDomainFact(existing);
         }
     }
+    private void promoteEntityObservationToTransient(MemoryEntry entry) {
+        persistentFacts.entrySet().removeIf(existing -> existing.getValue() == entry);
+        List<MemoryEntry> entries = storage.get(entry.getCategory());
+        if (!entries.contains(entry)) {
+            entries.removeIf(existing -> isSameTarget(existing, entry));
+            entries.add(entry);
+        }
+    }
+
     private @Nullable MemoryEntry findEntry(MemoryCategory category, @Nullable UUID uuid, @Nullable BlockPos pos) {
         List<MemoryEntry> entries = storage.get(category);
         for (MemoryEntry e : entries) {
@@ -318,8 +332,17 @@ public class NpcMemory {
 
             MemoryEntry entry = readEntry(in, "pers_" + i + "_", cat);
             if (entry != null) {
-                String key = cat.name() + "_" + (entry.getEntityId() != null ? entry.getEntityId() : entry.getPosition());
-                persistentFacts.put(key, entry);
+                // Older saves incorrectly kept observed entities forever. Migrate them to
+                // transient observations and bound their lifetime after the next load.
+                if (entry.getEntityId() != null) {
+                    if (entry.isPersistent()) {
+                        entry.setExpires(npc.level().getGameTime() + ENTITY_OBSERVATION_TTL_TICKS);
+                    }
+                    storage.get(cat).add(entry);
+                } else {
+                    String key = cat.name() + "_" + entry.getPosition();
+                    persistentFacts.put(key, entry);
+                }
             }
         }
 
