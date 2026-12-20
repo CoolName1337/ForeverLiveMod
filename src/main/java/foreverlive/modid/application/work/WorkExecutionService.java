@@ -240,7 +240,7 @@ public final class WorkExecutionService {
         if (assignment.escrow() != null) assignment.escrow().settle();
         if (project != null) {
             project.recordDelivery(contract.workerId(), assignment.escrow().expectedOutput(), now);
-            if (project.status() == WorkProject.Status.COMPLETED) {
+            if (project.status() != WorkProject.Status.OPEN) {
                 board.withdrawProjectOffers(project.id(), project.founderId());
             }
         }
