@@ -27,6 +27,7 @@ public class NpcBrain {
     private DecisionTrace lastDecisionTrace;
     private long hungerRetryAfterTick;
     private long thirstRetryAfterTick;
+    private long restroomRetryAfterTick;
 
     /** Latest completed server-side arbitration; null until the first decision pass. */
     public DecisionTrace getLastDecisionTrace() {
@@ -111,6 +112,13 @@ public class NpcBrain {
             lastDecisionTrace = new DecisionTrace(worldTime, incumbentGoal, evaluation.bestGoalId(), incumbentGoal,
                     evaluation.bestScore(), evaluation.currentGoalScore(), DecisionTrace.Outcome.HELD_BY_HYSTERESIS,
                     evaluation.candidates(), "Drink acquisition is temporarily backed off after no known source was available");
+            return;
+        }
+        if (winner == NeedType.POOP && currentActiveGoal != NeedType.POOP
+                && worldTime < restroomRetryAfterTick) {
+            lastDecisionTrace = new DecisionTrace(worldTime, incumbentGoal, evaluation.bestGoalId(), incumbentGoal,
+                    evaluation.bestScore(), evaluation.currentGoalScore(), DecisionTrace.Outcome.HELD_BY_HYSTERESIS,
+                    evaluation.candidates(), "Restroom action is temporarily backed off after no suitable spot or reachable path was available");
             return;
         }
         if (winner == currentActiveGoal) {
@@ -280,6 +288,7 @@ public class NpcBrain {
         if (npc.startAction(action, now, "Execute the selected " + type.name().toLowerCase() + " goal")) {
             setActiveGoal(type, score, now);
         } else if (type != NeedType.IDLE) {
+            if (type == NeedType.POOP) restroomRetryAfterTick = now + 200L;
             setActiveGoal(NeedType.IDLE, 5.0f, now);
         }
     }
@@ -309,6 +318,8 @@ public class NpcBrain {
         if (currentActiveGoal != NeedType.IDLE) {
             if (currentActiveGoal == NeedType.HUNGER) hungerRetryAfterTick = now + 100L;
             if (currentActiveGoal == NeedType.THIRST) thirstRetryAfterTick = now + 100L;
+            if (currentActiveGoal == NeedType.POOP && npc.getNeedValue(NeedType.POOP) < 100.0f)
+                restroomRetryAfterTick = now + 200L;
             setActiveGoal(NeedType.IDLE, 5.0f, now);
         }
         if (currentActiveGoal == NeedType.IDLE) {
