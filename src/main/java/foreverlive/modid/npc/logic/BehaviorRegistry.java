@@ -257,7 +257,7 @@ public class BehaviorRegistry {
 
             @Override
             public boolean isFinished(NpcEntity npc) {
-                return ateFromInventory || npc.getNeedValue(NeedType.HUNGER) > 90.0f;
+                return !ateFromInventory || npc.getNeedValue(NeedType.HUNGER) > 90.0f;
             }
         });
 
