@@ -102,7 +102,8 @@ public final class HarvestBerryBushActionPort implements AgentActionPort {
         // Match vanilla sweet-berry-bush harvesting: keep the plant and reset it to age 1.
         npc.level().setBlock(target, state.setValue(SweetBerryBushBlock.AGE, 1), 3);
         npc.getInventory().setChanged();
-        npc.memory.rememberBlock(MemoryCategory.BLOCKS, target, MemoryTag.BERRY_BUSH, MemoryTag.FOOD);
+        npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, target, 12_000L,
+                MemoryTag.BERRY_BUSH, MemoryTag.FOOD);
         npc.resourceStore().snapshot();
         dispatcher.complete(activeAction, now, "Harvested " + count + " sweet berries from a remembered source");
         clear();
