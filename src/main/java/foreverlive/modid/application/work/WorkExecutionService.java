@@ -2,6 +2,7 @@ package foreverlive.modid.application.work;
 
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
+import foreverlive.modid.application.action.AgentActionDispatcher;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.economy.resource.ResourceSnapshot;
 import foreverlive.modid.domain.economy.work.WorkContract;
@@ -46,6 +47,20 @@ public final class WorkExecutionService {
         // taskType is the stable ActionType id (for example, action_woodcut).
         AgentAction action = new AgentAction(agent.id(), new ActionType(offer.taskType()), contract.id());
         return Optional.of(new WorkAssignment(contract, action));
+    }
+
+    /** Starts the accepted contract through the executor registered for its ActionType. */
+    public boolean start(WorkAssignment assignment, AgentActionDispatcher dispatcher, long now) {
+        Objects.requireNonNull(assignment, "assignment");
+        Objects.requireNonNull(dispatcher, "dispatcher");
+        if (!assignment.contract().isActive()) {
+            throw new IllegalStateException("Cannot start work for an inactive contract");
+        }
+        if (assignment.action().status() != AgentAction.Status.REQUESTED) {
+            throw new IllegalStateException("Work action is not awaiting execution");
+        }
+        return dispatcher.start(assignment.action(), now,
+                "Executing accepted work offer: " + assignment.contract().offer().title());
     }
 
     /** Complete only after the executor confirms that the promised result actually occurred. */
