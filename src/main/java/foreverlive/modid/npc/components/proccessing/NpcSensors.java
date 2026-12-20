@@ -23,6 +23,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -148,7 +149,20 @@ public class NpcSensors {
             }
         }
 
-        // 2. Блоки которые по POI не пробиваются
+        // Discover natural food sources with a bounded sample budget instead of scanning
+        // every block in the surrounding volume on every perception pass.
+        for (int sample = 0; sample < 32; sample++) {
+            int x = eyePos.getX() + npc.getRandom().nextInt(SCAN_RADIUS * 2 + 1) - SCAN_RADIUS;
+            int y = eyePos.getY() + npc.getRandom().nextInt(7) - 3;
+            int z = eyePos.getZ() + npc.getRandom().nextInt(SCAN_RADIUS * 2 + 1) - SCAN_RADIUS;
+            BlockPos candidate = new BlockPos(x, y, z);
+            if (world.getBlockState(candidate).is(Blocks.SWEET_BERRY_BUSH)) {
+                npc.memory.rememberBlock(MemoryCategory.BLOCKS, candidate,
+                        MemoryTag.BERRY_BUSH, MemoryTag.FOOD);
+            }
+        }
+
+        // 2. Block entities that are not represented by POI data.
         int chunkMinX = (eyePos.getX() - SCAN_RADIUS) >> 4;
         int chunkMaxX = (eyePos.getX() + SCAN_RADIUS) >> 4;
         int chunkMinZ = (eyePos.getZ() - SCAN_RADIUS) >> 4;
