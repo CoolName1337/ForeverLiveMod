@@ -18,6 +18,7 @@ import foreverlive.modid.npc.components.proccessing.NpcBrain;
 import foreverlive.modid.npc.components.memory.NpcMemory;
 import foreverlive.modid.npc.persistence.AgentStatePersistenceAdapter;
 import foreverlive.modid.npc.production.WoodcuttingProcess;
+import foreverlive.modid.npc.social.ServerSocialInteractionAdapter;
 import foreverlive.modid.npc.components.proccessing.NpcSensors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -300,6 +301,7 @@ public class NpcEntity extends PathfinderMob {
 
         // Если это не урон от падения или голода, а реально кто-то втащил
         if (source.getEntity() != null) {
+            ServerSocialInteractionAdapter.recordAttack(level, this, source.getEntity());
             // Мгновенно пробуждаем мозг, не дожидаясь фазы в 5 тиков
             this.sensors.senseEntities();
 
