@@ -755,3 +755,20 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 **Current playable slice:** survival behaviors already present (food/drink consumption, sleep, safety), woodcutting, exploration, dropped food/drink collection, and short NPC-to-NPC conversation. The dashboard exposes loaded agents, active goals, needs, decision traces, resources, and recent action lifecycle events.
 
 **Known limitations before settlement work:** consumable acquisition currently targets nearby dropped items; it does not yet harvest crops, gather logs autonomously, search arbitrary storage networks, craft, or trade. Socialization currently models a short conversation and directed relationship evidence; it does not yet provide dialogue content, friendship groups, kinship formation, shared schedules, or coordinated group tasks. These are explicit next slices rather than hidden behavior.
+
+
+## 3.10 NPC core stabilization and autonomous food search (20 декабря 2026)
+
+- Personal inventory is part of the NPC entity's persisted runtime state and is serialized through Minecraft's `ContainerHelper` on entity save/load. It is not reconstructed from nearby drops.
+- Unconditional item pickup from `NpcEntity.aiStep()` is removed. Item acquisition must be selected as an `AgentAction` and executed through its registered `AgentActionPort`; Minecraft remains responsible for navigation and physical world interactions.
+- Action executor exceptions during start/tick are converted into failed action outcomes with best-effort executor cleanup. They must not propagate through the server entity tick and crash the simulation.
+- Hunger acquisition tries carried food first, then known dropped food, ripe remembered berry bushes, and remembered containers. When no known source can currently be acted on, a distinct `SEARCH_FOR_FOOD` action uses Minecraft's random-position sampling and navigation while the normal sensors continue updating the agent's knowledge.
+- Sweet-berry bushes are considered an available food source only while ripe. After harvesting, the agent retains knowledge that the plant exists but removes the stale claim that food is currently available. Sensors can promote the plant to a food source again after it regrows.
+- This is a dev-only target architecture. Compatibility with unconditional legacy pickup is intentionally not retained.
+
+Remaining validation:
+- Build the latest PR head, not only the earlier stabilization commit.
+- In-world entity save/unload/reload round-trip for all inventory slots and item components.
+- Verify that an NPC searches when it has no known food, discovers a source, returns to it, gathers food, and consumes it.
+- Verify that another NPC/player harvesting a remembered bush or taking container stock does not leave stale food knowledge or cause an endless retry loop.
+- Verify that partial inventory capacity preserves item remainders and that multiple NPCs can compete for the same resource without duplication.
