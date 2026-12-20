@@ -72,7 +72,7 @@ public class NpcMemory {
             existing.setImportance(Math.max(existing.getImportance(), 70));
             // Entity observations are time-bound evidence, never permanent world facts.
             existing.setExpires(now + ENTITY_OBSERVATION_TTL_TICKS);
-            promoteEntityObservationToTransient(existing);
+            promoteToTransient(existing);
             mirrorDomainFact(existing);
         } else {
             // Создаем новую запись, если раньше не видели
@@ -118,7 +118,7 @@ public class NpcMemory {
             EnumSet<MemoryTag> tagSet = EnumSet.noneOf(MemoryTag.class);
             Collections.addAll(tagSet, tags);
             existing = new MemoryEntry(category, tagSet, 60, now, now + Math.max(1L, ttl), pos.immutable(), null);
-            storage.get(category).add(existing);
+            remember(existing);
         } else {
             existing.setWhen(now);
             existing.setExpires(now + Math.max(1L, ttl));
