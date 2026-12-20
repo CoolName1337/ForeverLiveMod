@@ -49,6 +49,22 @@ class WorkProjectTest {
     }
 
     @Test
+    void acceptedContractsCanSettleWithoutMutatingAProjectThatClosedMeanwhile() {
+        ActorId founder = ActorId.random();
+        ActorId firstWorker = ActorId.random();
+        ActorId secondWorker = ActorId.random();
+        WorkProject project = new WorkProject(WorkProjectId.random(), founder,
+                "Gather one log", "Procurement", ResourceBundle.of(java.util.Map.of(LOG, 1L)), 0L);
+        ResourceBundle oneLog = ResourceBundle.of(java.util.Map.of(LOG, 1L));
+        project.recordDelivery(firstWorker, oneLog, 10L);
+
+        assertEquals(WorkProject.Status.COMPLETED, project.status());
+        assertDoesNotThrow(() -> project.recordDelivery(secondWorker, oneLog, 11L));
+        assertEquals(1L, project.delivered(LOG));
+        assertFalse(project.contributions().containsKey(secondWorker));
+    }
+
+    @Test
     void projectCannotBeCancelledByAnotherActorOrReceiveDeliveryAfterCompletion() {
         ActorId founder = ActorId.random();
         WorkProject project = new WorkProject(WorkProjectId.random(), founder,
