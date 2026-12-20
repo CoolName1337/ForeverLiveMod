@@ -219,6 +219,7 @@ public class NpcBrain {
             WorkAssignment resumed = service.resume(existing, npc.resourceStore(), issuer.get()).orElseThrow();
             if (service.start(resumed, npc, now)) {
                 activeWorkAssignment = resumed;
+                market.markChanged();
                 recordWorkEvent(serverLevel, SimulationEventType.WORK_CONTRACT_RESUMED, existing,
                         "Resumed accepted work after world reload");
                 setWorkGoal(idleScore, now);
