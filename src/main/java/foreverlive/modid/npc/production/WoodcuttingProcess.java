@@ -89,6 +89,7 @@ public final class WoodcuttingProcess {
         breakProgress = 0.0f;
         onCompleted = null;
         onFailed = null;
+        expectedOutput = ResourceBundle.empty();
         npc.getNavigation().stop();
     }
 
