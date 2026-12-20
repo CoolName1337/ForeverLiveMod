@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class WorkOfferBoardTest {
     private static final ResourceId COIN = new ResourceId("foreverlive:coin");
+    private static final ResourceId LOG = new ResourceId("minecraft:oak_log");
 
     private WorkOffer offer(ActorId issuer, long createdAt, long expiresAt) {
         return new WorkOffer(
@@ -82,12 +83,14 @@ class WorkOfferBoardTest {
         ActorId worker = ActorId.random();
         WorkOfferBoard original = new WorkOfferBoard();
         WorkOffer multi = new WorkOffer(WorkOfferId.random(), issuer, "action_woodcut",
-                "Cut timber", "Deliver logs", ResourceBundle.empty(),
-                ResourceBundle.of(java.util.Map.of(COIN, 5L)), 0L, 100L, null, 2);
+                "Cut timber", "Deliver logs", ResourceBundle.of(java.util.Map.of(LOG, 1L)),
+                ResourceBundle.empty(), ResourceBundle.of(java.util.Map.of(COIN, 5L)),
+                0L, 100L, null, 2);
         WorkOffer single = offer(issuer, 0L, 100L);
         original.post(multi, 0L);
         original.post(single, 0L);
         WorkContract active = original.tryAccept(multi.id(), worker, 1L).orElseThrow();
+        active.markMaterialsReleased(worker);
         WorkContract completed = original.tryAccept(single.id(), ActorId.random(), 2L).orElseThrow();
         completed.complete(completed.workerId(), 3L, "Delivered");
 
@@ -95,6 +98,7 @@ class WorkOfferBoardTest {
         restored.restoreSnapshot(original.allOffers(), original.contracts(), original.openOfferIds());
 
         assertEquals(WorkContract.Status.ACTIVE, restored.findContract(active.id()).orElseThrow().status());
+        assertTrue(restored.findContract(active.id()).orElseThrow().materialsReleased());
         assertEquals(WorkContract.Status.COMPLETED, restored.findContract(completed.id()).orElseThrow().status());
         assertEquals(1, restored.openOffers(4L).size());
         assertEquals(1, restored.remainingSlots(multi.id()));
