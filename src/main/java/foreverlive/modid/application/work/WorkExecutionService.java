@@ -2,7 +2,7 @@ package foreverlive.modid.application.work;
 
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
-import foreverlive.modid.application.action.AgentActionDispatcher;
+import foreverlive.modid.application.action.AgentActionRuntime;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.economy.resource.ResourceSnapshot;
 import foreverlive.modid.domain.economy.work.WorkContract;
@@ -50,9 +50,9 @@ public final class WorkExecutionService {
     }
 
     /** Starts the accepted contract through the executor registered for its ActionType. */
-    public boolean start(WorkAssignment assignment, AgentActionDispatcher dispatcher, long now) {
+    public boolean start(WorkAssignment assignment, AgentActionRuntime runtime, long now) {
         Objects.requireNonNull(assignment, "assignment");
-        Objects.requireNonNull(dispatcher, "dispatcher");
+        Objects.requireNonNull(runtime, "runtime");
         if (!assignment.contract().isActive()) {
             throw new IllegalStateException("Cannot start work for an inactive contract");
         }
@@ -60,7 +60,7 @@ public final class WorkExecutionService {
             throw new IllegalStateException("Work action is not awaiting execution");
         }
         try {
-            boolean started = dispatcher.start(assignment.action(), now,
+            boolean started = runtime.start(assignment.action(), now,
                     "Executing accepted work offer: " + assignment.contract().offer().title());
             if (!started) {
                 assignment.action().reject(now, "No compatible action executor is available");
