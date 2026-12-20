@@ -24,6 +24,7 @@ public final class AgentMemory {
 
     public void remember(MemoryFact fact) {
         Objects.requireNonNull(fact, "fact");
+        expire(fact.observedAtTick());
         FactKey key = keyOf(fact);
         if (fact.isPersistent() || fact.importance() >= 90) {
             removeWorkingDuplicate(fact);

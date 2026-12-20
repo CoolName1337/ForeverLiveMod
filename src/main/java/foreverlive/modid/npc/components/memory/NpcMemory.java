@@ -247,6 +247,7 @@ public final class NpcMemory {
 
     /** Serialize domain facts through the existing Minecraft entity NBT schema. */
     public void save(ValueOutput out) {
+        npc.agentState().memory().expire(npc.level().getGameTime());
         for (MemoryCategory category : MemoryCategory.values()) {
             List<MemoryFact> working = npc.agentState().memory().facts(category.name()).stream()
                     .filter(fact -> !fact.isPersistent()).toList();

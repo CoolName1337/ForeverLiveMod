@@ -36,6 +36,21 @@ class AgentMemoryTest {
     }
 
     @Test
+    void newObservationsFreeExpiredWorkingMemoryCapacityImmediately() {
+        AgentMemory memory = new AgentMemory();
+        for (int i = 0; i < AgentMemory.MAX_WORKING_FACTS_PER_CATEGORY; i++) {
+            memory.remember(new MemoryFact("DROP", Set.of("ITEM"), 10, 1, 5, null,
+                    new WorldPosition("minecraft:overworld", i, 64, 0)));
+        }
+
+        memory.remember(new MemoryFact("DROP", Set.of("FOOD"), 70, 6, 100, null,
+                new WorldPosition("minecraft:overworld", 100, 64, 0)));
+
+        assertEquals(1, memory.workingFactCount());
+        assertEquals(Set.of("FOOD"), memory.facts("DROP").getFirst().tags());
+    }
+
+    @Test
     void bestDoesNotReturnExpiredKnowledgeBeforePeriodicCleanup() {
         AgentMemory memory = new AgentMemory();
         WorldPosition position = new WorldPosition("minecraft:overworld", 0, 64, 0);
