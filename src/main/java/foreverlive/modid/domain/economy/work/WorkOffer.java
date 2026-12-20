@@ -58,6 +58,9 @@ public record WorkOffer(
         if (createdAt < 0L) throw new IllegalArgumentException("createdAt must not be negative");
         if (expiresAt <= createdAt) throw new IllegalArgumentException("expiresAt must be after createdAt");
         if (reward.isEmpty()) throw new IllegalArgumentException("A work offer must provide a reward");
+        if (projectId != null && expectedOutput.isEmpty()) {
+            throw new IllegalArgumentException("A project-linked offer must define measurable deliverables");
+        }
         if (workerSlots < 1 || workerSlots > 64) {
             throw new IllegalArgumentException("workerSlots must be between 1 and 64");
         }
