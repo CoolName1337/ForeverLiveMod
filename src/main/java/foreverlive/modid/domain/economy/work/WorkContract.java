@@ -40,7 +40,11 @@ public final class WorkContract {
     public boolean isActive() { return status == Status.ACTIVE; }
 
     public void complete(ActorId worker, long now) {
-        finish(worker, now, Status.COMPLETED, "Work completed");
+        complete(worker, now, "Work completed");
+    }
+
+    public void complete(ActorId worker, long now, String outcome) {
+        finish(worker, now, Status.COMPLETED, requireText(outcome));
     }
 
     public void fail(ActorId worker, long now, String reason) {
