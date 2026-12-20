@@ -106,7 +106,10 @@ public final class WorkProject {
     public void recordDelivery(ActorId contributor, ResourceBundle goods, long now) {
         Objects.requireNonNull(contributor, "contributor");
         Objects.requireNonNull(goods, "goods");
-        ensureOpen(now);
+        // Accepted contracts remain binding if the founder later closes the project.
+        // Their deliveries are still paid for, but no longer alter closed-project progress.
+        if (status != Status.OPEN) return;
+        if (now < createdAt) throw new IllegalArgumentException("Time precedes project creation");
         if (goods.isEmpty()) throw new IllegalArgumentException("Delivery must contain resources");
 
         Map<ResourceId, Long> accepted = new LinkedHashMap<>();
