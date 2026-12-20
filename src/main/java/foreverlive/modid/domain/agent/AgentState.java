@@ -5,6 +5,8 @@ import foreverlive.modid.domain.memory.AgentMemory;
 import foreverlive.modid.domain.perception.PerceptionSnapshot;
 import foreverlive.modid.domain.planning.ObjectiveBoard;
 import foreverlive.modid.domain.planning.PlanBoard;
+import foreverlive.modid.domain.planning.Objective;
+import foreverlive.modid.domain.planning.Plan;
 import java.util.*;
 import java.util.function.Supplier;
 /** Persistent domain aggregate for an agent; Minecraft runtime objects are intentionally absent. */
