@@ -71,6 +71,8 @@ public final class ItemCollectionActionPort implements AgentActionPort {
             clear();
             throw new IllegalStateException("Could not approach a suitable dropped item");
         }
+        action.updateExplanation("Approaching dropped " + target.getItem().getHoverName().getString()
+                + " at " + target.blockPosition());
     }
 
     @Override
@@ -123,7 +125,8 @@ public final class ItemCollectionActionPort implements AgentActionPort {
 
         String category = collectFood ? "food" : "drink";
         dispatcher.complete(activeAction, now,
-                "Collected " + inserted + " " + category + " item(s) into the NPC inventory");
+                "Collected " + inserted + " " + target.getItem().getHoverName().getString()
+                        + " item(s) from " + target.blockPosition() + " into the NPC inventory");
         clear();
     }
 

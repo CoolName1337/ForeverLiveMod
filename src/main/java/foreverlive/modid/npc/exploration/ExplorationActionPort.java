@@ -120,6 +120,10 @@ public final class ExplorationActionPort implements AgentActionPort {
         if (!accepted) return false;
 
         target = candidateBlock.immutable();
+        if (activeAction != null) {
+            String intent = ActionType.SEARCH_FOR_FOOD.equals(actionType) ? "Searching for food" : "Exploring";
+            activeAction.updateExplanation(intent + " via Minecraft waypoint " + target);
+        }
         replans++;
         nextReplanAt = npc.level().getGameTime() + REPLAN_DELAY_TICKS;
         return true;

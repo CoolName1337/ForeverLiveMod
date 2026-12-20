@@ -57,6 +57,7 @@ public final class HarvestBerryBushActionPort implements AgentActionPort {
             clear();
             throw new IllegalStateException("Could not navigate to a remembered berry bush");
         }
+        action.updateExplanation("Travelling to remembered ripe sweet-berry bush at " + target);
     }
 
     @Override
@@ -105,7 +106,7 @@ public final class HarvestBerryBushActionPort implements AgentActionPort {
         npc.getInventory().setChanged();
         rememberSourceUnavailable(target);
         npc.resourceStore().snapshot();
-        dispatcher.complete(activeAction, now, "Harvested " + count + " sweet berries from a remembered source");
+        dispatcher.complete(activeAction, now, "Harvested " + count + " sweet berries from source at " + target);
         clear();
     }
 

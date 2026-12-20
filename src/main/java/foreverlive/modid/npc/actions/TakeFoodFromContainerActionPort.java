@@ -55,6 +55,7 @@ public final class TakeFoodFromContainerActionPort implements AgentActionPort {
             clear();
             throw new IllegalStateException("Could not navigate to a remembered food container");
         }
+        action.updateExplanation("Travelling to remembered food container at " + target);
     }
 
     @Override
@@ -116,7 +117,7 @@ public final class TakeFoodFromContainerActionPort implements AgentActionPort {
                     STOCK_KNOWLEDGE_TTL, MemoryTag.CHEST, MemoryTag.FOOD);
             npc.resourceStore().snapshot();
             dispatcher.complete(activeAction, now,
-                    "Inspected remembered container and transferred " + inserted + " food item(s)");
+                    "Transferred " + inserted + " food item(s) from container at " + target);
             clear();
             return;
         }

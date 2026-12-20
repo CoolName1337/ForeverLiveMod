@@ -175,7 +175,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
             return false;
         }
         activeRuntimeAction = action;
-        recordActionEvent(action, SimulationEventType.ACTION_STARTED, now, reason);
+        recordActionEvent(action, SimulationEventType.ACTION_STARTED, now, action.explanation());
         return true;
     }
 

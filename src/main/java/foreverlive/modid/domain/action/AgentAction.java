@@ -42,6 +42,12 @@ public final class AgentAction {
     public long finishedAt() { return finishedAt; }
     public String explanation() { return explanation; }
 
+    /** Refines the execution trace after an adapter has selected a concrete target. */
+    public void updateExplanation(String reason) {
+        if (status != Status.RUNNING) throw new IllegalStateException("Only a running action can update its explanation");
+        explanation = requireText(reason);
+    }
+
     public void start(long now, String reason) {
         if (status != Status.REQUESTED) throw new IllegalStateException("Action is not awaiting execution");
         if (now < 0L) throw new IllegalArgumentException("now must not be negative");
