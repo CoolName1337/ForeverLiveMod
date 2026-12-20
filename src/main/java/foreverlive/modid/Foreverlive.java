@@ -9,6 +9,7 @@ import foreverlive.modid.S2C.ObservabilityRequestPayload;
 import foreverlive.modid.S2C.ObservabilitySyncManager;
 import foreverlive.modid.S2C.WorkMarketPayload;
 import foreverlive.modid.S2C.WorkMarketAssignPayload;
+import foreverlive.modid.S2C.WorkProjectCreatePayload;
 import foreverlive.modid.npc.SyncCategory;
 import foreverlive.modid.config.ModConfig;
 import foreverlive.modid.entities.NpcEntity;
@@ -67,10 +68,13 @@ public class Foreverlive implements ModInitializer {
 		PayloadTypeRegistry.clientboundPlay().register(WorkMarketPayload.ID, WorkMarketPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(ObservabilityRequestPayload.ID, ObservabilityRequestPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(WorkMarketAssignPayload.ID, WorkMarketAssignPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(WorkProjectCreatePayload.ID, WorkProjectCreatePayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(ObservabilityRequestPayload.ID,
 				(payload, context) -> context.server().execute(() ->
 						ObservabilitySyncManager.request(context.player(), payload)));
-		ServerPlayNetworking.registerGlobalReceiver(WorkMarketAssignPayload.ID, (payload, context) ->
+		ServerPlayNetworking.registerGlobalReceiver(WorkProjectCreatePayload.ID, (payload, context) ->
+                context.server().execute(() -> createProjectFromBoard(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(WorkMarketAssignPayload.ID, (payload, context) ->
 				context.server().execute(() -> {
 					if (!(context.player().level() instanceof net.minecraft.server.level.ServerLevel level)) return;
 					try {
@@ -104,6 +108,68 @@ public class Foreverlive implements ModInitializer {
 			}
 		});
 	}
+
+	private static void createProjectFromBoard(net.minecraft.server.level.ServerPlayer player,
+                                                   WorkProjectCreatePayload payload) {
+        if (!(player.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
+        try {
+            var founderId = foreverlive.modid.domain.shared.ActorId.parse(payload.founderId());
+            foreverlive.modid.entities.NpcEntity founder = null;
+            for (var entity : level.getAllEntities()) {
+                if (entity instanceof foreverlive.modid.entities.NpcEntity candidate
+                        && candidate.isAlive() && candidate.actorId().equals(founderId)) {
+                    founder = candidate;
+                    break;
+                }
+            }
+            if (founder == null) {
+                player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                        "Project not created: selected founder is not loaded."));
+                return;
+            }
+            var output = new foreverlive.modid.domain.economy.resource.ResourceId(
+                    payload.template() == 0 ? "minecraft:oak_log" : "minecraft:sweet_berries");
+            var task = payload.template() == 0
+                    ? foreverlive.modid.domain.action.ActionType.WOODCUT
+                    : foreverlive.modid.domain.action.ActionType.GATHER_BERRIES;
+            String title = payload.template() == 0 ? "Community wood reserve" : "Community food reserve";
+            String description = payload.template() == 0
+                    ? "Collect oak logs as a shared material reserve for future construction."
+                    : "Gather sweet berries as a shared food reserve for the community.";
+            long now = level.getGameTime();
+            var project = new foreverlive.modid.domain.economy.work.WorkProject(
+                    foreverlive.modid.domain.economy.work.WorkProjectId.random(), founderId,
+                    title, description,
+                    foreverlive.modid.domain.economy.resource.ResourceBundle.of(
+                            java.util.Map.of(output, payload.amount())), now);
+            var projects = foreverlive.modid.npc.economy.WorkProjectSavedData.get(level);
+            projects.board().post(project);
+            projects.markChanged();
+
+            var market = foreverlive.modid.npc.economy.WorkMarketSavedData.get(level);
+            var reward = foreverlive.modid.domain.economy.resource.ResourceBundle.of(
+                    java.util.Map.of(new foreverlive.modid.domain.economy.resource.ResourceId(payload.rewardId()),
+                            payload.rewardAmount()));
+            var offer = new foreverlive.modid.application.work.WorkOfferPublishingService(market.board())
+                    .postProjectResourceOffer(founderId, project, founder.resourceStore(), task, output,
+                            payload.amount(), reward, title + " — gather materials",
+                            description + " Deliver the requested goods to the founder.", now, now + 24000L, 1);
+            if (offer.isPresent()) {
+                market.markChanged();
+                player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                        "Created project '" + title + "' and published a funded work offer."));
+            } else {
+                player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                        "Created project '" + title + "', but no offer was published: founder needs "
+                                + payload.rewardAmount() + " " + payload.rewardId()
+                                + " in inventory to fund one worker. The project remains open."));
+            }
+        } catch (RuntimeException exception) {
+            LOGGER.warn("Rejected Job Board project creation request from {}", player.getName().getString(), exception);
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "Project not created: " + exception.getMessage()));
+        }
+    }
 
 	private static void registerWorkCommands(
 			com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher) {

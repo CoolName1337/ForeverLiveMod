@@ -15,7 +15,7 @@ import java.util.Map;
 
 /** Developer Job Board console. NPC and project inspection are contextual views over shared domain data. */
 public final class ObservabilityDashboardScreen extends Screen {
-    private enum View { BOARD, NPC, PROJECT }
+    private enum View { BOARD, NPC, PROJECT, CREATE }
     private static final Map<String, ObservabilityPayload.AgentData> AGENTS = new LinkedHashMap<>();
     private static WorkMarketPayload market = WorkMarketPayload.empty();
     private static long cursor;
@@ -27,6 +27,12 @@ public final class ObservabilityDashboardScreen extends Screen {
     private int agentScroll;
     private int projectScroll;
     private int offerScroll;
+    private int createTemplate;
+    private int createAmountIndex = 1;
+    private int createRewardIndex = 0;
+    private static final long[] PROJECT_AMOUNTS = {16L, 32L, 64L, 128L};
+    private static final String[] REWARD_ITEMS = {"minecraft:emerald", "minecraft:bread", "minecraft:apple", "minecraft:oak_log"};
+    private static final long[] REWARD_AMOUNTS = {1L, 2L, 4L};
 
     public ObservabilityDashboardScreen() {
         this(null);
@@ -109,6 +115,12 @@ public final class ObservabilityDashboardScreen extends Screen {
 
         if (view == View.BOARD) {
             int left = Math.max(150, width / 3);
+            if (x >= left && y >= height - 62 && y < height - 28) {
+                if (selectedActor == null && !AGENTS.isEmpty()) selectedActor = AGENTS.keySet().iterator().next();
+                view = View.CREATE;
+                return true;
+            }
+            int ignoredLeft = Math.max(150, width / 3);
             if (x < left && y >= 66 && y < height - 30) {
                 int index = agentScroll + (y - 66) / 26;
                 if (index >= 0 && index < AGENTS.size()) {
@@ -156,6 +168,18 @@ public final class ObservabilityDashboardScreen extends Screen {
                     }
                 }
             }
+        } else if (view == View.CREATE) {
+            if (y >= 64 && y < 84) { view = View.BOARD; return true; }
+            if (y >= 92 && y < 116 && !AGENTS.isEmpty()) {
+                var ids = AGENTS.keySet().stream().toList();
+                int current = Math.max(0, ids.indexOf(selectedActor));
+                selectedActor = ids.get((current + 1) % ids.size());
+                return true;
+            }
+            if (y >= 124 && y < 148) { createTemplate = (createTemplate + 1) % 2; return true; }
+            if (y >= 154 && y < 178) { createAmountIndex = (createAmountIndex + 1) % PROJECT_AMOUNTS.length; return true; }
+            if (y >= 184 && y < 208) { createRewardIndex = (createRewardIndex + 1) % REWARD_ITEMS.length; return true; }
+            if (y >= height - 62 && y < height - 28) { createProject(); return true; }
         } else if (view == View.PROJECT) {
             if (y >= 64 && y < 84) {
                 view = View.BOARD;
@@ -175,6 +199,15 @@ public final class ObservabilityDashboardScreen extends Screen {
             }
         }
         return super.mouseClicked(event, doubleClick);
+    }
+
+    private void createProject() {
+        if (minecraft == null || minecraft.getConnection() == null || selectedActor == null) return;
+        String reward = REWARD_ITEMS[createRewardIndex];
+        long rewardAmount = REWARD_AMOUNTS[createAmountIndex % REWARD_AMOUNTS.length];
+        ClientPlayNetworking.send(new foreverlive.modid.S2C.WorkProjectCreatePayload(
+                selectedActor, createTemplate, PROJECT_AMOUNTS[createAmountIndex], reward, rewardAmount));
+        view = View.BOARD;
     }
 
     private void askSelectedNpc() {
@@ -215,6 +248,7 @@ public final class ObservabilityDashboardScreen extends Screen {
             case BOARD -> renderBoard(g);
             case NPC -> renderNpc(g);
             case PROJECT -> renderProject(g);
+            case CREATE -> renderCreate(g);
         }
         draw(g, "Developer tools only • NPCs retain autonomous decisions • Updates every second • ESC closes",
                 12, height - 10, 0xFF7F8D9B);
@@ -262,10 +296,8 @@ public final class ObservabilityDashboardScreen extends Screen {
         draw(g, "Selected NPC: " + (selectedActor == null ? "none" : selectedActor)
                 + "   Selected offer: " + (selectedOfferId == null ? "none" : selectedOfferId)
                 + "   [click bottom bar to ask NPC to consider]", 12, height - 28, 0xFFB7C2CE);
-        draw(g, "Create project: /flwork project <founder UUID> <resource id> <amount> <title>",
-                right, height - 46, 0xFF8FA1B4);
-        draw(g, "Create offer: /flwork offer <issuer UUID> <woodcut|gather_berries> <output> <units> <reward> <reward units> <ticks> <title>",
-                right, height - 60, 0xFF8FA1B4);
+        g.fill(right, height - 62, width - 12, height - 28, 0xFF344A60);
+        draw(g, "+ CREATE PROJECT — OPEN GUIDED WIZARD", right + 8, height - 49, 0xFFFFFFFF);
     }
 
     private void renderNpc(GuiGraphicsExtractor g) {
@@ -314,6 +346,35 @@ public final class ObservabilityDashboardScreen extends Screen {
             y += 13;
         }
         draw(g, "Select another NPC from the NPCs tab above.", 18, height - 28, 0xFF8FA1B4);
+    }
+
+    private void renderCreate(GuiGraphicsExtractor g) {
+        draw(g, "< BACK TO JOB BOARD", 14, 68, 0xFF8FB6D8);
+        draw(g, "CREATE A COMMUNITY PROJECT", 18, 98, 0xFFFFFFFF);
+        draw(g, "Choose who funds the work, what the community needs, and how much to request.", 18, 116, 0xFFB7C2CE);
+        draw(g, "FOUNDER  (click to cycle)", 18, 146, 0xFF8FB6D8);
+        var founder = AGENTS.get(selectedActor);
+        draw(g, founder == null ? "No loaded NPC selected" : founder.name() + "  •  " + founder.actorId(),
+                30, 162, 0xFFD5DDE6);
+        draw(g, "PROJECT TEMPLATE  (click to change)", 18, 194, 0xFF8FB6D8);
+        if (createTemplate == 0) {
+            draw(g, "WOOD RESERVE — collect oak logs for future construction.", 30, 210, 0xFFD5DDE6);
+            draw(g, "NPC task: woodcut. Output: minecraft:oak_log.", 30, 226, 0xFF9EADBD);
+        } else {
+            draw(g, "FOOD RESERVE — gather sweet berries for community food stores.", 30, 210, 0xFFD5DDE6);
+            draw(g, "NPC task: gather berries. Output: minecraft:sweet_berries.", 30, 226, 0xFF9EADBD);
+        }
+        draw(g, "TARGET AMOUNT  (click to change)", 18, 258, 0xFF8FB6D8);
+        draw(g, PROJECT_AMOUNTS[createAmountIndex] + " units", 30, 274, 0xFFD5DDE6);
+        draw(g, "WORKER REWARD ITEM  (click to change)", 18, 306, 0xFF8FB6D8);
+        draw(g, REWARD_ITEMS[createRewardIndex] + " × " + REWARD_AMOUNTS[createAmountIndex % REWARD_AMOUNTS.length]
+                + " per worker", 30, 322, 0xFFD5DDE6);
+        draw(g, "The founder must own enough reward items to fund the offer. The project is still created",
+                18, 354, 0xFF9EADBD);
+        draw(g, "if it cannot fund the offer; you can publish work later. NPCs decide independently.", 
+                18, 368, 0xFF9EADBD);
+        g.fill(18, height - 62, width - 18, height - 28, 0xFF2E604C);
+        draw(g, "CREATE PROJECT AND PUBLISH FUNDED OFFER", 30, height - 49, 0xFFFFFFFF);
     }
 
     private void renderProject(GuiGraphicsExtractor g) {
