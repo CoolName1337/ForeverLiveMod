@@ -16,7 +16,8 @@ public final class ServerSocialInteractionAdapter {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(victim, "victim");
         Objects.requireNonNull(attacker, "attacker");
-        if (victim == attacker || !victim.isAlive()) return;
+        // Record the event even when this hit is lethal; the social fact outlives the Entity.
+        if (victim == attacker) return;
 
         ActorId observer = victim.actorId();
         ActorId subject = attacker instanceof NpcEntity npc
