@@ -108,9 +108,19 @@ public class BehaviorRegistry {
                         isInspectingChest = discoveredWater.get().hasTag(MemoryTag.CHEST);
                         searchWaypoint = null;
                         npc.getNavigation().moveTo(targetPos.getX() + 0.5, targetPos.getY(), targetPos.getZ() + 0.5, 1.1f);
-                    } else if (searchWaypoint != null && npc.getNavigation().isDone()) {
-                        searchWaypoint = null;
-                        beginSearchWaypoint(npc);
+                    } else {
+                        var newlySeenChest = npc.memory.getAllByCategory(MemoryCategory.BLOCKS).stream()
+                                .filter(entry -> entry.hasTag(MemoryTag.CHEST) && !entry.hasTag(MemoryTag.EMPTY_WATER))
+                                .min(Comparator.comparingDouble(entry -> entry.getPosition().distSqr(npc.blockPosition())));
+                        if (newlySeenChest.isPresent()) {
+                            targetPos = newlySeenChest.get().getPosition();
+                            isInspectingChest = true;
+                            searchWaypoint = null;
+                            npc.getNavigation().moveTo(targetPos.getX() + 0.5, targetPos.getY(), targetPos.getZ() + 0.5, 1.1f);
+                        } else if (searchWaypoint != null && npc.getNavigation().isDone()) {
+                            searchWaypoint = null;
+                            beginSearchWaypoint(npc);
+                        }
                     }
                 }
 
