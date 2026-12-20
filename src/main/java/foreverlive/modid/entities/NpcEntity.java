@@ -193,6 +193,12 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         return startAction(action, now, reason);
     }
 
+    public boolean isIdleActionRunning() {
+        return activeRuntimeAction != null
+                && activeRuntimeAction.status() == AgentAction.Status.RUNNING
+                && ActionType.IDLE.equals(activeRuntimeAction.type());
+    }
+
     public boolean hasRunningAction() {
         return activeRuntimeAction != null && activeRuntimeAction.status() == AgentAction.Status.RUNNING;
     }
