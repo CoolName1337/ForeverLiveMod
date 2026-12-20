@@ -1,6 +1,7 @@
 package foreverlive.modid.domain.agent;
 
 import foreverlive.modid.domain.shared.ActorId;
+import foreverlive.modid.domain.intent.IntentBoard;
 import foreverlive.modid.domain.memory.AgentMemory;
 import foreverlive.modid.domain.perception.PerceptionSnapshot;
 
@@ -17,6 +18,7 @@ public final class AgentState {
     private final Map<NeedId, NeedState> readOnlyNeeds = Collections.unmodifiableMap(needs);
     private final AgentPersonality personality = new AgentPersonality();
     private final AgentMemory memory = new AgentMemory();
+    private final IntentBoard intents = new IntentBoard();
     private GoalIntent activeGoal;
     private PerceptionSnapshot perception = PerceptionSnapshot.empty();
 
@@ -24,6 +26,7 @@ public final class AgentState {
     public ActorId id() { return id; }
     public AgentPersonality personality() { return personality; }
     public AgentMemory memory() { return memory; }
+    public IntentBoard intents() { return intents; }
     public GoalIntent activeGoal() { return activeGoal; }
     public void setActiveGoal(GoalIntent goal) { activeGoal = goal; }
     public PerceptionSnapshot perception() { return perception; }
