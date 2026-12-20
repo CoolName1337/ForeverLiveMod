@@ -7,6 +7,7 @@ public record ActionType(String value) {
     public static final ActionType WOODCUT = new ActionType("action_woodcut");
     public static final ActionType EXPLORE = new ActionType("action_explore");
     public static final ActionType COLLECT_FOOD = new ActionType("action_collect_food");
+    public static final ActionType GATHER_BERRIES = new ActionType("action_gather_berries");
     public static final ActionType COLLECT_DRINK = new ActionType("action_collect_drink");
     public static final ActionType SOCIALIZE = new ActionType("action_socialize");
 
