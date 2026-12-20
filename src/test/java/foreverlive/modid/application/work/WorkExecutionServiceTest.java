@@ -36,6 +36,7 @@ class WorkExecutionServiceTest {
         assertEquals(worker, assignment.action().actorId());
 
         assignment.action().start(11L, "Executor started");
+        assignment.action().complete(25L, "Wood delivered");
         RelationshipGraph graph = new RelationshipGraph();
         service.complete(assignment, 25L, "Wood delivered", graph);
 
