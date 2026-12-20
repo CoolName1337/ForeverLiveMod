@@ -17,7 +17,7 @@ class AgentActionDispatcherTest {
 
         assertTrue(dispatcher.start(action, 10L, "Accepted woodcutting offer"));
         assertEquals(AgentAction.Status.RUNNING, action.status());
-        dispatcher.tick(action);
+        dispatcher.tick(action, 15L);
         dispatcher.complete(action, 20L, "Logs were harvested");
 
         assertEquals(1, port.starts);
