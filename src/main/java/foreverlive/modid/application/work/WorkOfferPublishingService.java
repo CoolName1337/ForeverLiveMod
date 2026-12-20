@@ -50,6 +50,13 @@ public final class WorkOfferPublishingService {
             throw new IllegalArgumentException("Only the project founder may publish its procurement offer");
         }
         if (project.status() != WorkProject.Status.OPEN) return Optional.empty();
+        boolean supportedOutput = (ActionType.WOODCUT.equals(task)
+                        && (output.value().endsWith("_log") || output.value().endsWith("_stem")))
+                || (ActionType.GATHER_BERRIES.equals(task)
+                        && output.value().equals("minecraft:sweet_berries"));
+        if (!supportedOutput) {
+            throw new IllegalArgumentException("The selected action cannot produce the requested resource");
+        }
         if (unitsPerWorker <= 0L || workerSlots < 1 || workerSlots > 64) {
             throw new IllegalArgumentException("Output quantity and worker capacity must be positive");
         }
