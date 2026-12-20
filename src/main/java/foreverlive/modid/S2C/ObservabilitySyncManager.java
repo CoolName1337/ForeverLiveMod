@@ -57,6 +57,9 @@ public final class ObservabilitySyncManager {
                     long next = send(level, player, cursor);
                     subscription.setValue(next);
                 }
+                if (level.getGameTime() % 20L == 0L) {
+                    ServerPlayNetworking.send(player, WorkMarketPayload.snapshot(level));
+                }
             }
             if (subscribers.isEmpty()) worlds.remove();
         }
@@ -112,6 +115,7 @@ public final class ObservabilitySyncManager {
         } else {
             ServerPlayNetworking.send(player, new ObservabilityPayload(full, latest, agents, events));
         }
+        ServerPlayNetworking.send(player, WorkMarketPayload.snapshot(level));
         return latest;
     }
 }
