@@ -44,7 +44,7 @@ Example server profile:
 - The model still emits the structured JSON contract. The adapter incrementally extracts the `speech` JSON string, respecting JSON escapes, and emits complete sentence chunks as soon as punctuation or a newline closes them. The final JSON is parsed once to validate the operation proposals.
 - Each complete sentence is sent to the configured TTS adapter while later LLM tokens are still arriving.
 - The initial TTS adapter calls an OpenAI-compatible `/v1/audio/speech` endpoint requesting WAV. Each sentence is one synthesis request.
-- Audio packets carry NPC entity ID, conversation ID, monotonically increasing sequence and a terminal marker. The client buffers/reorders by sequence and plays WAV chunks sequentially on a dedicated audio thread.
+- Audio packets carry NPC entity ID, conversation ID, monotonically increasing sequence, the exact sentence text and a terminal marker. The client buffers/reorders by sequence, displays each sentence when its matching audio chunk begins, and plays WAV chunks sequentially on a dedicated audio thread.
 - Failed TTS chunks send an empty sequence marker so playback cannot deadlock waiting for a missing sequence.
 - This is sentence-level pipelining, not token-level speech synthesis. First audio still depends on STT completion, LLM time to first complete sentence and TTS synthesis latency.
 
