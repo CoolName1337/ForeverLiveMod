@@ -28,6 +28,8 @@ The LLM may propose `WALK_TO` with a concrete `x,y,z` target. The server validat
 ## Current limitations
 
 - STT is a non-streaming final-transcript adapter; partial hypotheses are not supported.
-- TTS, audio playback, LLM token streaming and text/audio chunk synchronization are not implemented.
+- LLM output streams over SSE and complete sentences are pipelined into TTS; client WAV chunks are queued and played in sequence.
+- Starting a new text or voice utterance interrupts current local playback and invalidates stale server-side results. Provider requests already in flight are not guaranteed to be physically cancelled.
+- Partial/streaming STT and durable transcript-based dialogue history are not implemented.
 - Dialogue memory is not yet a persistent transcript history; retrieval reads the NPC's existing domain memory.
 - Only the player who sent the message receives the chat reply; NPC speech is rendered above its head.
