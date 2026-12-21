@@ -37,8 +37,13 @@ public record SocialRequest(
     }
 
     public static SocialRequest food(ActorId author, ResourceId resource, long now, long expiresAt) {
+        return food(author, resource, 1L, now, expiresAt);
+    }
+
+    /** Creates a food request for an explicit quantity; physical delivery remains an application concern. */
+    public static SocialRequest food(ActorId author, ResourceId resource, long amount, long now, long expiresAt) {
         return new SocialRequest(java.util.UUID.randomUUID().toString(), author, Kind.FOOD,
-                resource, 1L, now, expiresAt, Status.OPEN, null, 0L);
+                resource, amount, now, expiresAt, Status.OPEN, null, 0L);
     }
 
     public boolean isOpenAt(long now) {
