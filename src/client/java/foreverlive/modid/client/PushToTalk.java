@@ -27,7 +27,7 @@ final class PushToTalk {
     static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             boolean down = client.player != null && client.screen == null
-                    && GLFW.glfwGetKey(client.getWindow().getWindow(), KEY) == GLFW.GLFW_PRESS;
+                    && GLFW.glfwGetKey(client.getWindow().handle(), KEY) == GLFW.GLFW_PRESS;
             if (down && !wasDown) begin(client);
             if (!down && wasDown) finish(client);
             wasDown = down;
@@ -37,13 +37,13 @@ final class PushToTalk {
     private static void begin(Minecraft client) {
         if (!(client.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof NpcEntity npc)) {
             if (client.player != null)
-                client.player.displayClientMessage(Component.literal("Посмотри на NPC и зажми V для записи."), true);
+                client.gui.setOverlayMessage(Component.literal("Посмотри на NPC и зажми V для записи."), false);
             return;
         }
         Capture capture = new Capture(npc.getId());
         active = capture;
         if (client.player != null)
-            client.player.displayClientMessage(Component.literal("Запись… отпусти V, чтобы отправить голос NPC."), true);
+            client.gui.setOverlayMessage(Component.literal("Запись… отпусти V, чтобы отправить голос NPC."), false);
         capture.thread = new Thread(() -> record(capture), "ForeverLive-microphone");
         capture.thread.setDaemon(true);
         capture.thread.start();
@@ -63,7 +63,7 @@ final class PushToTalk {
             }
         }
         if (client.player != null)
-            client.player.displayClientMessage(Component.literal("Обрабатываю голосовое сообщение…"), true);
+            client.gui.setOverlayMessage(Component.literal("Обрабатываю голосовое сообщение…"), false);
     }
 
     private static void record(Capture capture) {
@@ -95,16 +95,16 @@ final class PushToTalk {
             } else {
                 Minecraft.getInstance().execute(() -> {
                     if (Minecraft.getInstance().player != null)
-                        Minecraft.getInstance().player.displayClientMessage(
-                                Component.literal("Запись слишком короткая или превышает лимит."), true);
+                        Minecraft.getInstance().gui.setOverlayMessage(
+                                Component.literal("Запись слишком короткая или превышает лимит."), false);
                 });
             }
         } catch (Exception exception) {
             if (capture.stopping) return;
             Minecraft.getInstance().execute(() -> {
                 if (Minecraft.getInstance().player != null)
-                    Minecraft.getInstance().player.displayClientMessage(
-                            Component.literal("Микрофон недоступен: " + exception.getClass().getSimpleName()), true);
+                    Minecraft.getInstance().gui.setOverlayMessage(
+                            Component.literal("Микрофон недоступен: " + exception.getClass().getSimpleName()), false);
             });
         } finally {
             capture.line = null;
