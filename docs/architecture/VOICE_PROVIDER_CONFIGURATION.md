@@ -107,6 +107,8 @@ Edge Read Aloud is an unofficial service client, not a supported Microsoft API. 
 
 OpenAI API access is billed separately from ChatGPT subscriptions. The example uses `gpt-5.6-luna` for LLM and `gpt-transcribe` for file transcription. GPT-5.6 Luna is listed at $0.20 per million input tokens and $1.20 per million output tokens; confirm the model is enabled for your API project before relying on it. Verify current model availability, project limits and pricing in the OpenAI platform before enabling these profiles. The STT adapter sends the completed WAV recording to `/v1/audio/transcriptions`; it is not a live/partial transcription session.
 
+OpenAI's current `/v1/audio/speech` models (`tts-1`, `tts-1-hd`, and `gpt-4o-mini-tts`) are deprecated with a scheduled shutdown on January 6, 2027. Their replacement uses the Realtime API, not the simple WAV-returning endpoint this adapter currently expects. For that reason OpenAI TTS is not placed in the default pipeline; Edge remains primary and Gemini is the configured fallback. A future OpenAI Realtime TTS adapter will need a distinct session-based implementation.
+
 ## Streaming, limits and privacy
 
 - LLM emits complete sentence chunks from the structured JSON speech field while the SSE stream continues.
