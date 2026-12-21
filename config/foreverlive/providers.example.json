@@ -2,7 +2,8 @@
   "enabled": true,
   "credentials": {
     "google": "FOREVERLIVE_GOOGLE_API_KEY",
-    "openai": "OPENAI_API_KEY"
+    "openai": "OPENAI_API_KEY",
+    "elevenlabs": "ELEVENLABS_API_KEY"
   },
   "providers": {
     "llm": {
@@ -53,6 +54,13 @@
         "ffmpegExecutable": "ffmpeg",
         "timeoutSeconds": 35
       },
+      "elevenlabs": {
+        "type": "elevenlabs",
+        "voice": "YOUR_ELEVENLABS_VOICE_ID",
+        "model": "eleven_flash_v2_5",
+        "apiKeyRef": "elevenlabs",
+        "timeoutSeconds": 35
+      },
       "gemini": {
         "type": "gemini",
         "model": "gemini-3.8-flash-tts",
@@ -65,7 +73,7 @@
   "pipeline": {
     "llm": ["gemini", "openai", "local"],
     "stt": ["whisper", "gemini"],
-    "tts": ["edge", "gemini"]
+    "tts": ["edge", "elevenlabs", "gemini"]
   },
   "limits": {
     "maxInputChars": 1800,
