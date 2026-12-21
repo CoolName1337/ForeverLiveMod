@@ -278,7 +278,8 @@ public final class ObservabilityDashboardScreen extends Screen {
             if (row >= visibleAgentRows()) break;
             int y = 88 + row * 26;
             draw(g, trim(agent.name(), 24), 18, y, 0xFFD5DDE6);
-            draw(g, "Goal: " + trim(agent.activeGoal(), 24), 18, y + 11, 0xFF91A4B8);
+            draw(g, "Goal: " + trim(agent.activeGoal(), 14) + "  I:" + agent.planning().activeIntents()
+                    + " P:" + agent.planning().activePlans(), 18, y + 11, 0xFF91A4B8);
             row++;
         }
         int right = left + 18;
@@ -325,8 +326,16 @@ public final class ObservabilityDashboardScreen extends Screen {
         draw(g, a.name() + "  /  " + a.actorId(), 18, 98, 0xFFFFFFFF);
         draw(g, "CURRENT GOAL: " + a.activeGoal(), 18, 120, 0xFF9FC6E8);
         draw(g, "OBSERVED AT TICK " + a.observedAt(), 18, 138, 0xFF9EADBD);
-        draw(g, "NEEDS", 18, 164, 0xFF8FB6D8);
-        int y = 180;
+        var planning = a.planning();
+        draw(g, "PLANNING", 18, 158, 0xFF8FB6D8);
+        draw(g, "Intents " + planning.activeIntents() + "  Objectives " + planning.activeObjectives(),
+                22, 174, 0xFFD5DDE6);
+        draw(g, "Plans " + planning.activePlans() + "  Ready steps " + planning.readySteps()
+                + "  Running " + planning.inProgressSteps(), 22, 188, 0xFFD5DDE6);
+        draw(g, "Evaluated " + planning.evaluatedPlans() + "  Feasible " + planning.feasiblePlans(),
+                22, 202, 0xFF9EADBD);
+        draw(g, "NEEDS", 18, 226, 0xFF8FB6D8);
+        int y = 242;
         for (var n : a.needs()) {
             draw(g, n.id() + "  value " + fmt(n.value()) + "  priority " + fmt(n.priority())
                     + "  threshold " + fmt(n.threshold()), 22, y, 0xFFD5DDE6);
