@@ -21,7 +21,10 @@
 - Verify the server checks NPC existence, range, line of sight and per-player cooldown before STT.
 - Verify missing STT config, timeout, non-2xx response, malformed JSON and empty transcript fail without invoking the LLM.
 - Verify transcript is routed into the same NPC dialogue flow as /fltalk.
-- TTS chunk ordering, sentence IDs, interruption/barge-in and text/audio synchronization remain future tests.
+- Verify TTS chunk ordering, sentence IDs, terminal packets and text/audio synchronization.
+- Verify beginning a new push-to-talk or text turn stops active client playback.
+- Verify a late STT result from a cancelled voice turn is ignored and cannot supersede a newer turn.
+- Verify stale LLM/TTS completions from a cancelled turn are not delivered to the client. Provider-side HTTP work may still complete; only its result is discarded.
 - Measure p50/p95 for mic release→transcript, transcript→first LLM token, first token→first TTS chunk and mic release→first audio.
 
 
