@@ -323,4 +323,141 @@ public class Foreverlive implements ModInitializer {
 		return 1;
 	}
 
+
+    private static final java.util.concurrent.ConcurrentHashMap<java.util.UUID, Long> DIALOGUE_COOLDOWNS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static void loadLlmConfig() {
+        try {
+            Files.createDirectories(PROVIDER_CONFIG_PATH.getParent());
+            if (!Files.exists(PROVIDER_CONFIG_PATH)) {
+                String example = """
+                        {
+                          "enabled": false,
+                          "llm": {
+                            "provider": "grok",
+                            "endpoint": "https://api.x.ai/v1/chat/completions",
+                            "model": "grok-4-fast",
+                            "apiKeyEnvs": ["FOREVERLIVE_LLM_KEY_1", "FOREVERLIVE_LLM_KEY_2"],
+                            "timeoutSeconds": 12,
+                            "maxOutputTokens": 220
+                          }
+                        }
+                        """;
+                Files.writeString(PROVIDER_CONFIG_PATH, example);
+            }
+            JsonObject root = JsonParser.parseString(Files.readString(PROVIDER_CONFIG_PATH)).getAsJsonObject();
+            JsonObject llm = root.has("llm") && root.get("llm").isJsonObject()
+                    ? root.getAsJsonObject("llm") : new JsonObject();
+            boolean enabled = root.has("enabled") && root.get("enabled").getAsBoolean();
+            String provider = jsonString(llm, "provider", "openai-compatible");
+            String endpoint = jsonString(llm, "endpoint", "http://127.0.0.1:11434/v1/chat/completions");
+            String model = jsonString(llm, "model", "llama3.1");
+            int timeout = Math.max(2, Math.min(60, llm.has("timeoutSeconds") ? llm.get("timeoutSeconds").getAsInt() : 12));
+            int output = Math.max(32, Math.min(1024, llm.has("maxOutputTokens") ? llm.get("maxOutputTokens").getAsInt() : 220));
+            java.util.List<String> keys = new java.util.ArrayList<>();
+            if (llm.has("apiKeyEnvs") && llm.get("apiKeyEnvs").isJsonArray()) {
+                for (var item : llm.getAsJsonArray("apiKeyEnvs")) {
+                    String envName = item.getAsString();
+                    String value = System.getenv(envName);
+                    if (value != null && !value.isBlank()) keys.add(value);
+                }
+            } else {
+                String envName = jsonString(llm, "apiKeyEnv", "");
+                String value = envName.isBlank() ? null : System.getenv(envName);
+                if (value != null && !value.isBlank()) keys.add(value);
+            }
+            var config = new LlmProviderConfig(provider, java.net.URI.create(endpoint), model, keys,
+                    java.time.Duration.ofSeconds(timeout), output, enabled);
+            LLM_GATEWAY = new LlmGateway(new OpenAiCompatibleProvider(config), new FallbackBank(),
+                    turn -> "general");
+            LOGGER.info("ForeverLive dialogue provider {} ({}) enabled={}", provider, model, enabled);
+        } catch (Exception exception) {
+            LLM_GATEWAY = null;
+            LOGGER.error("Could not load ForeverLive provider config at {}", PROVIDER_CONFIG_PATH, exception);
+        }
+    }
+
+    private static String jsonString(JsonObject object, String key, String fallback) {
+        return object.has(key) && object.get(key).isJsonPrimitive()
+                ? object.get(key).getAsString() : fallback;
+    }
+
+    private static void handleNpcDialogue(net.minecraft.server.level.ServerPlayer player,
+                                          NpcDialogueRequestPayload payload) {
+        if (!(player.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
+        String text = payload.text() == null ? "" : payload.text().trim();
+        if (text.isBlank() || text.length() > 1800) return;
+        long now = level.getGameTime();
+        long nextAllowed = DIALOGUE_COOLDOWNS.getOrDefault(player.getUUID(), 0L);
+        if (now < nextAllowed) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("Подожди немного перед следующим сообщением."));
+            return;
+        }
+        DIALOGUE_COOLDOWNS.put(player.getUUID(), now + 40L);
+        var entity = level.getEntity(payload.entityId());
+        if (!(entity instanceof NpcEntity npc) || !npc.isAlive()
+                || player.distanceToSqr(npc) > 64.0 || !player.hasLineOfSight(npc)) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("NPC слишком далеко или не виден."));
+            return;
+        }
+        if (LLM_GATEWAY == null) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "Диалоговый провайдер не настроен. Проверь config/foreverlive/providers.json."));
+            return;
+        }
+        String context = "NPC name: " + npc.getNpcName()
+                + "\\nStable actor id: " + npc.actorId()
+                + "\\nCurrent hunger: " + npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.HUNGER)
+                + "\\nCurrent thirst: " + npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.THIRST)
+                + "\\nCurrent position: " + npc.blockPosition().getX() + ","
+                + npc.blockPosition().getY() + "," + npc.blockPosition().getZ()
+                + "\\nOnly propose WALK_TO when the player explicitly asks you to go somewhere and gives a concrete destination. "
+                + "WALK_TO target must be x,y,z within 32 blocks. Other operation types are proposals only and will not execute.";
+        var turn = new LlmTurn(npc.actorId().toString(), npc.getNpcName(), player.getUUID().toString(),
+                text, context, payload.conversationId(), now);
+        LLM_GATEWAY.respond(turn).whenComplete((reply, error) -> level.getServer().execute(() -> {
+            if (!npc.isAlive() || player.isRemoved() || player.level() != level) return;
+            String speech;
+            String insight = "";
+            boolean success = error == null && reply != null;
+            if (!success) {
+                speech = "Я сейчас не могу ответить. Попробуй позже.";
+                insight = error == null ? "Empty provider response" : error.getClass().getSimpleName();
+            } else {
+                speech = reply.speech().isBlank() ? "Я пока не знаю, что ответить." : reply.speech();
+                insight = reply.developerInsight();
+                try {
+                    var operations = LlmOperationValidator.validate(reply.operations());
+                    for (var operation : operations) {
+                        if (operation.kind() == ValidatedNpcOperation.Kind.WALK_TO) {
+                            String[] xyz = operation.target().split(",");
+                            if (xyz.length != 3) { insight += " WALK_TO rejected: expected x,y,z."; continue; }
+                            int x = Integer.parseInt(xyz[0].trim());
+                            int y = Integer.parseInt(xyz[1].trim());
+                            int z = Integer.parseInt(xyz[2].trim());
+                            var destination = new net.minecraft.core.BlockPos(x, y, z);
+                            if (npc.blockPosition().distSqr(destination) > 1024.0
+                                    || !level.isInWorldBounds(destination)
+                                    || !level.getWorldBorder().isWithinBounds(destination)) {
+                                insight += " WALK_TO rejected: destination outside safe range.";
+                                continue;
+                            }
+                            boolean started = npc.getNavigation().moveTo(x + 0.5, y, z + 0.5, 1.0);
+                            if (started) speech += " Я направляюсь туда.";
+                            else insight += " WALK_TO could not start navigation.";
+                        } else if (operation.kind() != ValidatedNpcOperation.Kind.NONE) {
+                            insight += " " + operation.kind() + " is validated but not yet executable.";
+                        }
+                    }
+                } catch (RuntimeException invalid) {
+                    insight += " Operation rejected: " + invalid.getMessage();
+                }
+            }
+            npc.speak(speech, 100);
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("<" + npc.getNpcName() + "> " + speech));
+            ServerPlayNetworking.send(player, new NpcDialogueResponsePayload(npc.getId(), speech,
+                    isDeveloper(player) ? insight : "", success));
+        }));
+    }
+
 }
