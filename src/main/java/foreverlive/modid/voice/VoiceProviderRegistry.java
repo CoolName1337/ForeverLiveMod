@@ -72,7 +72,10 @@ public final class VoiceProviderRegistry {
             Duration timeout = Duration.ofSeconds(bounded(p, "timeoutSeconds", 35, 2, 120));
             String model = string(p, "model", "tts-1");
             String key = first(keys(p, credentials));
-            if (type.equals("edge") || type.equals("edge-tts")) {
+            if (type.equals("elevenlabs")) {
+                ttsProviders.add(new ElevenLabsTtsProvider(key, required(p, "voice", id),
+                        string(p, "model", "eleven_flash_v2_5"), timeout));
+            } else if (type.equals("edge") || type.equals("edge-tts")) {
                 ttsProviders.add(new EdgeTtsProvider(voice, string(p, "pythonExecutable", "python"),
                         string(p, "ffmpegExecutable", "ffmpeg"), timeout));
             } else if (type.equals("gemini")) {
