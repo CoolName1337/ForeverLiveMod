@@ -55,7 +55,7 @@ final class PushToTalk {
         if (capture == null) return;
         capture.stopping = true;
         TargetDataLine line = capture.line;
-        if (line != null) line.close();
+        if (line != null) line.stop();
         Thread worker = capture.thread;
         if (worker != null) {
             try { worker.join(250); } catch (InterruptedException exception) {
@@ -100,6 +100,7 @@ final class PushToTalk {
                 });
             }
         } catch (Exception exception) {
+            if (capture.stopping) return;
             Minecraft.getInstance().execute(() -> {
                 if (Minecraft.getInstance().player != null)
                     Minecraft.getInstance().player.displayClientMessage(
