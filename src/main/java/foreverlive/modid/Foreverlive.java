@@ -546,7 +546,8 @@ public class Foreverlive implements ModInitializer {
         java.util.function.Consumer<String> onSentence = sentence -> {
             if (sentence == null || sentence.isBlank()) return;
             level.getServer().execute(() -> {
-                if (!npc.isAlive() || player.isRemoved() || player.level() != level) return;
+                if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)
+                        || !npc.isAlive() || player.isRemoved() || player.level() != level) return;
                 npc.speak(sentence, 100);
                 if (TTS_PROVIDER == null) {
                     player.sendSystemMessage(net.minecraft.network.chat.Component.literal("<" + npc.getNpcName() + "> " + sentence));
@@ -555,29 +556,34 @@ public class Foreverlive implements ModInitializer {
             if (TTS_PROVIDER == null) return;
             synchronized (audioLock) {
                 int chunkSequence = sequence.getAndIncrement();
-                audioChain[0] = audioChain[0].thenCompose(ignored -> TTS_PROVIDER.synthesize(sentence)
+                audioChain[0] = audioChain[0].thenCompose(ignored -> {
+                    if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration))
+                        return java.util.concurrent.CompletableFuture.completedFuture(null);
+                    return TTS_PROVIDER.synthesize(sentence)
                         .thenAccept(wav -> level.getServer().execute(() -> {
-                            if (!player.isRemoved() && player.level() == level) {
+                            if (isCurrentVoiceTurn(player.getUUID(), voiceGeneration) && !player.isRemoved() && player.level() == level) {
                                 ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
                                         payload.entityId(), payload.conversationId(), chunkSequence, false, sentence, wav));
                             }
                         })).exceptionally(ttsError -> {
                             LOGGER.warn("TTS chunk {} failed: {}", chunkSequence, ttsError.getClass().getSimpleName());
                             level.getServer().execute(() -> {
-                                if (!player.isRemoved() && player.level() == level) {
+                                if (isCurrentVoiceTurn(player.getUUID(), voiceGeneration) && !player.isRemoved() && player.level() == level) {
                                     ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
                                             payload.entityId(), payload.conversationId(), chunkSequence, false, sentence, new byte[0]));
                                 }
                             });
                             return null;
-                        }));
+                        });
+                });
             }
         };
         LLM_GATEWAY.stream(turn, onSentence).whenComplete((reply, error) -> {
             if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)) return;
             if (reply != null) {
                 level.getServer().execute(() -> {
-                    if (!npc.isAlive() || player.isRemoved() || player.level() != level) return;
+                    if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)
+                            || !npc.isAlive() || player.isRemoved() || player.level() != level) return;
                     try {
                         var operations = LlmOperationValidator.validate(reply.operations());
                         for (var operation : operations) {
@@ -604,7 +610,7 @@ public class Foreverlive implements ModInitializer {
             if (TTS_PROVIDER != null) {
                 synchronized (audioLock) {
                     audioChain[0] = audioChain[0].thenRun(() -> level.getServer().execute(() -> {
-                        if (!player.isRemoved() && player.level() == level) {
+                        if (isCurrentVoiceTurn(player.getUUID(), voiceGeneration) && !player.isRemoved() && player.level() == level) {
                             ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
                                     payload.entityId(), payload.conversationId(), sequence.get(), true, "", new byte[0]));
                         }
