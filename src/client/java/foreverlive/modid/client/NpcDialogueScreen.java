@@ -15,6 +15,7 @@ public final class NpcDialogueScreen extends Screen {
     private int choiceTop;
     private String input = "";
     private String status = "Введите сообщение и нажмите Enter";
+    private String insight = "";
     private final String conversationId = UUID.randomUUID().toString();
     private static NpcDialogueScreen active;
 
@@ -36,6 +37,7 @@ public final class NpcDialogueScreen extends Screen {
         g.text(font, npc.getNpcName(), left + 14, top + 48, 0xFF9FC6E8, true);
         g.text(font, reply, left + 14, top + 72, 0xFFE7EDF5, true);
         g.text(font, status, left + 14, top + 94, 0xFFB5C4D4, false);
+        if (!insight.isBlank()) g.text(font, "Диагностика: " + insight, left + 14, top + 105, 0xFFFFC875, false);
         g.fill(left + 12, top + 116, left + panelWidth - 12, top + 139, 0xFF111820);
         g.text(font, input.isEmpty() ? "Скажи что-нибудь..." : input, left + 18, top + 124, 0xFFFFFFFF, false);
         choiceTop = top + 145;
@@ -84,6 +86,7 @@ public final class NpcDialogueScreen extends Screen {
     public static void accept(foreverlive.modid.S2C.NpcDialogueResponsePayload payload) {
         if (active == null || active.npc.getId() != payload.entityId()) return;
         active.reply = payload.speech();
+        active.insight = payload.developerInsight();
         active.status = payload.success() ? "Ответ NPC" : "Ошибка соединения";
     }
 

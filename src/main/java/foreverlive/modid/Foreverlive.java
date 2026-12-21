@@ -2,6 +2,8 @@ package foreverlive.modid;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import foreverlive.modid.S2C.BulkNpcStatePayload;
 import foreverlive.modid.S2C.NpcSyncManager;
 import foreverlive.modid.S2C.ObservabilityPayload;
