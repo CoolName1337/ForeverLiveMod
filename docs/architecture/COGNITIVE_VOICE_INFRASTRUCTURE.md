@@ -4,7 +4,7 @@
 
 `Push-to-talk → audio upload → STT → context retrieval → LLM → validated domain proposals → text + TTS`
 
-The implemented voice slice currently covers local push-to-talk capture, bounded WAV transport and server-side STT. The resulting transcript enters the existing screenless NPC dialogue path. NPC output remains text-only.
+The implemented voice path covers local push-to-talk capture, bounded WAV transport, server-side STT, streamed LLM sentence extraction, sentence-level TTS synthesis and ordered client WAV playback. The same stream also renders text in chat and above the NPC without a dialogue screen.
 
 ## Current voice vertical slice
 
@@ -28,7 +28,7 @@ The implemented voice slice currently covers local push-to-talk capture, bounded
 
 ## Latency design
 
-The next stage should start LLM generation as soon as final STT text is available, then send each complete sentence to TTS while generation continues. Text and audio should carry matching chunk IDs and play in order. A sub-second first-audio target is a best-effort SLO, not a guarantee across arbitrary hosted services. Measure p50/p95 for STT, first LLM token, first TTS audio and end-to-end before claiming a latency target.
+The current stage starts TTS on each completed sentence while the LLM stream continues. Text and audio use the same sentence boundaries; audio packets carry ordered sequence numbers. A sub-second first-audio target is a best-effort SLO, not a guarantee across arbitrary hosted services. Measure p50/p95 for STT, first LLM token, first complete sentence, first TTS audio and end-to-end before claiming a latency target.
 
 ## Provider abstraction
 
