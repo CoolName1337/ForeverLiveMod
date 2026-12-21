@@ -1,0 +1,120 @@
+package foreverlive.modid.client;
+
+import foreverlive.modid.S2C.NpcVoiceRequestPayload;
+import foreverlive.modid.entities.NpcEntity;
+import foreverlive.modid.voice.PcmWav;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.EntityHitResult;
+import org.lwjgl.glfw.GLFW;
+
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.TargetDataLine;
+import java.io.ByteArrayOutputStream;
+import java.util.UUID;
+
+/** Hold V to record a short, local microphone clip; release to upload it to the server. */
+final class PushToTalk {
+    private static final int KEY = GLFW.GLFW_KEY_V;
+    private static boolean wasDown;
+    private static Capture active;
+
+    private PushToTalk() {}
+
+    static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            boolean down = client.player != null && client.screen == null
+                    && GLFW.glfwGetKey(client.getWindow().getWindow(), KEY) == GLFW.GLFW_PRESS;
+            if (down && !wasDown) begin(client);
+            if (!down && wasDown) finish(client);
+            wasDown = down;
+        });
+    }
+
+    private static void begin(Minecraft client) {
+        if (!(client.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof NpcEntity npc)) {
+            if (client.player != null)
+                client.player.displayClientMessage(Component.literal("Посмотри на NPC и зажми V для записи."), true);
+            return;
+        }
+        Capture capture = new Capture(npc.getId());
+        active = capture;
+        if (client.player != null)
+            client.player.displayClientMessage(Component.literal("Запись… отпусти V, чтобы отправить голос NPC."), true);
+        capture.thread = new Thread(() -> record(capture), "ForeverLive-microphone");
+        capture.thread.setDaemon(true);
+        capture.thread.start();
+    }
+
+    private static void finish(Minecraft client) {
+        Capture capture = active;
+        active = null;
+        if (capture == null) return;
+        capture.stopping = true;
+        TargetDataLine line = capture.line;
+        if (line != null) line.close();
+        Thread worker = capture.thread;
+        if (worker != null) {
+            try { worker.join(250); } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        if (client.player != null)
+            client.player.displayClientMessage(Component.literal("Обрабатываю голосовое сообщение…"), true);
+    }
+
+    private static void record(Capture capture) {
+        try {
+            AudioFormat format = new AudioFormat(PcmWav.SAMPLE_RATE, 16, 1, true, false);
+            TargetDataLine line = AudioSystem.getTargetDataLine(format);
+            capture.line = line;
+            line.open(format, 4096);
+            line.start();
+            ByteArrayOutputStream pcm = new ByteArrayOutputStream();
+            byte[] buffer = new byte[2048];
+            long deadline = System.nanoTime() + PcmWav.MAX_SECONDS * 1_000_000_000L;
+            while (!capture.stopping && System.nanoTime() < deadline) {
+                int read = line.read(buffer, 0, buffer.length);
+                if (read > 0) {
+                    if (pcm.size() + read > PcmWav.SAMPLE_RATE * 2 * PcmWav.MAX_SECONDS) break;
+                    pcm.write(buffer, 0, read);
+                }
+            }
+            line.stop();
+            line.close();
+            if (capture.stopping && pcm.size() >= PcmWav.SAMPLE_RATE / 2) {
+                byte[] wav = PcmWav.encode(pcm.toByteArray());
+                Minecraft.getInstance().execute(() -> {
+                    if (Minecraft.getInstance().player != null)
+                        ClientPlayNetworking.send(new NpcVoiceRequestPayload(
+                                capture.entityId, wav, UUID.randomUUID().toString()));
+                });
+            } else {
+                Minecraft.getInstance().execute(() -> {
+                    if (Minecraft.getInstance().player != null)
+                        Minecraft.getInstance().player.displayClientMessage(
+                                Component.literal("Запись слишком короткая или превышает лимит."), true);
+                });
+            }
+        } catch (Exception exception) {
+            Minecraft.getInstance().execute(() -> {
+                if (Minecraft.getInstance().player != null)
+                    Minecraft.getInstance().player.displayClientMessage(
+                            Component.literal("Микрофон недоступен: " + exception.getClass().getSimpleName()), true);
+            });
+        } finally {
+            capture.line = null;
+        }
+    }
+
+    private static final class Capture {
+        final int entityId;
+        volatile boolean stopping;
+        volatile TargetDataLine line;
+        Thread thread;
+        Capture(int entityId) { this.entityId = entityId; }
+    }
+}
