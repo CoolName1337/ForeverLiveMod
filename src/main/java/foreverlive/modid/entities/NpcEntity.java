@@ -162,7 +162,9 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     }
 
     public boolean startAction(AgentAction action, long now, String reason) {
-        return actionRuntime.startAction(action, now, reason);
+        boolean started = actionRuntime.startAction(action, now, reason);
+        if (started) brain.onActionStarted(action);
+        return started;
     }
 
     @Override
@@ -181,15 +183,18 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     @Override
     public void tick(AgentAction action, long now) {
         actionRuntime.tick(action, now);
+        if (action.status() != AgentAction.Status.RUNNING) brain.onActionFinished(action);
     }
 
     public void tickRuntimeAction(long now) {
-        actionRuntime.tickActive(now);
+        AgentAction action = actionRuntime.activeAction();
+        if (action != null) tick(action, now);
     }
 
     @Override
     public void cancel(AgentAction action, long now, String reason) {
         actionRuntime.cancel(action, now, reason);
+        if (action.status() != AgentAction.Status.RUNNING) brain.onActionFinished(action);
     }
 
     public void recordActionEvent(AgentAction action, SimulationEventType type, long now, String summary) {
@@ -200,7 +205,10 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     }
 
     public void stopActiveAction(long now, String reason) {
+        AgentAction action = actionRuntime.activeAction();
+        if (action == null) return;
         actionRuntime.stopActive(now, reason);
+        if (action.status() != AgentAction.Status.RUNNING) brain.onActionFinished(action);
     }
 
     public void stopWoodcutting(AgentAction action) {
