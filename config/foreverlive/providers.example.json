@@ -1,27 +1,26 @@
 {
   "enabled": false,
+  "googleApiKey": "",
   "llm": {
-    "provider": "grok",
-    "endpoint": "https://api.x.ai/v1/chat/completions",
-    "model": "grok-4-fast",
-    "apiKeyEnvs": ["FOREVERLIVE_LLM_KEY_1", "FOREVERLIVE_LLM_KEY_2"],
-    "timeoutSeconds": 12,
+    "provider": "gemini",
+    "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    "model": "gemini-2.5-flash",
+    "apiKey": "",
+    "timeoutSeconds": 30,
     "maxOutputTokens": 220
   },
   "stt": {
-    "provider": "openai-compatible",
-    "endpoint": "https://api.openai.com/v1/audio/transcriptions",
-    "model": "whisper-1",
-    "apiKeyEnv": "FOREVERLIVE_STT_KEY",
-    "timeoutSeconds": 20
+    "provider": "gemini",
+    "model": "gemini-2.5-flash",
+    "apiKey": "",
+    "timeoutSeconds": 30
   },
   "tts": {
-    "provider": "openai-compatible",
-    "endpoint": "https://api.openai.com/v1/audio/speech",
-    "model": "tts-1",
-    "voice": "alloy",
-    "apiKeyEnv": "FOREVERLIVE_TTS_KEY",
-    "timeoutSeconds": 20
+    "provider": "edge",
+    "voice": "ru-RU-DmitryNeural",
+    "pythonExecutable": "python",
+    "ffmpegExecutable": "ffmpeg",
+    "timeoutSeconds": 35
   },
   "limits": {
     "maxInputChars": 1800,
