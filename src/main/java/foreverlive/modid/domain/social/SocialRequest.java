@@ -18,7 +18,7 @@ public record SocialRequest(
         ActorId responderId,
         long resolvedAt
 ) {
-    public enum Kind { FOOD }
+    public enum Kind { FOOD, WATER }
     public enum Status { OPEN, ACCEPTED, DELIVERED, DECLINED, EXPIRED }
 
     public SocialRequest {
@@ -37,12 +37,22 @@ public record SocialRequest(
     }
 
     public static SocialRequest food(ActorId author, ResourceId resource, long now, long expiresAt) {
-        return food(author, resource, 1L, now, expiresAt);
+        return resource(author, Kind.FOOD, resource, 1L, now, expiresAt);
     }
 
-    /** Creates a food request for an explicit quantity; physical delivery remains an application concern. */
+    /** Creates a food request for an explicit quantity. */
     public static SocialRequest food(ActorId author, ResourceId resource, long amount, long now, long expiresAt) {
-        return new SocialRequest(java.util.UUID.randomUUID().toString(), author, Kind.FOOD,
+        return resource(author, Kind.FOOD, resource, amount, now, expiresAt);
+    }
+
+    public static SocialRequest water(ActorId author, ResourceId resource, long now, long expiresAt) {
+        return resource(author, Kind.WATER, resource, 1L, now, expiresAt);
+    }
+
+    /** Generic physical-resource request; delivery is always performed through ResourceStore. */
+    public static SocialRequest resource(ActorId author, Kind kind, ResourceId resource,
+                                         long amount, long now, long expiresAt) {
+        return new SocialRequest(java.util.UUID.randomUUID().toString(), author, kind,
                 resource, amount, now, expiresAt, Status.OPEN, null, 0L);
     }
 
