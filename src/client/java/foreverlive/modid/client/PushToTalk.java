@@ -34,7 +34,7 @@ final class PushToTalk {
         });
     }
 
-    private static void begin(Minecraft client) {
+    private static void begin(Minecraft client) {\n        // A new utterance interrupts any previous NPC voice immediately on this client.\n        SpeechAudioPlayer.cancelAll();
         if (!(client.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof NpcEntity npc)) {
             if (client.player != null)
                 client.gui.setOverlayMessage(Component.literal("Посмотри на NPC и зажми V для записи."), false);
