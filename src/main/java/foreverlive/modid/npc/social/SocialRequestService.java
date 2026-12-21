@@ -70,7 +70,7 @@ public final class SocialRequestService {
 
         ResourceBundle goods = ResourceBundle.of(java.util.Map.of(request.resourceId(), request.amount()));
         if (!listener.resourceStore().tryConsume(goods)) {
-            saved.board().update(accepted.decline(listener.actorId(), now));
+            saved.board().update(accepted.failDelivery(now));
             saved.markChanged();
             return false;
         }

@@ -115,7 +115,8 @@ public final class SocializeActionPort implements AgentActionPort {
         return npc.level().getEntitiesOfClass(
                         NpcEntity.class,
                         npc.getBoundingBox().inflate(SEARCH_RADIUS),
-                        candidate -> candidate != npc && candidate.isAlive() && !candidate.hasRunningAction()
+                        candidate -> candidate != npc && candidate.isAlive()
+                                && (!candidate.hasRunningAction() || candidate.isIdleActionRunning())
                                 && isSociallySafe(candidate, graph))
                 .stream()
                 .min(Comparator.comparingDouble(candidate ->

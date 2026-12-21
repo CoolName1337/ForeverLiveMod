@@ -63,6 +63,13 @@ public record SocialRequest(
                 Status.DECLINED, Objects.requireNonNull(responder), now);
     }
 
+    /** Closes an accepted request when physical delivery cannot be completed. */
+    public SocialRequest failDelivery(long now) {
+        if (status != Status.ACCEPTED) throw new IllegalStateException("Only accepted requests can fail delivery");
+        return new SocialRequest(id, authorId, kind, resourceId, amount, createdAt, expiresAt,
+                Status.DECLINED, responderId, now);
+    }
+
     public SocialRequest expire(long now) {
         if (status != Status.OPEN || now < expiresAt) return this;
         return new SocialRequest(id, authorId, kind, resourceId, amount, createdAt, expiresAt,
