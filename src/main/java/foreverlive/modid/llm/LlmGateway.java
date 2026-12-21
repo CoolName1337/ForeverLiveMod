@@ -30,6 +30,17 @@ public final class LlmGateway {
         });
     }
 
+    public CompletableFuture<LlmReply> stream(LlmTurn turn, java.util.function.Consumer<String> sentenceConsumer) {
+        return provider.stream(turn, sentenceConsumer).exceptionally(error -> {
+            String category = fallbackCategory.apply(turn);
+            String speech = fallbackBank.find(category).orElse(
+                    "Сейчас я не могу связаться со своими мыслями. Попробуй ещё раз немного позже.");
+            sentenceConsumer.accept(speech);
+            return new LlmReply(speech, "LLM stream unavailable: " + rootMessage(error),
+                    java.util.List.of(), true, "fallback-bank");
+        });
+    }
+
     private static String rootMessage(Throwable error) {
         Throwable current = error;
         while (current.getCause() != null) current = current.getCause();
