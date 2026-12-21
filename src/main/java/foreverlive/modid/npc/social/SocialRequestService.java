@@ -36,6 +36,24 @@ public final class SocialRequestService {
     }
 
     /** Called only after two NPCs have completed a visible in-person conversation. */
+    /** Exchanges request knowledge only during a completed, visible in-person conversation. */
+    public static void exchangeKnowledge(ServerLevel level, NpcEntity first, NpcEntity second) {
+        if (first == null || second == null || first == second
+                || first.distanceToSqr(second) > 16.0
+                || !first.hasLineOfSight(second) || !second.hasLineOfSight(first)) return;
+        var saved = SocialRequestSavedData.get(level.getServer());
+        var board = saved.board();
+        long now = level.getGameTime();
+        for (SocialRequest request : board.all()) {
+            if (!request.isOpenAt(now)) continue;
+            boolean firstKnows = board.isKnownBy(request.id(), first.actorId());
+            boolean secondKnows = board.isKnownBy(request.id(), second.actorId());
+            if (firstKnows && !secondKnows) board.disclose(request.id(), second.actorId(), first.actorId(), now);
+            else if (secondKnows && !firstKnows) board.disclose(request.id(), first.actorId(), second.actorId(), now);
+        }
+        saved.markChanged();
+    }
+
     public static boolean resolveFoodRequest(ServerLevel level, NpcEntity requester, NpcEntity listener) {
         if (requester == null || listener == null || requester == listener
                 || !requester.isAlive() || !listener.isAlive()

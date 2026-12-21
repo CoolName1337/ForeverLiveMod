@@ -16,8 +16,10 @@ class SocialRequestBoardTest {
         SocialRequest request = SocialRequest.food(author, new ResourceId("minecraft:bread"), 10L, 100L);
         board.publish(request, 10L);
 
+        assertTrue(board.openBetween(author, listener, 20L).isEmpty());
+        assertTrue(board.disclose(request.id(), listener, author, 20L));
         assertEquals(1, board.openBetween(author, listener, 20L).size());
-        assertTrue(board.openBetween(author, stranger, 20L).contains(request));
+        assertTrue(board.openBetween(author, stranger, 20L).isEmpty());
         assertTrue(board.openBetween(listener, author, 20L).isEmpty());
     }
 
