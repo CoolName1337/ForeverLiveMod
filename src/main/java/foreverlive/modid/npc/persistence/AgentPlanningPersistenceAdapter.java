@@ -36,6 +36,8 @@ public final class AgentPlanningPersistenceAdapter {
     PlanStep step=steps.get(j);String sk=k+"step_"+j+"_";
     out.putString(sk+"id",step.id());out.putString(sk+"outcome",step.desiredOutcome());
     out.putString(sk+"rationale",step.rationale());out.putString(sk+"status",step.status().name());
+    writeResourceBundle(out,sk+"required_",step.requiredResources());
+    writeResourceBundle(out,sk+"produced_",step.producedResources());
     List<String> deps=step.dependsOn().stream().sorted().limit(MAX_DEPENDENCIES_PER_STEP).toList();
     out.putInt(sk+"dependency_count",deps.size());
     for(int d=0;d<deps.size();d++)out.putString(sk+"dependency_"+d,deps.get(d));
@@ -81,5 +83,26 @@ public final class AgentPlanningPersistenceAdapter {
    }catch(IllegalArgumentException|NullPointerException ignored){/* Skip one malformed plan. */}
   }
   try{state.plans().restore(plans);}catch(IllegalArgumentException ignored){state.plans().restore(List.of());}
+ }
+
+ private static void writeResourceBundle(ValueOutput out,String prefix,
+     foreverlive.modid.domain.economy.resource.ResourceBundle bundle){
+  out.putInt(prefix+"count",bundle.amounts().size());int index=0;
+  for(var entry:bundle.amounts().entrySet()){
+   out.putString(prefix+"id_"+index,entry.getKey().toString());
+   out.putLong(prefix+"amount_"+index,entry.getValue());index++;
+  }
+ }
+ private static foreverlive.modid.domain.economy.resource.ResourceBundle readResourceBundle(
+     ValueInput in,String prefix){
+  int count=Math.clamp(in.getIntOr(prefix+"count",0),0,64);
+  java.util.Map<foreverlive.modid.domain.economy.resource.ResourceId,Long> amounts=new java.util.LinkedHashMap<>();
+  for(int index=0;index<count;index++){
+   String rawId=in.getStringOr(prefix+"id_"+index,"");
+   long amount=in.getLongOr(prefix+"amount_"+index,0L);
+   if(amount>0L)amounts.put(new foreverlive.modid.domain.economy.resource.ResourceId(rawId),amount);
+  }
+  return amounts.isEmpty()?foreverlive.modid.domain.economy.resource.ResourceBundle.empty():
+      foreverlive.modid.domain.economy.resource.ResourceBundle.of(amounts);
  }
 }
