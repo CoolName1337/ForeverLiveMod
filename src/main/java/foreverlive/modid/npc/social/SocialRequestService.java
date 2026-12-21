@@ -26,16 +26,20 @@ public final class SocialRequestService {
                         && request.status() == SocialRequest.Status.OPEN)
                 .findFirst().orElse(null);
         if (existing != null) return existing;
+
+        long carriedBread = requester.resourceStore().snapshot().amountOf(BREAD);
+        if (carriedBread > 0L) return null;
+        float hunger = requester.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.HUNGER);
+        long amount = hunger >= 85.0f ? 2L : 1L;
         SocialRequest request = saved.board().publish(
-                SocialRequest.food(requester.actorId(), BREAD, now, now + 6_000L), now);
+                SocialRequest.food(requester.actorId(), BREAD, amount, now, now + 6_000L), now);
         saved.markChanged();
         ServerSimulationObservability.get(level).eventJournal().append(now, requester.actorId(),
                 SimulationEventType.SOCIAL_REQUEST, "Food request published",
-                "Asked nearby acquaintances for 1 bread; the request is only disclosed during a face-to-face conversation");
+                "Asked known acquaintances for " + amount + " bread; the request is disclosed only through completed face-to-face conversations");
         return request;
     }
 
-    /** Called only after two NPCs have completed a visible in-person conversation. */
     /** Exchanges request knowledge only during a completed, visible in-person conversation. */
     public static void exchangeKnowledge(ServerLevel level, NpcEntity first, NpcEntity second) {
         if (first == null || second == null || first == second
@@ -44,14 +48,15 @@ public final class SocialRequestService {
         var saved = SocialRequestSavedData.get(level.getServer());
         var board = saved.board();
         long now = level.getGameTime();
+        boolean changed = false;
         for (SocialRequest request : board.all()) {
             if (!request.isOpenAt(now)) continue;
             boolean firstKnows = board.isKnownBy(request.id(), first.actorId());
             boolean secondKnows = board.isKnownBy(request.id(), second.actorId());
-            if (firstKnows && !secondKnows) board.disclose(request.id(), second.actorId(), first.actorId(), now);
-            else if (secondKnows && !firstKnows) board.disclose(request.id(), first.actorId(), second.actorId(), now);
+            if (firstKnows && !secondKnows) changed |= board.disclose(request.id(), second.actorId(), first.actorId(), now);
+            else if (secondKnows && !firstKnows) changed |= board.disclose(request.id(), first.actorId(), second.actorId(), now);
         }
-        saved.markChanged();
+        if (changed) saved.markChanged();
     }
 
     public static boolean resolveFoodRequest(ServerLevel level, NpcEntity requester, NpcEntity listener) {
@@ -69,12 +74,14 @@ public final class SocialRequestService {
         if (request == null) return false;
 
         long stock = listener.resourceStore().snapshot().amountOf(request.resourceId());
+        long requesterStock = requester.resourceStore().snapshot().amountOf(request.resourceId());
         float trust = relation(level, listener, requester, RelationshipType.TRUST);
         float affection = relation(level, listener, requester, RelationshipType.AFFECTION);
         float familiarity = relation(level, listener, requester, RelationshipType.FAMILIARITY);
         float kinship = relation(level, listener, requester, RelationshipType.KINSHIP);
         boolean requesterNeedsHelp = requester.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.HUNGER) >= 65.0f;
-        boolean willing = requesterNeedsHelp && stock - request.amount() >= FOOD_RESERVE
+        boolean willing = requesterNeedsHelp && requesterStock < request.amount()
+                && stock - request.amount() >= FOOD_RESERVE
                 && (kinship > 0.0f || (familiarity > 0.0f && trust + affection >= 4.0f));
 
         if (!willing) {
@@ -111,7 +118,7 @@ public final class SocialRequestService {
         ServerSocialInteractionAdapter.recordHelp(level, requester, listener);
         ServerSimulationObservability.get(level).eventJournal().append(now, listener.actorId(),
                 SimulationEventType.SOCIAL_REQUEST, "Food request fulfilled",
-                "Gave 1 bread to " + requester.getNpcName() + " during a face-to-face conversation");
+                "Delivered " + request.amount() + " bread to " + requester.getNpcName() + " during a face-to-face conversation");
         return true;
     }
 
