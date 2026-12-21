@@ -2,25 +2,24 @@
 
 ## Provider and key handling
 - Run against an Ollama OpenAI-compatible endpoint with no API key.
-- Run against a hosted OpenAI-compatible endpoint with one and two configured keys.
-- Simulate 429, 401, 5xx, timeout, malformed JSON and missing choices.
-- Verify cooldown rotation does not bypass provider/account quota; test only legitimately provisioned keys.
-- Verify no key is included in logs, payloads sent to clients, crash reports or repository files.
+- Run against hosted LLM/STT endpoints with configured environment-variable credentials.
+- Simulate 429, 401, 5xx, timeout, malformed JSON and missing transcription text.
+- Verify no key or raw audio is included in logs, client payloads, crash reports or repository files.
 
 ## RAG and token budget
-- Test retrieval with identity, family, yesterday's activity, known kingdom/location, faction and current quest facts.
-- Verify actor isolation: one NPC cannot retrieve another NPC's private memories unless a domain sharing rule explicitly permits it.
-- Verify stale and low-relevance facts are omitted, and high-importance identity/safety facts survive.
-- Measure actual input tokens with each selected model tokenizer. Target 500–1,500 tokens; do not silently truncate required facts.
+- Test actor isolation, expiry filtering, importance and query relevance.
+- Measure actual input tokens with each selected model tokenizer; do not silently truncate required facts.
 
 ## Structured actions
-- Fuzz unknown operation types, malformed targets, oversized payloads, stale actor revisions and unauthorized player requests.
-- Verify model output is only a proposal. No direct command execution or world mutation may happen in the provider adapter.
-- Test quest multi-step schema, action preconditions, relationship policy and rollback on failed execution.
+- Fuzz unknown operation types, malformed targets and unauthorized player requests.
+- Verify model output is only a proposal. Only the existing WALK_TO adapter currently executes.
 
 ## Voice
-- Push-to-talk opt-in, cancel, maximum duration and payload limits.
-- STT partial/final transcript handling, language selection and transcription failure.
-- TTS chunk ordering, sentence IDs, interruption/barge-in and text/audio synchronization.
-- Measure p50/p95: mic release→transcript, transcript→first LLM token, first token→first TTS chunk, and mic release→first audio.
-- Verify graceful text-only operation when STT/TTS is unavailable.
+- Hold/release V while targeting an NPC; verify no dialogue screen opens.
+- Verify capture is mono 16 kHz, 16-bit PCM WAV and that release sends one packet.
+- Verify short clips, 8-second cap, 256 KiB cap, malformed WAV, wrong sample rate and unsupported WAV encodings are rejected.
+- Verify the server checks NPC existence, range, line of sight and per-player cooldown before STT.
+- Verify missing STT config, timeout, non-2xx response, malformed JSON and empty transcript fail without invoking the LLM.
+- Verify transcript is routed into the same NPC dialogue flow as /fltalk.
+- TTS chunk ordering, sentence IDs, interruption/barge-in and text/audio synchronization remain future tests.
+- Measure p50/p95 for mic release→transcript, transcript→first LLM token, first token→first TTS chunk and mic release→first audio.
