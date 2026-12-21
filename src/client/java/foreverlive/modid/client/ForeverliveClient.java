@@ -48,16 +48,16 @@ public class ForeverliveClient implements ClientModInitializer {
                                     if (client.player == null) return 0;
                                     if (!(client.hitResult instanceof EntityHitResult hit)
                                             || !(hit.getEntity() instanceof NpcEntity npc)) {
-                                        client.player.displayClientMessage(
-                                                Component.literal("Посмотри на NPC, с которым хочешь поговорить."), false);
+                                        context.getSource().sendFeedback(
+                                                Component.literal("Посмотри на NPC, с которым хочешь поговорить."));
                                         return 0;
                                     }
                                     String message = StringArgumentType.getString(context, "message").trim();
                                     if (message.isBlank() || message.length() > 1800) return 0;
                                     ClientPlayNetworking.send(new NpcDialogueRequestPayload(
                                             npc.getId(), message, UUID.randomUUID().toString()));
-                                    client.player.displayClientMessage(
-                                            Component.literal("Вы → " + npc.getNpcName() + ": " + message), false);
+                                    context.getSource().sendFeedback(
+                                            Component.literal("Вы → " + npc.getNpcName() + ": " + message));
                                     return 1;
                                 }))));
     }
