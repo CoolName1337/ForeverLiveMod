@@ -418,140 +418,90 @@ public class Foreverlive implements ModInitializer {
                 String example = """
                         {
                           "enabled": true,
-                          "googleApiKey": "",
-                          "llm": {
-                            "provider": "gemini",
-                            "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-                            "model": "gemini-3.8-flash",
-                            "apiKey": "",
-                            "timeoutSeconds": 30,
-                            "maxOutputTokens": 220
+                          "credentials": {
+                            "google": "FOREVERLIVE_GOOGLE_API_KEY",
+                            "openai": "OPENAI_API_KEY"
                           },
-                          "stt": {
-                            "provider": "gemini",
-                            "model": "gemini-3.8-flash",
-                            "apiKey": "",
-                            "timeoutSeconds": 30
+                          "providers": {
+                            "llm": {
+                              "gemini": {
+                                "type": "openai-compatible",
+                                "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                                "model": "gemini-3.1-flash-lite",
+                                "apiKeyRef": "google",
+                                "timeoutSeconds": 25,
+                                "maxOutputTokens": 220
+                              },
+                              "openai": {
+                                "type": "openai-compatible",
+                                "endpoint": "https://api.openai.com/v1/chat/completions",
+                                "model": "gpt-5.4-mini",
+                                "apiKeyRef": "openai",
+                                "timeoutSeconds": 25,
+                                "maxOutputTokens": 220
+                              },
+                              "local": {
+                                "type": "local",
+                                "endpoint": "http://127.0.0.1:11434/v1/chat/completions",
+                                "model": "qwen2.5:7b",
+                                "timeoutSeconds": 45,
+                                "maxOutputTokens": 220
+                              }
+                            },
+                            "stt": {
+                              "whisper": {
+                                "type": "whisper",
+                                "endpoint": "https://api.openai.com/v1/audio/transcriptions",
+                                "model": "gpt-transcribe",
+                                "apiKeyRef": "openai",
+                                "timeoutSeconds": 25
+                              },
+                              "gemini": {
+                                "type": "gemini",
+                                "model": "gemini-3.1-flash-lite",
+                                "apiKeyRef": "google",
+                                "timeoutSeconds": 25
+                              }
+                            },
+                            "tts": {
+                              "edge": {
+                                "type": "edge",
+                                "voice": "ru-RU-DmitryNeural",
+                                "pythonExecutable": "python",
+                                "ffmpegExecutable": "ffmpeg",
+                                "timeoutSeconds": 35
+                              },
+                              "gemini": {
+                                "type": "gemini",
+                                "model": "gemini-3.8-flash-tts",
+                                "voice": "Kore",
+                                "apiKeyRef": "google",
+                                "timeoutSeconds": 35
+                              }
+                            }
                           },
-                          "tts": {
-                            "provider": "gemini",
-                            "model": "gemini-3.8-flash-tts",
-                            "voice": "Kore",
-                            "apiKey": "",
-                            "timeoutSeconds": 35
+                          "pipeline": {
+                            "llm": ["gemini", "openai", "local"],
+                            "stt": ["whisper", "gemini"],
+                            "tts": ["edge", "gemini"]
                           }
                         }
                         """;
                 Files.writeString(PROVIDER_CONFIG_PATH, example);
             }
             JsonObject root = JsonParser.parseString(Files.readString(PROVIDER_CONFIG_PATH)).getAsJsonObject();
-            String sharedGoogleKey = jsonString(root, "googleApiKey", "");
-            JsonObject llm = root.has("llm") && root.get("llm").isJsonObject()
-                    ? root.getAsJsonObject("llm") : new JsonObject();
-            boolean enabled = root.has("enabled") && root.get("enabled").getAsBoolean();
-            String provider = jsonString(llm, "provider", "openai-compatible");
-            String endpoint = jsonString(llm, "endpoint", "http://127.0.0.1:11434/v1/chat/completions");
-            String model = jsonString(llm, "model", "llama3.1");
-            int timeout = Math.max(2, Math.min(90, llm.has("timeoutSeconds") ? llm.get("timeoutSeconds").getAsInt() : 12));
-            int output = Math.max(32, Math.min(1024, llm.has("maxOutputTokens") ? llm.get("maxOutputTokens").getAsInt() : 220));
-            java.util.List<String> keys = new java.util.ArrayList<>();
-            String directLlmKey = jsonString(llm, "apiKey", "");
-            if (directLlmKey.isBlank()) directLlmKey = sharedGoogleKey;
-            if (!directLlmKey.isBlank()) keys.add(directLlmKey);
-            if (llm.has("apiKeys") && llm.get("apiKeys").isJsonArray()) {
-                for (var item : llm.getAsJsonArray("apiKeys")) {
-                    if (item.isJsonPrimitive()) {
-                        String value = item.getAsString().trim();
-                        if (!value.isBlank() && !keys.contains(value)) keys.add(value);
-                    }
-                }
-            }
-            if (llm.has("apiKeyEnvs") && llm.get("apiKeyEnvs").isJsonArray()) {
-                for (var item : llm.getAsJsonArray("apiKeyEnvs")) {
-                    String value = System.getenv(item.getAsString());
-                    if (value != null && !value.isBlank()) keys.add(value);
-                }
-            } else {
-                String envName = jsonString(llm, "apiKeyEnv", "");
-                String value = envName.isBlank() ? null : System.getenv(envName);
-                if (value != null && !value.isBlank()) keys.add(value);
-            }
-            var config = new LlmProviderConfig(provider, java.net.URI.create(endpoint), model, keys,
-                    java.time.Duration.ofSeconds(timeout), output, enabled);
-            LLM_GATEWAY = new LlmGateway(new OpenAiCompatibleProvider(config), new FallbackBank(),
-                    turn -> "general");
-
-            STT_PROVIDER = null;
-            if (enabled && root.has("stt") && root.get("stt").isJsonObject()) {
-                JsonObject stt = root.getAsJsonObject("stt");
-                String sttProvider = jsonString(stt, "provider", "openai-compatible");
-                String sttModel = jsonString(stt, "model", "whisper-1");
-                String sttKey = jsonString(stt, "apiKey", "");
-                if (sttKey.isBlank()) sttKey = sharedGoogleKey;
-                String keyEnv = jsonString(stt, "apiKeyEnv", "");
-                if (sttKey.isBlank() && !keyEnv.isBlank())
-                    sttKey = java.util.Optional.ofNullable(System.getenv(keyEnv)).orElse("");
-                int sttTimeout = Math.max(2, Math.min(90,
-                        stt.has("timeoutSeconds") ? stt.get("timeoutSeconds").getAsInt() : 20));
-                if (sttProvider.equalsIgnoreCase("gemini")) {
-                    STT_PROVIDER = new GeminiSttProvider(sttKey, sttModel, java.time.Duration.ofSeconds(sttTimeout));
-                    LOGGER.info("ForeverLive Gemini STT ({}) configured", sttModel);
-                } else {
-                    String sttEndpoint = jsonString(stt, "endpoint", "");
-                    if (!sttEndpoint.isBlank() && (sttProvider.equalsIgnoreCase("openai-compatible")
-                            || sttProvider.equalsIgnoreCase("openai"))) {
-                        STT_PROVIDER = new OpenAiCompatibleSttProvider(java.net.URI.create(sttEndpoint),
-                                sttModel, sttKey, java.time.Duration.ofSeconds(sttTimeout));
-                        LOGGER.info("ForeverLive STT provider {} ({}) configured", sttProvider, sttModel);
-                    } else LOGGER.warn("STT is disabled: unsupported provider or missing endpoint");
-                }
-            }
-
-            TTS_PROVIDER = null;
-            if (enabled && root.has("tts") && root.get("tts").isJsonObject()) {
-                JsonObject tts = root.getAsJsonObject("tts");
-                String ttsProvider = jsonString(tts, "provider", "openai-compatible");
-                String ttsVoice = jsonString(tts, "voice", "alloy");
-                int ttsTimeout = Math.max(2, Math.min(120,
-                        tts.has("timeoutSeconds") ? tts.get("timeoutSeconds").getAsInt() : 35));
-                String ttsModel = jsonString(tts, "model", "tts-1");
-                String ttsKey = jsonString(tts, "apiKey", "");
-                if (ttsKey.isBlank()) ttsKey = sharedGoogleKey;
-                String keyEnv = jsonString(tts, "apiKeyEnv", "");
-                if (ttsKey.isBlank() && !keyEnv.isBlank())
-                    ttsKey = java.util.Optional.ofNullable(System.getenv(keyEnv)).orElse("");
-                if (ttsProvider.equalsIgnoreCase("gemini")) {
-                    TTS_PROVIDER = new GeminiTtsProvider(ttsKey, ttsModel, ttsVoice,
-                            java.time.Duration.ofSeconds(ttsTimeout));
-                    LOGGER.info("ForeverLive Gemini TTS ({}, voice={}) configured", ttsModel, ttsVoice);
-                } else if (ttsProvider.equalsIgnoreCase("edge") || ttsProvider.equalsIgnoreCase("edge-tts")) {
-                    TTS_PROVIDER = new EdgeTtsProvider(ttsVoice,
-                            jsonString(tts, "pythonExecutable", "python"),
-                            jsonString(tts, "ffmpegExecutable", "ffmpeg"),
-                            java.time.Duration.ofSeconds(ttsTimeout));
-                    LOGGER.info("ForeverLive Edge TTS ({}) configured", ttsVoice);
-                } else {
-                    String ttsEndpoint = jsonString(tts, "endpoint", "");
-                    if (!ttsEndpoint.isBlank() && (ttsProvider.equalsIgnoreCase("openai-compatible")
-                            || ttsProvider.equalsIgnoreCase("openai"))) {
-                        TTS_PROVIDER = new OpenAiCompatibleTtsProvider(java.net.URI.create(ttsEndpoint),
-                                ttsModel, ttsVoice, ttsKey, java.time.Duration.ofSeconds(ttsTimeout));
-                        LOGGER.info("ForeverLive TTS provider {} ({}) configured", ttsProvider, ttsVoice);
-                    } else LOGGER.warn("TTS is disabled: unsupported provider or missing endpoint");
-                }
-            }
-            LOGGER.info("ForeverLive dialogue provider {} ({}) enabled={}", provider, model, enabled);
+            VoiceProviderRegistry.Runtime providers = VoiceProviderRegistry.load(root);
+            LLM_GATEWAY = providers.llm();
+            STT_PROVIDER = providers.stt();
+            TTS_PROVIDER = providers.tts();
+            LOGGER.info("ForeverLive provider pipeline loaded: LLM={}, STT={}, TTS={}",
+                    LLM_GATEWAY != null, STT_PROVIDER != null, TTS_PROVIDER != null);
         } catch (Exception exception) {
             LLM_GATEWAY = null;
             STT_PROVIDER = null;
             TTS_PROVIDER = null;
             LOGGER.error("Could not load ForeverLive provider config at {}", PROVIDER_CONFIG_PATH, exception);
         }
-    }
-
-    private static String jsonString(JsonObject object, String key, String fallback) {
-        return object.has(key) && object.get(key).isJsonPrimitive()
-                ? object.get(key).getAsString() : fallback;
     }
 
     private static void handleNpcDialogue(net.minecraft.server.level.ServerPlayer player,
