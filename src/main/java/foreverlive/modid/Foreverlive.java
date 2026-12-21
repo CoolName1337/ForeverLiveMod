@@ -70,12 +70,18 @@ public class Foreverlive implements ModInitializer {
 		PayloadTypeRegistry.serverboundPlay().register(WorkMarketAssignPayload.ID, WorkMarketAssignPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(WorkProjectCreatePayload.ID, WorkProjectCreatePayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(ObservabilityRequestPayload.ID,
-				(payload, context) -> context.server().execute(() ->
-						ObservabilitySyncManager.request(context.player(), payload)));
+				(payload, context) -> context.server().execute(() -> {
+					if (!isDeveloper(context.player())) return;
+					ObservabilitySyncManager.request(context.player(), payload);
+				}));
 		ServerPlayNetworking.registerGlobalReceiver(WorkProjectCreatePayload.ID, (payload, context) ->
-                context.server().execute(() -> createProjectFromBoard(context.player(), payload)));
+                context.server().execute(() -> {
+                    if (!isDeveloper(context.player())) return;
+                    createProjectFromBoard(context.player(), payload);
+                }));
         ServerPlayNetworking.registerGlobalReceiver(WorkMarketAssignPayload.ID, (payload, context) ->
 				context.server().execute(() -> {
+                    if (!isDeveloper(context.player())) return;
 					if (!(context.player().level() instanceof net.minecraft.server.level.ServerLevel level)) return;
 					try {
 						var workerId = foreverlive.modid.domain.shared.ActorId.parse(payload.workerId());
@@ -171,6 +177,10 @@ public class Foreverlive implements ModInitializer {
         }
     }
 
+	private static boolean isDeveloper(net.minecraft.server.level.ServerPlayer player) {
+        return player.hasPermissions(2);
+    }
+
 	private static void registerWorkCommands(
 			com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher) {
 		var title = Commands.argument("title", StringArgumentType.greedyString())
@@ -186,6 +196,7 @@ public class Foreverlive implements ModInitializer {
 		var task = Commands.argument("task", StringArgumentType.word()).then(output);
 		var issuer = Commands.argument("issuer", StringArgumentType.word()).then(task);
 		dispatcher.register(Commands.literal("flwork")
+                .requires(source -> source.hasPermission(2))
 				.then(Commands.literal("offer").then(issuer))
 				.then(Commands.literal("project").then(Commands.argument("founder", StringArgumentType.word())
 						.then(Commands.argument("resource", StringArgumentType.word())
