@@ -85,7 +85,7 @@ final class PushToTalk {
             }
             line.stop();
             line.close();
-            if (capture.stopping && pcm.size() >= PcmWav.SAMPLE_RATE / 2) {
+            if (pcm.size() >= PcmWav.SAMPLE_RATE / 2) {
                 byte[] wav = PcmWav.encode(pcm.toByteArray());
                 Minecraft.getInstance().execute(() -> {
                     if (Minecraft.getInstance().player != null)
