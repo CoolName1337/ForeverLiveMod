@@ -339,7 +339,7 @@ public class Foreverlive implements ModInitializer {
 
     private static final java.util.concurrent.ConcurrentHashMap<java.util.UUID, Long> VOICE_COOLDOWNS = new java.util.concurrent.ConcurrentHashMap<>();
 
-    private static void handleNpcVoice(net.minecraft.server.level.ServerPlayer player,
+    private static final java.util.concurrent.ConcurrentHashMap<java.util.UUID, java.util.concurrent.atomic.AtomicLong> VOICE_GENERATIONS = new java.util.concurrent.ConcurrentHashMap<>();\n\n    private static long invalidateVoiceTurn(java.util.UUID playerId) {\n        return VOICE_GENERATIONS.computeIfAbsent(playerId, ignored -> new java.util.concurrent.atomic.AtomicLong())\n                .incrementAndGet();\n    }\n\n    private static boolean isCurrentVoiceTurn(java.util.UUID playerId, long generation) {\n        var current = VOICE_GENERATIONS.get(playerId);\n        return current != null && current.get() == generation;\n    }\n\n    private static void handleNpcVoice(net.minecraft.server.level.ServerPlayer player,
                                        NpcVoiceRequestPayload payload) {
         if (!(player.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
         byte[] audio = payload.wavAudio();
@@ -509,7 +509,7 @@ public class Foreverlive implements ModInitializer {
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal("Подожди немного перед следующим сообщением."));
             return;
         }
-        DIALOGUE_COOLDOWNS.put(player.getUUID(), now + 40L);
+        DIALOGUE_COOLDOWNS.put(player.getUUID(), now + 40L);\n        final long voiceGeneration = invalidateVoiceTurn(player.getUUID());
         var entity = level.getEntity(payload.entityId());
         if (!(entity instanceof NpcEntity npc) || !npc.isAlive()
                 || player.distanceToSqr(npc) > 64.0 || !player.hasLineOfSight(npc)) {
@@ -573,7 +573,7 @@ public class Foreverlive implements ModInitializer {
             }
         };
         LLM_GATEWAY.stream(turn, onSentence).whenComplete((reply, error) -> {
-            if (reply != null) {
+            if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)) return;\n            if (reply != null) {
                 level.getServer().execute(() -> {
                     if (!npc.isAlive() || player.isRemoved() || player.level() != level) return;
                     try {
