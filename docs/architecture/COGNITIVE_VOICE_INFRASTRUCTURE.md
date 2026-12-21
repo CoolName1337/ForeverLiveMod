@@ -17,14 +17,19 @@ The implemented voice path covers local push-to-talk capture, bounded WAV transp
 - Per-player voice cooldown: 5 seconds. NPC identity, alive state, distance and line of sight are checked server-side.
 - Empty transcript, provider errors and unsupported configuration fail closed with a player-facing message.
 
+## Implemented in this branch
+
+- OpenAI-compatible TTS runtime adapter, client WAV playback and ordered sentence/chunk synchronization.
+- OpenAI-compatible LLM SSE streaming with sentence extraction; each complete sentence can start TTS while later LLM output is still arriving.
+- Barge-in: starting a new push-to-talk or text turn stops local playback and invalidates stale server-side turns. In-flight provider HTTP requests may still finish upstream, but stale results are discarded.
+
 ## Not yet implemented
 
-- TTS runtime adapter, client audio playback and sentence/chunk synchronization.
-- LLM token streaming and first-audio latency instrumentation.
-- Cancellation/interrupt (barge-in), streaming/partial STT and automatic language selection.
+- Partial/streaming STT and automatic language selection.
 - Durable episodic dialogue history with player/NPC turn provenance.
 - Executable quest lifecycle, relationship mutations and behavior changes from model proposals. Only `WALK_TO` currently executes.
 - Provider-specific capability negotiation and model-tokenizer-based token accounting.
+- End-to-end latency instrumentation and manual testing across target operating systems/audio devices.
 
 ## Latency design
 
