@@ -56,6 +56,7 @@ public class ForeverliveClient implements ClientModInitializer {
                                     }
                                     String message = StringArgumentType.getString(context, "message").trim();
                                     if (message.isBlank() || message.length() > 1800) return 0;
+                                    SpeechAudioPlayer.cancelAll();
                                     ClientPlayNetworking.send(new NpcDialogueRequestPayload(
                                             npc.getId(), message, UUID.randomUUID().toString()));
                                     context.getSource().sendFeedback(
