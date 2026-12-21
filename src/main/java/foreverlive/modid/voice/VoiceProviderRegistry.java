@@ -57,6 +57,7 @@ public final class VoiceProviderRegistry {
             Duration timeout = Duration.ofSeconds(bounded(p, "timeoutSeconds", 20, 2, 90));
             String key = first(keys(p, credentials));
             if (type.equals("gemini")) {
+                if (key.isBlank()) continue;
                 sttProviders.add(new GeminiSttProvider(key, model, timeout));
             } else if (isCompatible(type) || type.equals("whisper") || type.equals("groq-whisper")) {
                 sttProviders.add(new OpenAiCompatibleSttProvider(URI.create(required(p, "endpoint", id)),
@@ -73,12 +74,15 @@ public final class VoiceProviderRegistry {
             String model = string(p, "model", "tts-1");
             String key = first(keys(p, credentials));
             if (type.equals("elevenlabs")) {
-                ttsProviders.add(new ElevenLabsTtsProvider(key, required(p, "voice", id),
+                String voiceId = string(p, "voice", "");
+                if (key.isBlank() || voiceId.isBlank() || voiceId.startsWith("YOUR_")) continue;
+                ttsProviders.add(new ElevenLabsTtsProvider(key, voiceId,
                         string(p, "model", "eleven_flash_v2_5"), timeout));
             } else if (type.equals("edge") || type.equals("edge-tts")) {
                 ttsProviders.add(new EdgeTtsProvider(voice, string(p, "pythonExecutable", "python"),
                         string(p, "ffmpegExecutable", "ffmpeg"), timeout));
             } else if (type.equals("gemini")) {
+                if (key.isBlank()) continue;
                 ttsProviders.add(new GeminiTtsProvider(key, string(p, "model", "gemini-3.8-flash-tts"), voice, timeout));
             } else if (isCompatible(type)) {
                 ttsProviders.add(new OpenAiCompatibleTtsProvider(URI.create(required(p, "endpoint", id)),
