@@ -436,7 +436,7 @@ public class Foreverlive implements ModInitializer {
                               "openai": {
                                 "type": "openai-compatible",
                                 "endpoint": "https://api.openai.com/v1/chat/completions",
-                                "model": "gpt-5.4-mini",
+                                "model": "gpt-5.6-luna",
                                 "apiKeyRef": "openai",
                                 "timeoutSeconds": 25,
                                 "maxOutputTokens": 220
