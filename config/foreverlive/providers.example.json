@@ -4,7 +4,7 @@
     "provider": "grok",
     "endpoint": "https://api.x.ai/v1/chat/completions",
     "model": "grok-4-fast",
-    "apiKeyEnv": "FOREVERLIVE_LLM_KEY",
+    "apiKeyEnvs": ["FOREVERLIVE_LLM_KEY_1", "FOREVERLIVE_LLM_KEY_2"],
     "timeoutSeconds": 12,
     "maxOutputTokens": 220
   },

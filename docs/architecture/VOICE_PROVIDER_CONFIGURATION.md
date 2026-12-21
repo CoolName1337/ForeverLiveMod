@@ -3,7 +3,7 @@
 On first server start ForeverLive creates `config/foreverlive/providers.json`. The committed `providers.example.json` is a template; the live file is generated locally and is not committed.
 
 Set secrets as environment variables on the Minecraft server process:
-- `FOREVERLIVE_LLM_KEY`: LLM provider key
+- `FOREVERLIVE_LLM_KEY_1` and `FOREVERLIVE_LLM_KEY_2`: optional LLM provider keys (configure one or both)
 - `FOREVERLIVE_STT_KEY`: STT provider key
 - `FOREVERLIVE_TTS_KEY`: TTS provider key
 
