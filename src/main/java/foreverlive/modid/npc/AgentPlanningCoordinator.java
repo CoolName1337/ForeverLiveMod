@@ -182,17 +182,17 @@ public final class AgentPlanningCoordinator {
     }
 
     private static NeedId needFor(ActionType action) {
-        return switch (action) {
-            case EAT_FOOD, COLLECT_FOOD, FARM_CROPS, GATHER_BERRIES,
-                    TAKE_FOOD_FROM_CONTAINER, SEARCH_FOR_FOOD -> NeedId.HUNGER;
-            case DRINK, COLLECT_DRINK -> NeedId.THIRST;
-            case SLEEP -> NeedId.SLEEP;
-            case RESTROOM -> NeedId.POOP;
-            case DEFEND -> NeedId.SAFETY;
-            case SOCIALIZE -> NeedId.SOCIAL;
-            case EXPLORE -> NeedId.EXPLORE;
-            default -> null;
-        };
+        if (ActionType.EAT_FOOD.equals(action) || ActionType.COLLECT_FOOD.equals(action)
+                || ActionType.FARM_CROPS.equals(action) || ActionType.GATHER_BERRIES.equals(action)
+                || ActionType.TAKE_FOOD_FROM_CONTAINER.equals(action)
+                || ActionType.SEARCH_FOR_FOOD.equals(action)) return NeedId.HUNGER;
+        if (ActionType.DRINK.equals(action) || ActionType.COLLECT_DRINK.equals(action)) return NeedId.THIRST;
+        if (ActionType.SLEEP.equals(action)) return NeedId.SLEEP;
+        if (ActionType.RESTROOM.equals(action)) return NeedId.POOP;
+        if (ActionType.DEFEND.equals(action)) return NeedId.SAFETY;
+        if (ActionType.SOCIALIZE.equals(action)) return NeedId.SOCIAL;
+        if (ActionType.EXPLORE.equals(action)) return NeedId.EXPLORE;
+        return null;
     }
 
     private static String titleFor(Intent intent) {
