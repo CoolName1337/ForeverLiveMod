@@ -12,6 +12,7 @@ import foreverlive.modid.domain.planning.PlanningEvaluationService;
 import foreverlive.modid.domain.planning.PlanEvaluation;
 import foreverlive.modid.domain.planning.PlanId;
 import foreverlive.modid.domain.economy.resource.ResourceBundle;
+import foreverlive.modid.npc.NpcPlanningScheduler;
 import foreverlive.modid.domain.agent.GoalSelectionPolicy;
 import foreverlive.modid.application.work.WorkAssignment;
 import foreverlive.modid.application.work.WorkExecutionService;
@@ -49,6 +50,7 @@ public class NpcBrain {
     private long restroomRetryAfterTick;
     private long nextWorkOfferCheckTick;
     private WorkAssignment activeWorkAssignment;
+    private long nextPlanningEvaluationTick;
     private final ResourceConsumptionTracker resourceConsumption = new ResourceConsumptionTracker();
     private final ResourceForecastingService resourceForecasting = new ResourceForecastingService();
     private final PlanningEvaluationService planningEvaluator = new PlanningEvaluationService();
