@@ -26,8 +26,8 @@
   "limits": {
     "maxInputChars": 1800,
     "maxContextChars": 6500,
-    "maxAudioSeconds": 20,
-    "maxAudioBytes": 524288,
+    "maxAudioSeconds": 8,
+    "maxAudioBytes": 262144,
     "requestsPerMinute": 12
   }
 }
