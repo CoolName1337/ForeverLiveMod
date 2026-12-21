@@ -18,7 +18,7 @@ final class SpeechAudioPlayer {
     private static final Map<String, Playback> ACTIVE = new ConcurrentHashMap<>();
     private SpeechAudioPlayer() {}
 
-    static void register() {
+    static void cancelAll() {\n        for (Playback playback : ACTIVE.values()) playback.cancel();\n    }\n\n    static void register() {
         ClientPlayNetworking.registerGlobalReceiver(NpcSpeechAudioPayload.ID, (payload, context) -> {
             String key = payload.entityId() + ":" + payload.conversationId();
             Playback playback = ACTIVE.computeIfAbsent(key, ignored -> new Playback(key));
@@ -38,7 +38,7 @@ final class SpeechAudioPlayer {
             worker.setDaemon(true);
             worker.start();
         }
-        void offer(NpcSpeechAudioPayload packet) {
+        void cancel() {\n            closed = true;\n            SourceDataLine line = currentLine;\n            if (line != null) { try { line.stop(); line.flush(); line.close(); } catch (Exception ignored) {} }\n            Thread worker = thread;\n            if (worker != null) worker.interrupt();\n            queue.clear();\n            ACTIVE.remove(key, this);\n        }\n        Thread thread;\n        void offer(NpcSpeechAudioPayload packet) {
             if (!closed) queue.offer(packet);
         }
         void run() {
