@@ -19,7 +19,7 @@ The screenless voice path captures local push-to-talk audio, sends bounded WAV t
 
 ## Gemini configuration
 
-The same Google AI Studio key can be placed in the top-level `googleApiKey`, or independently in `llm.apiKey` and `stt.apiKey`. The LLM endpoint is `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`; STT uses Gemini's `generateContent` audio input, not the OpenAI multipart endpoint. A compatible model such as `gemini-2.5-flash` must be enabled for the project.
+The same Google AI Studio key can be placed in the top-level `googleApiKey`, or independently in `llm.apiKey` and `stt.apiKey`. The LLM endpoint is `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`; STT uses Gemini's `generateContent` audio input, not the OpenAI multipart endpoint. A compatible model such as `gemini-3.8-flash` must be enabled for the project.
 
 ## Edge TTS requirements and limitations
 
