@@ -15,8 +15,9 @@ import java.util.Map;
 
 /** Developer Job Board console. NPC and project inspection are contextual views over shared domain data. */
 public final class ObservabilityDashboardScreen extends Screen {
-    private enum View { BOARD, NPC, PROJECT, CREATE }
+    private enum View { BOARD, NPC, PROJECT, CREATE, EVENTS }
     private static final Map<String, ObservabilityPayload.AgentData> AGENTS = new LinkedHashMap<>();
+    private static final Map<Long, ObservabilityPayload.EventData> EVENTS = new LinkedHashMap<>();
     private static WorkMarketPayload market = WorkMarketPayload.empty();
     private static long cursor;
     private static String selectedActor;
@@ -27,6 +28,7 @@ public final class ObservabilityDashboardScreen extends Screen {
     private int agentScroll;
     private int projectScroll;
     private int offerScroll;
+    private int eventScroll;
     private int createTemplate;
     private int createAmountIndex = 1;
     private int createRewardIndex = 0;
@@ -53,10 +55,13 @@ public final class ObservabilityDashboardScreen extends Screen {
     public static void accept(ObservabilityPayload payload) {
         if (payload.fullSnapshot()) {
             AGENTS.clear();
+            EVENTS.clear();
             cursor = payload.cursor();
         }
         for (ObservabilityPayload.AgentData agent : payload.agents()) AGENTS.put(agent.actorId(), agent);
         for (ObservabilityPayload.EventData event : payload.events()) {
+            EVENTS.putIfAbsent(event.sequence(), event);
+            while (EVENTS.size() > 128) EVENTS.remove(EVENTS.keySet().iterator().next());
             if ("AGENT_REMOVED".equals(event.type()) || "AGENT_DIED".equals(event.type())) {
                 AGENTS.remove(event.actorId());
                 if (event.actorId().equals(selectedActor)) {
@@ -106,7 +111,8 @@ public final class ObservabilityDashboardScreen extends Screen {
         if (y >= 36 && y < 56) {
             if (x < 90) view = View.BOARD;
             else if (x < 180) view = View.NPC;
-            else view = View.PROJECT;
+            else if (x < 270) view = View.PROJECT;
+            else view = View.EVENTS;
             return true;
         }
         if (y >= height - 24 && x < 90) {
@@ -221,6 +227,10 @@ public final class ObservabilityDashboardScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         int delta = (int) Math.signum(scrollY) * 3;
+        if (view == View.EVENTS) {
+            eventScroll = clamp(eventScroll - delta, 0, Math.max(0, EVENTS.size() - Math.max(1, (height - 130) / 42)));
+            return true;
+        }
         if (view == View.BOARD && mouseX < width / 3.0) {
             agentScroll = clamp(agentScroll - delta, 0, Math.max(0, AGENTS.size() - visibleAgentRows()));
             return true;
@@ -244,12 +254,14 @@ public final class ObservabilityDashboardScreen extends Screen {
         draw(g, "FOREVERLIVE  /  JOB BOARD & DEVELOPER CONSOLE", 12, 12, 0xFFE7EDF5);
         draw(g, (view == View.BOARD ? "[ JOB BOARD ]" : "JOB BOARD") + "     "
                 + (view == View.NPC ? "[ NPC PROFILE ]" : "NPCs") + "     "
-                + (view == View.PROJECT ? "[ PROJECT INSPECTOR ]" : "PROJECTS"), 12, 42, 0xFF9EADBD);
+                + (view == View.PROJECT ? "[ PROJECT INSPECTOR ]" : "PROJECTS") + "     "
+                + (view == View.EVENTS ? "[ EVENT JOURNAL ]" : "EVENTS"), 12, 42, 0xFF9EADBD);
         switch (view) {
             case BOARD -> renderBoard(g);
             case NPC -> renderNpc(g);
             case PROJECT -> renderProject(g);
             case CREATE -> renderCreate(g);
+            case EVENTS -> renderEvents(g);
         }
         draw(g, "Developer tools only • NPCs retain autonomous decisions • Updates every second • ESC closes",
                 12, height - 10, 0xFF7F8D9B);
@@ -347,6 +359,33 @@ public final class ObservabilityDashboardScreen extends Screen {
             y += 13;
         }
         draw(g, "Select another NPC from the NPCs tab above.", 18, height - 28, 0xFF8FA1B4);
+    }
+
+    private void renderEvents(GuiGraphicsExtractor g) {
+        draw(g, "< BACK TO JOB BOARD", 14, 68, 0xFF8FB6D8);
+        draw(g, "SIMULATION EVENT JOURNAL  (" + EVENTS.size() + " retained events)", 18, 98, 0xFFFFFFFF);
+        draw(g, "Events are server-authored, ordered by sequence, and bounded to the latest 128 entries on this client.",
+                18, 116, 0xFF9EADBD);
+        int rows = Math.max(1, (height - 150) / 42);
+        var events = EVENTS.values().stream()
+                .sorted((a, b) -> Long.compare(b.sequence(), a.sequence()))
+                .toList();
+        int shown = 0;
+        for (int i = eventScroll; i < events.size() && shown < rows; i++, shown++) {
+            var event = events.get(i);
+            int y = 144 + shown * 42;
+            if (shown % 2 == 0) g.fill(12, y - 4, width - 12, y + 34, 0x66232D39);
+            draw(g, "#" + event.sequence() + "  tick " + event.gameTime() + "  "
+                    + event.type() + "  actor " + trim(event.actorId(), 30),
+                    20, y, 0xFF9FC6E8);
+            draw(g, trim(event.subject() + " — " + event.summary(), Math.max(36, (width - 48) / 6)),
+                    28, y + 16, 0xFFD5DDE6);
+        }
+        if (events.isEmpty()) {
+            draw(g, "No simulation events have been received yet.", 24, 154, 0xFFB7C2CE);
+        }
+        draw(g, "Scroll to inspect older events. The client retains at most 128 entries.",
+                18, height - 28, 0xFF8FA1B4);
     }
 
     private void renderCreate(GuiGraphicsExtractor g) {
