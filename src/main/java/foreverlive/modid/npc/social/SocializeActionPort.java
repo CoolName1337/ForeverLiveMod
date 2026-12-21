@@ -99,6 +99,7 @@ public final class SocializeActionPort implements AgentActionPort {
             ServerLevel level = (ServerLevel) npc.level();
             ServerSocialInteractionAdapter.recordConversation(level, npc, target);
             ServerSocialInteractionAdapter.recordConversation(level, target, npc);
+            SocialRequestService.exchangeKnowledge(level, npc, target);
             SocialRequestService.resolveFoodRequest(level, npc, target);
             SocialRequestService.resolveFoodRequest(level, target, npc);
             npc.setNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.SOCIAL, 100.0f);

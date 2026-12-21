@@ -45,7 +45,8 @@ public final class SocialRequestService {
         var saved = SocialRequestSavedData.get(level.getServer());
         long now = level.getGameTime();
         var request = saved.board().openBetween(requester.actorId(), listener.actorId(), now)
-                .stream().filter(candidate -> candidate.kind() == SocialRequest.Kind.FOOD)
+                .stream().filter(candidate -> candidate.kind() == SocialRequest.Kind.FOOD
+                        && saved.board().isKnownBy(candidate.id(), listener.actorId()))
                 .findFirst().orElse(null);
         if (request == null) return false;
 

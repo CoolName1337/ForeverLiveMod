@@ -34,7 +34,7 @@ public final class SocialRequestBoard {
         expireAt(now);
         return requests.values().stream()
                 .filter(request -> request.authorId().equals(author) && !author.equals(listener)
-                        && request.isOpenAt(now))
+                        && request.isOpenAt(now) && isKnownBy(request.id(), listener))
                 .toList();
     }
 

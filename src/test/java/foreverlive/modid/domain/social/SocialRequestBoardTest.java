@@ -55,6 +55,40 @@ class SocialRequestBoardTest {
     }
 
     @Test
+    void requestKnowledgeMovesOnlyThroughAnActorWhoAlreadyKnowsIt() {
+        SocialRequestBoard board = new SocialRequestBoard();
+        ActorId author = ActorId.random();
+        ActorId firstListener = ActorId.random();
+        ActorId secondListener = ActorId.random();
+        SocialRequest request = board.publish(SocialRequest.food(author,
+                new ResourceId("minecraft:bread"), 10L, 100L), 10L);
+
+        assertFalse(board.isKnownBy(request.id(), firstListener));
+        assertTrue(board.disclose(request.id(), firstListener, author, 20L));
+        assertTrue(board.isKnownBy(request.id(), firstListener));
+        assertTrue(board.disclose(request.id(), secondListener, firstListener, 30L));
+        assertTrue(board.isKnownBy(request.id(), secondListener));
+        assertFalse(board.disclose(request.id(), ActorId.random(), ActorId.random(), 30L));
+    }
+
+    @Test
+    void requestKnowledgeCanBeRestoredSeparatelyFromTheRequest() {
+        SocialRequestBoard original = new SocialRequestBoard();
+        ActorId author = ActorId.random();
+        ActorId listener = ActorId.random();
+        SocialRequest request = original.publish(SocialRequest.food(author,
+                new ResourceId("minecraft:bread"), 10L, 100L), 10L);
+        original.disclose(request.id(), listener, author, 20L);
+
+        SocialRequestBoard restored = new SocialRequestBoard();
+        restored.restore(original.all());
+        restored.restoreKnowledge(original.knowledgeSnapshot());
+
+        assertTrue(restored.isKnownBy(request.id(), author));
+        assertTrue(restored.isKnownBy(request.id(), listener));
+    }
+
+    @Test
     void boardRestoresBoundedRequestSnapshot() {
         SocialRequestBoard original = new SocialRequestBoard();
         original.publish(SocialRequest.food(ActorId.random(),

@@ -44,15 +44,25 @@ public final class SocialRequestSavedData extends SavedData {
         }
     }
 
-    private record Stored(List<Entry> requests) {
+    private record KnowledgeEntry(String requestId, String actorId) {
+        private static final Codec<KnowledgeEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.STRING.fieldOf("request_id").forGetter(KnowledgeEntry::requestId),
+                Codec.STRING.fieldOf("actor_id").forGetter(KnowledgeEntry::actorId)
+        ).apply(instance, KnowledgeEntry::new));
+    }
+
+    private record Stored(List<Entry> requests, List<KnowledgeEntry> knowledge) {
         private static final Codec<Stored> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                Entry.CODEC.listOf().fieldOf("requests").forGetter(Stored::requests)
+                Entry.CODEC.listOf().fieldOf("requests").forGetter(Stored::requests),
+                KnowledgeEntry.CODEC.listOf().optionalFieldOf("knowledge", List.of()).forGetter(Stored::knowledge)
         ).apply(instance, Stored::new));
     }
 
     private static final Codec<SocialRequestSavedData> CODEC = Stored.CODEC.xmap(
             SocialRequestSavedData::new,
-            data -> new Stored(data.board.all().stream().map(Entry::from).toList()));
+            data -> new Stored(data.board.all().stream().map(Entry::from).toList(),
+                    data.board.knowledgeSnapshot().stream()
+                            .map(entry -> new KnowledgeEntry(entry.requestId(), entry.actorId().toString())).toList()));
 
     private static final SavedDataType<SocialRequestSavedData> TYPE = new SavedDataType<>(
             Identifier.fromNamespaceAndPath("forever_live", "social_requests"),
@@ -65,6 +75,10 @@ public final class SocialRequestSavedData extends SavedData {
     private SocialRequestSavedData(Stored stored) {
         board.restore(stored.requests().stream().limit(2_048).map(entry -> {
             try { return entry.toDomain(); }
+            catch (RuntimeException invalid) { return null; }
+        }).filter(java.util.Objects::nonNull).toList());
+        board.restoreKnowledge(stored.knowledge().stream().limit(8_192).map(entry -> {
+            try { return new SocialRequestBoard.Knowledge(entry.requestId(), ActorId.parse(entry.actorId())); }
             catch (RuntimeException invalid) { return null; }
         }).filter(java.util.Objects::nonNull).toList());
     }
