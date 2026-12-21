@@ -97,8 +97,8 @@ final class SpeechAudioPlayer {
                 var entity = client.level.getEntity(packet.entityId());
                 String speaker = entity instanceof foreverlive.modid.entities.NpcEntity npc
                         ? npc.getNpcName() : "NPC";
-                client.gui.getChat().addMessage(
-                        net.minecraft.network.chat.Component.literal("<" + speaker + "> " + packet.text()));
+                client.player.displayClientMessage(
+                        net.minecraft.network.chat.Component.literal("<" + speaker + "> " + packet.text()), false);
             });
         }
 
