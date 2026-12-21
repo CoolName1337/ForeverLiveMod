@@ -232,7 +232,7 @@ public class NpcBrain {
         var snapshot = npc.resourceStore().snapshot();
         lastResourceForecast = resourceForecasting.forecast(snapshot, resourceConsumption, now, 24_000L);
         java.util.Map<PlanId, PlanEvaluation> evaluations = new java.util.LinkedHashMap<>();
-        for (var plan : npc.agentState().plans().all()) {
+        for (var plan : npc.agentState().plans().all().stream().limit(64).toList()) {
             if (plan.status().isTerminal()) continue;
             // Material budgets become plan metadata in the next planning slice.
             // Do not invent costs while existing plans contain only outcome dependencies.
