@@ -360,7 +360,7 @@ public class Foreverlive implements ModInitializer {
                                        NpcVoiceRequestPayload payload) {
         if (!(player.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
         // Invalidate the previous response immediately, before asynchronous transcription.
-        invalidateVoiceTurn(player.getUUID());
+        final long voiceGeneration = invalidateVoiceTurn(player.getUUID());
         byte[] audio = payload.wavAudio();
         try {
             PcmWav.validateAndGetDurationMillis(audio);
@@ -390,7 +390,8 @@ public class Foreverlive implements ModInitializer {
         VOICE_COOLDOWNS.put(player.getUUID(), now + 100L);
         STT_PROVIDER.transcribe(audio).whenComplete((transcript, error) ->
                 level.getServer().execute(() -> {
-                    if (player.isRemoved() || player.level() != level || !npc.isAlive()) return;
+                    if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)
+                            || player.isRemoved() || player.level() != level || !npc.isAlive()) return;
                     if (error != null || transcript == null || transcript.isBlank()) {
                         player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
                                 "Не удалось распознать речь. Попробуй ещё раз."));
