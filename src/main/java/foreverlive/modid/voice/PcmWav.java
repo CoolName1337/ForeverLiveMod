@@ -31,9 +31,13 @@ public final class PcmWav {
         ByteBuffer b = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN);
         if (b.get() != 'R' || b.get() != 'I' || b.get() != 'F' || b.get() != 'F')
             throw new IllegalArgumentException("Audio must be WAV");
-        b.position(8);
+        int riffLength = b.getInt();
         if (b.get() != 'W' || b.get() != 'A' || b.get() != 'V' || b.get() != 'E')
             throw new IllegalArgumentException("Invalid WAV container");
+        if (b.get() != 'f' || b.get() != 'm' || b.get() != 't' || b.get() != ' ')
+            throw new IllegalArgumentException("Invalid WAV format chunk");
+        int fmtLength = b.getInt();
+        if (fmtLength != 16) throw new IllegalArgumentException("Unsupported WAV format chunk");
         b.position(20);
         int format = Short.toUnsignedInt(b.getShort());
         int channels = Short.toUnsignedInt(b.getShort());
@@ -41,9 +45,10 @@ public final class PcmWav {
         int byteRate = b.getInt();
         int align = Short.toUnsignedInt(b.getShort());
         int bits = Short.toUnsignedInt(b.getShort());
-        b.position(40);
+        if (b.get() != 'd' || b.get() != 'a' || b.get() != 't' || b.get() != 'a')
+            throw new IllegalArgumentException("Invalid WAV data chunk");
         int dataLength = b.getInt();
-        if (format != 1 || channels != 1 || rate != SAMPLE_RATE || byteRate != SAMPLE_RATE * 2
+        if (riffLength != 36 + dataLength || format != 1 || channels != 1 || rate != SAMPLE_RATE || byteRate != SAMPLE_RATE * 2
                 || align != 2 || bits != 16 || dataLength <= 0 || dataLength != wav.length - HEADER_BYTES
                 || dataLength % 2 != 0)
             throw new IllegalArgumentException("Unsupported WAV format");
