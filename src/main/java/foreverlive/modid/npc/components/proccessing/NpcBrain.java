@@ -5,7 +5,6 @@ import foreverlive.modid.npc.AgentPlanningCoordinator;
 import foreverlive.modid.domain.agent.GoalId;
 import foreverlive.modid.domain.agent.DecisionTrace;
 import foreverlive.modid.domain.agent.GoalIntent;
-import foreverlive.modid.domain.intent.NeedIntentSynchronizer;
 import foreverlive.modid.domain.agent.GoalSelectionPolicy;
 import foreverlive.modid.application.work.WorkAssignment;
 import foreverlive.modid.application.work.WorkExecutionService;
@@ -33,7 +32,6 @@ import net.minecraft.world.level.storage.ValueOutput;
  */
 public class NpcBrain {
     private final AgentDecisionEngine decisionEngine = new AgentDecisionEngine();
-    private final NeedIntentSynchronizer intentSynchronizer = new NeedIntentSynchronizer();
     private final NpcEntity npc;
     private NeedType currentActiveGoal;
     private float lastGoalScore = 0f;
@@ -108,7 +106,7 @@ public class NpcBrain {
     public void think() {
         if (npc.level().isClientSide() || activeWorkAssignment != null) return;
         long worldTime = npc.level().getGameTime();
-        intentSynchronizer.synchronize(npc.agentState(), worldTime);
+        planningCoordinator.synchronizeIntentPlans();
         boolean recentlyHurt = npc.getLastHurtByMob() != null && npc.getLastHurtByMob().isAlive();
         var relationships = foreverlive.modid.npc.social.RelationshipGraphSavedData
                 .get(((net.minecraft.server.level.ServerLevel) npc.level()).getServer()).graph();
@@ -205,6 +203,14 @@ public class NpcBrain {
     /** Called by the world-scoped scheduler after its global evaluation budget admits this agent. */
     public void evaluateScheduledPlanning() {
         planningCoordinator.evaluateScheduledPlanning();
+    }
+
+    public void onActionStarted(AgentAction action) {
+        planningCoordinator.onActionStarted(action);
+    }
+
+    public void onActionFinished(AgentAction action) {
+        planningCoordinator.onActionFinished(action);
     }
 
     public foreverlive.modid.domain.planning.ResourceForecast getLastResourceForecast() {
