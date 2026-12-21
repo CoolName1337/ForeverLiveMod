@@ -24,10 +24,10 @@ public final class NpcDialogueScreen extends Screen {
         int top = Math.max(42, height / 2 - 105);
         g.fill(left, top, left + panelWidth, top + 210, 0xFF202A36);
         g.fill(left, top, left + panelWidth, top + 30, 0xFF344A60);
-        g.drawString(font, "РАЗГОВОР", left + 12, top + 11, 0xFFFFFFFF);
-        g.drawString(font, npc.getNpcName(), left + 14, top + 48, 0xFF9FC6E8);
-        g.drawString(font, reply, left + 14, top + 72, 0xFFE7EDF5);
-        g.drawString(font, "Как ты себя чувствуешь?", left + 14, top + 105, 0xFF8FB6D8);
+        g.text(font, "РАЗГОВОР", left + 12, top + 11, 0xFFFFFFFF, true);
+        g.text(font, npc.getNpcName(), left + 14, top + 48, 0xFF9FC6E8, true);
+        g.text(font, reply, left + 14, top + 72, 0xFFE7EDF5, true);
+        g.text(font, "Как ты себя чувствуешь?", left + 14, top + 105, 0xFF8FB6D8, true);
         g.drawString(font, "Голод: " + Math.round(npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.HUNGER))
                 + "  Жажда: " + Math.round(npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.THIRST)),
                 left + 14, top + 122, 0xFFD5DDE6);
@@ -40,7 +40,7 @@ public final class NpcDialogueScreen extends Screen {
 
     private void button(GuiGraphicsExtractor g, int x, int y, int w, String text) {
         g.fill(x, y, x + w, y + 20, 0xFF344A60);
-        g.drawString(font, text, x + 8, y + 6, 0xFFFFFFFF);
+        g.text(font, text, x + 8, y + 6, 0xFFFFFFFF, true);
     }
 
     @Override
