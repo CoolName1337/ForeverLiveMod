@@ -32,7 +32,7 @@ Example:
       "openai": {
         "type": "openai-compatible",
         "endpoint": "https://api.openai.com/v1/chat/completions",
-        "model": "gpt-5.4-mini",
+        "model": "gpt-5.6-luna",
         "apiKeyRef": "openai"
       },
       "local": {
@@ -105,7 +105,7 @@ Edge Read Aloud is an unofficial service client, not a supported Microsoft API. 
 
 ## OpenAI profiles
 
-OpenAI API access is billed separately from ChatGPT subscriptions. The example uses `gpt-5.4-mini` for LLM and `gpt-transcribe` for file transcription. Verify current model availability, project limits and pricing in the OpenAI platform before enabling these profiles. The STT adapter sends the completed WAV recording to `/v1/audio/transcriptions`; it is not a live/partial transcription session.
+OpenAI API access is billed separately from ChatGPT subscriptions. The example uses `gpt-5.6-luna` for LLM and `gpt-transcribe` for file transcription. GPT-5.6 Luna is listed at $0.20 per million input tokens and $1.20 per million output tokens; confirm the model is enabled for your API project before relying on it. Verify current model availability, project limits and pricing in the OpenAI platform before enabling these profiles. The STT adapter sends the completed WAV recording to `/v1/audio/transcriptions`; it is not a live/partial transcription session.
 
 ## Streaming, limits and privacy
 
