@@ -7,8 +7,8 @@ class SpeechSentenceBufferTest {
     @Test
     void emitsOnlyCompleteSentencesAndKeepsRemainder() {
         SpeechSentenceBuffer buffer = new SpeechSentenceBuffer();
-        assertTrue(buffer.append("Hello, ").isEmpty());
-        assertEquals(java.util.List.of("Hello!"), buffer.append("Hello! How are"));
+        assertTrue(buffer.append("Hello").isEmpty());
+        assertEquals(java.util.List.of("Hello!"), buffer.append("! How are"));
         assertEquals("How are you?", buffer.append(" you?").get(0));
         assertEquals("", buffer.finish());
     }
