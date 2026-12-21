@@ -103,16 +103,20 @@ public final class FarmCropsActionPort implements AgentActionPort {
                 .stream().map(ItemStack::copy).toList());
 
         boolean farmland = level.getBlockState(target.below()).is(Blocks.FARMLAND);
-        boolean hasReplantSeed = removeOneSeedFromDrops(drops);
-        if (!hasReplantSeed) hasReplantSeed = consumeOneSeedFromInventory();
+        boolean seedFromDrops = farmland && removeOneSeedFromDrops(drops);
 
         if (!level.destroyBlock(target, false, npc)) {
             dispatcher.fail(activeAction, now, "Minecraft rejected the crop harvest");
             return;
         }
 
+        boolean hasReplantSeed = seedFromDrops || (farmland && consumeOneSeedFromInventory());
         boolean replanted = farmland && hasReplantSeed
                 && level.setBlock(target, Blocks.WHEAT.defaultBlockState(), 3);
+        if (hasReplantSeed && !replanted) {
+            ItemStack seedRemainder = npc.getInventory().addItem(new ItemStack(Items.WHEAT_SEEDS, 1));
+            if (!seedRemainder.isEmpty()) Block.popResource(level, target, seedRemainder);
+        }
         for (ItemStack drop : drops) {
             if (drop.isEmpty()) continue;
             ItemStack remainder = npc.getInventory().addItem(drop);
