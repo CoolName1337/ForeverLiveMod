@@ -64,10 +64,11 @@ public record SocialRequest(
     }
 
     /** Closes an accepted request when physical delivery cannot be completed. */
-    public SocialRequest failDelivery(long now) {
-        if (status != Status.ACCEPTED) throw new IllegalStateException("Only accepted requests can fail delivery");
+    public SocialRequest reopenAfterFailedDelivery(long now) {
+        if (status != Status.ACCEPTED) throw new IllegalStateException("Only accepted requests can be reopened");
+        if (now >= expiresAt) return expire(expiresAt);
         return new SocialRequest(id, authorId, kind, resourceId, amount, createdAt, expiresAt,
-                Status.DECLINED, responderId, now);
+                Status.OPEN, null, 0L);
     }
 
     public SocialRequest expire(long now) {

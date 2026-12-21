@@ -60,11 +60,9 @@ public final class SocialRequestService {
                 && (kinship > 0.0f || (familiarity > 0.0f && trust + affection >= 4.0f));
 
         if (!willing) {
-            saved.board().update(request.decline(listener.actorId(), now));
-            saved.markChanged();
             ServerSimulationObservability.get(level).eventJournal().append(now, listener.actorId(),
                     SimulationEventType.SOCIAL_REQUEST, "Food request declined",
-                    "Declined " + requester.getNpcName() + "'s request; reserve or relationship threshold was not met");
+                    "Declined " + requester.getNpcName() + "'s request; reserve or relationship threshold was not met. The request remains available to other acquaintances.");
             return false;
         }
 
@@ -74,7 +72,7 @@ public final class SocialRequestService {
 
         ResourceBundle goods = ResourceBundle.of(java.util.Map.of(request.resourceId(), request.amount()));
         if (!listener.resourceStore().tryConsume(goods)) {
-            saved.board().update(accepted.failDelivery(now));
+            saved.board().update(accepted.reopenAfterFailedDelivery(now));
             saved.markChanged();
             return false;
         }

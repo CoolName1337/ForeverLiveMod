@@ -43,7 +43,7 @@ class SocialRequestBoardTest {
         SocialRequest accepted = request.accept(helper, 20L);
         assertEquals(SocialRequest.Status.ACCEPTED, accepted.status());
         assertEquals(SocialRequest.Status.DELIVERED, accepted.deliver(21L).status());
-        assertEquals(SocialRequest.Status.DECLINED, accepted.failDelivery(21L).status());
+        assertEquals(SocialRequest.Status.OPEN, accepted.reopenAfterFailedDelivery(21L).status());
     }
 
     @Test
