@@ -150,7 +150,7 @@ public final class VoiceProviderRegistry {
     }
     private static String first(List<String> values) { return values.isEmpty() ? "" : values.get(0); }
     private static boolean isCompatible(String type) {
-        return type.equals("openai-compatible") || type.equals("openai") || type.equals("groq")
+        return type.equals("openai-compatible") || type.equals("openai") || type.equals("gemini") || type.equals("groq")
                 || type.equals("local") || type.equals("ollama") || type.equals("lm-studio");
     }
     private static String required(JsonObject p, String key, String id) {
