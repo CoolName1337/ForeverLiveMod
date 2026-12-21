@@ -1,11 +1,12 @@
 {
-  "enabled": false,
-  "googleApiKey": "",
+  "enabled": true,
+  "googleApiKey": "PASTE_GOOGLE_AI_STUDIO_KEY_HERE",
   "llm": {
     "provider": "gemini",
     "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
     "model": "gemini-3.8-flash",
     "apiKey": "",
+    "apiKeyEnvs": [],
     "timeoutSeconds": 30,
     "maxOutputTokens": 220
   },
@@ -16,10 +17,10 @@
     "timeoutSeconds": 30
   },
   "tts": {
-    "provider": "edge",
-    "voice": "ru-RU-DmitryNeural",
-    "pythonExecutable": "py",
-    "ffmpegExecutable": "ffmpeg",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash-tts",
+    "voice": "Kore",
+    "apiKey": "",
     "timeoutSeconds": 35
   },
   "limits": {
