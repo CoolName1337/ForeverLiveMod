@@ -66,6 +66,19 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
 
     private BlockPos targetPos;
     private Entity cachedLookTarget;
+    private int speechTicksRemaining;
+
+    /** Server-authoritative temporary speech bubble, synchronized through the entity custom-name data. */
+    public void speak(String text, int durationTicks) {
+        if (level().isClientSide()) return;
+        String clean = text == null ? "" : text.replaceAll("[\\p{Cntrl}]", " ").trim();
+        if (clean.isBlank()) return;
+        if (clean.length() > 120) clean = clean.substring(0, 117) + "...";
+        setCustomName(Component.literal(clean));
+        setCustomNameVisible(true);
+        speechTicksRemaining = Math.max(20, Math.min(200, durationTicks));
+    }
+
 
     public final NpcBrain brain = new NpcBrain(this);
     public final NpcMemory memory = new NpcMemory(this);
@@ -441,6 +454,10 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         }
 
         this.tickRuntimeAction(gameTime);
+        if (speechTicksRemaining > 0 && --speechTicksRemaining == 0) {
+            setCustomName(Component.literal(getNpcName()));
+            setCustomNameVisible(false);
+        }
 
         if(isPhase(200)){
             this.memory.tick(gameTime);
