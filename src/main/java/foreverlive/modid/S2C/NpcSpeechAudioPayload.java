@@ -8,7 +8,7 @@ import net.minecraft.resources.Identifier;
 /** One ordered text/audio sentence. Sequence is scoped to conversationId + entityId. */
 public record NpcSpeechAudioPayload(int entityId, String conversationId, int sequence,
                                     boolean last, String text, byte[] wavAudio) implements CustomPacketPayload {
-    public static final int MAX_BYTES = 262144;
+    public static final int MAX_BYTES = 524288;
     public static final Type<NpcSpeechAudioPayload> ID =
             new Type<>(Identifier.fromNamespaceAndPath("forever_live", "npc_speech_audio"));
     public static final StreamCodec<RegistryFriendlyByteBuf, NpcSpeechAudioPayload> CODEC = StreamCodec.of(
