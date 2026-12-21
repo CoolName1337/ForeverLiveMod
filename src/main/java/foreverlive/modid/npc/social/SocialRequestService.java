@@ -110,8 +110,12 @@ public final class SocialRequestService {
         float familiarity = relation(level, listener, requester, RelationshipType.FAMILIARITY);
         float kinship = relation(level, listener, requester, RelationshipType.KINSHIP);
         boolean requesterNeedsHelp = requester.getNeedValue(need) >= HELP_THRESHOLD;
-        boolean willing = requesterNeedsHelp && requesterStock < request.amount()
-                && donorStock - request.amount() >= reserve
+        long desiredStock = need == NeedType.HUNGER
+                && requester.getNeedValue(NeedType.HUNGER) >= 85.0f ? 2L : 1L;
+        long missing = Math.max(0L, desiredStock - requesterStock);
+        long deliveryAmount = Math.min(request.amount(), missing);
+        boolean willing = requesterNeedsHelp && deliveryAmount > 0L
+                && donorStock - deliveryAmount >= reserve
                 && (kinship > 0.0f || (familiarity > 0.0f && trust + affection >= 4.0f));
 
         if (!willing) {
@@ -121,11 +125,11 @@ public final class SocialRequestService {
             return false;
         }
 
-        var accepted = request.accept(listener.actorId(), now);
+        var accepted = request.withAmount(deliveryAmount).accept(listener.actorId(), now);
         saved.board().update(accepted);
         saved.markChanged();
 
-        ResourceBundle goods = ResourceBundle.of(java.util.Map.of(request.resourceId(), request.amount()));
+        ResourceBundle goods = ResourceBundle.of(java.util.Map.of(accepted.resourceId(), accepted.amount()));
         if (!listener.resourceStore().tryConsume(goods)) {
             saved.board().update(accepted.reopenAfterFailedDelivery(now));
             saved.markChanged();
@@ -148,7 +152,7 @@ public final class SocialRequestService {
         ServerSocialInteractionAdapter.recordHelp(level, requester, listener);
         ServerSimulationObservability.get(level).eventJournal().append(now, listener.actorId(),
                 SimulationEventType.SOCIAL_REQUEST, label + " request fulfilled",
-                "Delivered " + request.amount() + " " + request.resourceId().value()
+                "Delivered " + accepted.amount() + " " + accepted.resourceId().value()
                         + " to " + requester.getNpcName() + " during a face-to-face conversation");
         return true;
     }
