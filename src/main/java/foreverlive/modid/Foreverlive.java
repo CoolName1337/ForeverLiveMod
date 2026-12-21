@@ -455,8 +455,7 @@ public class Foreverlive implements ModInitializer {
             }
             npc.speak(speech, 100);
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal("<" + npc.getNpcName() + "> " + speech));
-            ServerPlayNetworking.send(player, new NpcDialogueResponsePayload(npc.getId(), speech,
-                    isDeveloper(player) ? insight : "", success));
+
         }));
     }
 
