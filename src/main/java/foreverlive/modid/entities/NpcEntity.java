@@ -38,6 +38,7 @@ import foreverlive.modid.npc.actions.BehaviorActionPort;
 import foreverlive.modid.npc.production.WoodcuttingActionPort;
 import foreverlive.modid.npc.social.ServerSocialInteractionAdapter;
 import foreverlive.modid.npc.social.SocializeActionPort;
+import foreverlive.modid.npc.social.SocialRequestService;
 import foreverlive.modid.npc.components.proccessing.NpcSensors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;

@@ -559,6 +559,12 @@ public class NpcBrain {
                 setActiveGoal(type, score, now);
                 return;
             }
+            foreverlive.modid.npc.social.SocialRequestService.ensureFoodRequest(npc, now);
+            AgentAction socialRequest = new AgentAction(npc.actorId(), ActionType.SOCIALIZE, null);
+            if (npc.startAction(socialRequest, now, "Ask a nearby acquaintance for food in a face-to-face conversation")) {
+                setActiveGoal(type, score, now);
+                return;
+            }
             AgentAction search = new AgentAction(npc.actorId(), ActionType.SEARCH_FOR_FOOD, null);
             if (npc.startAction(search, now, "Search nearby for food sources and update world knowledge")) {
                 setActiveGoal(type, score, now);

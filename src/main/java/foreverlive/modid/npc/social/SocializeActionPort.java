@@ -96,8 +96,11 @@ public final class SocializeActionPort implements AgentActionPort {
         conversationTicks++;
 
         if (conversationTicks >= CONVERSATION_TICKS) {
-            ServerSocialInteractionAdapter.recordConversation((ServerLevel) npc.level(), npc, target);
-            ServerSocialInteractionAdapter.recordConversation((ServerLevel) npc.level(), target, npc);
+            ServerLevel level = (ServerLevel) npc.level();
+            ServerSocialInteractionAdapter.recordConversation(level, npc, target);
+            ServerSocialInteractionAdapter.recordConversation(level, target, npc);
+            SocialRequestService.resolveFoodRequest(level, npc, target);
+            SocialRequestService.resolveFoodRequest(level, target, npc);
             npc.setNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.SOCIAL, 100.0f);
             dispatcher.complete(action, now, "Completed a conversation with " + target.getNpcName());
             clear();
