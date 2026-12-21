@@ -4,14 +4,14 @@
   "llm": {
     "provider": "gemini",
     "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-    "model": "gemini-2.5-flash",
+    "model": "gemini-3.8-flash",
     "apiKey": "",
     "timeoutSeconds": 30,
     "maxOutputTokens": 220
   },
   "stt": {
     "provider": "gemini",
-    "model": "gemini-2.5-flash",
+    "model": "gemini-3.8-flash",
     "apiKey": "",
     "timeoutSeconds": 30
   },
