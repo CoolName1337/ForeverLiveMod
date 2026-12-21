@@ -51,7 +51,7 @@ public final class OpenAiCompatibleProvider {
         return client.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream()).thenApplyAsync(response -> {
             checkStatus(response.statusCode(), key);
             StringBuilder json = new StringBuilder();
-            StringBuilder pending = new StringBuilder();
+            SpeechSentenceBuffer pending = new SpeechSentenceBuffer();
             int emitted = 0;
             try (InputStream input = response.body();
                  BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
@@ -68,9 +68,8 @@ public final class OpenAiCompatibleProvider {
                     json.append(delta.get("content").getAsString());
                     String speech = partialSpeech(json.toString());
                     if (speech.length() > emitted) {
-                        pending.append(speech.substring(emitted));
+                        for (String sentence : pending.append(speech.substring(emitted))) sentenceConsumer.accept(sentence);
                         emitted = speech.length();
-                        emitCompleteSentences(pending, sentenceConsumer);
                     }
                 }
             } catch (Exception exception) {
@@ -78,7 +77,8 @@ public final class OpenAiCompatibleProvider {
             }
             String speech = partialSpeech(json.toString());
             if (speech.length() > emitted) pending.append(speech.substring(emitted));
-            if (!pending.toString().isBlank()) sentenceConsumer.accept(pending.toString().trim());
+            String remainder = pending.finish();
+            if (!remainder.isBlank()) sentenceConsumer.accept(remainder);
             return parseReply(json.toString());
         });
     }
@@ -122,18 +122,6 @@ public final class OpenAiCompatibleProvider {
         }
         if (status < 200 || status >= 300) throw new IllegalStateException("LLM provider returned HTTP " + status);
         if (!key.isEmpty()) keys.markHealthy(key);
-    }
-
-    private static void emitCompleteSentences(StringBuilder pending, Consumer<String> consumer) {
-        for (int i = 0; i < pending.length(); i++) {
-            char ch = pending.charAt(i);
-            if (ch == '.' || ch == '!' || ch == '?' || ch == '\n') {
-                String sentence = pending.substring(0, i + 1).trim();
-                if (!sentence.isEmpty()) consumer.accept(sentence);
-                pending.delete(0, i + 1);
-                i = -1;
-            }
-        }
     }
 
     /** Extracts the currently available prefix of the JSON speech string, respecting escapes. */
