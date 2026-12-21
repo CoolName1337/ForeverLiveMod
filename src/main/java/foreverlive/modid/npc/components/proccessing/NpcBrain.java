@@ -203,6 +203,10 @@ public class NpcBrain {
         planningCoordinator.onActionStarted(action);
     }
 
+    public void onActionStarted(AgentAction action, foreverlive.modid.domain.agent.NeedId intendedNeed) {
+        planningCoordinator.onActionStarted(action, intendedNeed);
+    }
+
     public void onActionFinished(AgentAction action) {
         planningCoordinator.onActionFinished(action);
     }
@@ -327,6 +331,7 @@ public class NpcBrain {
             foreverlive.modid.npc.social.SocialRequestService.ensureFoodRequest(npc, now);
             AgentAction socialRequest = new AgentAction(npc.actorId(), ActionType.SOCIALIZE, null);
             if (npc.startAction(socialRequest, now, "Ask a nearby acquaintance for food in a face-to-face conversation")) {
+                planningCoordinator.onActionStarted(socialRequest, foreverlive.modid.domain.agent.NeedId.HUNGER);
                 setActiveGoal(type, score, now);
                 return;
             }
@@ -341,6 +346,7 @@ public class NpcBrain {
             foreverlive.modid.npc.social.SocialRequestService.ensureDrinkRequest(npc, now);
             AgentAction socialRequest = new AgentAction(npc.actorId(), ActionType.SOCIALIZE, null);
             if (npc.startAction(socialRequest, now, "Ask a nearby acquaintance for drinking supplies in a face-to-face conversation")) {
+                planningCoordinator.onActionStarted(socialRequest, foreverlive.modid.domain.agent.NeedId.THIRST);
                 setActiveGoal(type, score, now);
                 return;
             }
