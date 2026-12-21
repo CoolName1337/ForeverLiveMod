@@ -509,7 +509,8 @@ public class Foreverlive implements ModInitializer {
             player.sendSystemMessage(net.minecraft.network.chat.Component.literal("Подожди немного перед следующим сообщением."));
             return;
         }
-        DIALOGUE_COOLDOWNS.put(player.getUUID(), now + 40L);\n        final long voiceGeneration = invalidateVoiceTurn(player.getUUID());
+        DIALOGUE_COOLDOWNS.put(player.getUUID(), now + 40L);
+        final long voiceGeneration = invalidateVoiceTurn(player.getUUID());
         var entity = level.getEntity(payload.entityId());
         if (!(entity instanceof NpcEntity npc) || !npc.isAlive()
                 || player.distanceToSqr(npc) > 64.0 || !player.hasLineOfSight(npc)) {
@@ -573,7 +574,8 @@ public class Foreverlive implements ModInitializer {
             }
         };
         LLM_GATEWAY.stream(turn, onSentence).whenComplete((reply, error) -> {
-            if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)) return;\n            if (reply != null) {
+            if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)) return;
+            if (reply != null) {
                 level.getServer().execute(() -> {
                     if (!npc.isAlive() || player.isRemoved() || player.level() != level) return;
                     try {
