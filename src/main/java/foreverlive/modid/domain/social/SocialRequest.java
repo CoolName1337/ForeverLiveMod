@@ -60,6 +60,13 @@ public record SocialRequest(
         return status == Status.OPEN && now < expiresAt;
     }
 
+    /** Adjusts an open request to the currently missing quantity without changing its identity. */
+    public SocialRequest withAmount(long nextAmount) {
+        if (status != Status.OPEN) throw new IllegalStateException("Only open requests can change quantity");
+        return new SocialRequest(id, authorId, kind, resourceId, nextAmount, createdAt, expiresAt,
+                status, responderId, resolvedAt);
+    }
+
     public SocialRequest accept(ActorId responder, long now) {
         requireOpen(now);
         return new SocialRequest(id, authorId, kind, resourceId, amount, createdAt, expiresAt,
