@@ -28,7 +28,8 @@ public final class SocialRequestBoard {
         if (requests.size() >= MAX_REQUESTS) pruneTerminal();
         if (requests.size() >= MAX_REQUESTS) throw new IllegalStateException("Social request board is full");
         requests.put(request.id(), request);
-        knownBy.computeIfAbsent(request.id(), ignored -> new java.util.LinkedHashSet<>()).add(request.authorId());
+        var known = knownBy.computeIfAbsent(request.id(), ignored -> new java.util.LinkedHashSet<>());
+        if (known.add(request.authorId())) knowledgeCount++;
         return request;
     }
 
