@@ -1,65 +1,119 @@
 # Voice provider configuration
 
-On first server start ForeverLive creates `config/foreverlive/providers.json`. The committed `providers.example.json` is a template; the live file is generated locally and is not committed.
+On first server start ForeverLive creates `config/foreverlive/providers.json`. The committed `providers.example.json` is the template. The live file is local and gitignored.
 
-Set secrets as environment variables on the Minecraft server process:
-- `FOREVERLIVE_LLM_KEY_1` and `FOREVERLIVE_LLM_KEY_2`: optional LLM provider keys.
-- `FOREVERLIVE_STT_KEY`: optional STT provider key for hosted endpoints.
-- `FOREVERLIVE_TTS_KEY`: optional TTS provider key for hosted endpoints.
+## Named profiles and ordered failover
 
-Example server profile:
+The configuration separates provider definitions from the runtime pipeline:
+
+- `providers.llm`, `providers.stt`, and `providers.tts` contain named profiles.
+- `pipeline.llm`, `pipeline.stt`, and `pipeline.tts` are ordered arrays of profile IDs.
+- Each stage tries profiles in order and advances only after a provider error, timeout, rejected request or invalid/empty result. It does not broadcast one request to every provider.
+- LLM failover only advances before any sentence has been emitted. If a stream breaks after partial speech, it is not replayed through another model (avoids duplicate NPC speech).
+- Each profile owns its model, endpoint, timeout, voice and credentials. The same provider can be used in multiple stages with independent settings.
+
+Example:
 
 ```json
 {
   "enabled": true,
-  "llm": {
-    "provider": "grok",
-    "endpoint": "https://api.x.ai/v1/chat/completions",
-    "model": "grok-4-fast",
-    "apiKeyEnvs": ["FOREVERLIVE_LLM_KEY_1"],
-    "timeoutSeconds": 12,
-    "maxOutputTokens": 220
+  "credentials": {
+    "google": "FOREVERLIVE_GOOGLE_API_KEY",
+    "openai": "OPENAI_API_KEY"
   },
-  "stt": {
-    "provider": "openai-compatible",
-    "endpoint": "https://api.openai.com/v1/audio/transcriptions",
-    "model": "whisper-1",
-    "apiKeyEnv": "FOREVERLIVE_STT_KEY",
-    "timeoutSeconds": 20
+  "providers": {
+    "llm": {
+      "gemini": {
+        "type": "openai-compatible",
+        "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "model": "gemini-3.1-flash-lite",
+        "apiKeyRef": "google"
+      },
+      "openai": {
+        "type": "openai-compatible",
+        "endpoint": "https://api.openai.com/v1/chat/completions",
+        "model": "gpt-5.4-mini",
+        "apiKeyRef": "openai"
+      },
+      "local": {
+        "type": "local",
+        "endpoint": "http://127.0.0.1:11434/v1/chat/completions",
+        "model": "qwen2.5:7b"
+      }
+    },
+    "stt": {
+      "whisper": {
+        "type": "whisper",
+        "endpoint": "https://api.openai.com/v1/audio/transcriptions",
+        "model": "gpt-transcribe",
+        "apiKeyRef": "openai"
+      },
+      "gemini": {
+        "type": "gemini",
+        "model": "gemini-3.1-flash-lite",
+        "apiKeyRef": "google"
+      }
+    },
+    "tts": {
+      "edge": {
+        "type": "edge",
+        "voice": "ru-RU-DmitryNeural",
+        "pythonExecutable": "python",
+        "ffmpegExecutable": "ffmpeg"
+      },
+      "gemini": {
+        "type": "gemini",
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Kore",
+        "apiKeyRef": "google"
+      }
+    }
   },
-  "tts": {
-    "provider": "openai-compatible",
-    "endpoint": "https://api.openai.com/v1/audio/speech",
-    "model": "tts-1",
-    "voice": "alloy",
-    "apiKeyEnv": "FOREVERLIVE_TTS_KEY",
-    "timeoutSeconds": 25
+  "pipeline": {
+    "llm": ["gemini", "openai", "local"],
+    "stt": ["whisper", "gemini"],
+    "tts": ["edge", "gemini"]
   }
 }
 ```
 
-## Streaming behavior
+## Credentials
 
-- LLM adapter sends `stream: true` to an OpenAI-compatible Chat Completions endpoint and consumes Server-Sent Events (`data: {...}`, `[DONE]`).
-- The model still emits the structured JSON contract. The adapter incrementally extracts the `speech` JSON string, respecting JSON escapes, and emits complete sentence chunks as soon as punctuation or a newline closes them. The final JSON is parsed once to validate the operation proposals.
-- Each complete sentence is sent to the configured TTS adapter while later LLM tokens are still arriving.
-- The initial TTS adapter calls an OpenAI-compatible `/v1/audio/speech` endpoint requesting WAV. Each sentence is one synthesis request.
-- Audio packets carry NPC entity ID, conversation ID, monotonically increasing sequence, the exact sentence text and a terminal marker. The client buffers/reorders by sequence, displays each sentence when its matching audio chunk begins, and plays WAV chunks sequentially on a dedicated audio thread.
-- Failed TTS chunks send an empty sequence marker so playback cannot deadlock waiting for a missing sequence.
-- This is sentence-level pipelining, not token-level speech synthesis. First audio still depends on STT completion, LLM time to first complete sentence and TTS synthesis latency.
+The `credentials` map contains environment-variable names, not secret values. For example, `"google": "FOREVERLIVE_GOOGLE_API_KEY"` means the server reads that environment variable and profiles can reference it through `apiKeyRef`. A profile can alternatively use `apiKey`, `apiKeys`, `apiKeyEnv`, or `apiKeyEnvs`. Direct secrets in the local server config are supported for convenience but environment variables are preferred. Never commit or share a populated `providers.json`.
 
-## Provider support and limits
+Old single-profile `llm` / `stt` / `tts` configurations and the deprecated top-level `googleApiKey` remain readable as a migration path. New installations use the named-profile format. The legacy field is not needed in the new format.
 
-The LLM adapter requires OpenAI-compatible SSE delta events with `choices[0].delta.content`; it also requests JSON-object mode. A provider must support both streaming and JSON output for this path. Some OpenAI-compatible servers vary in their support; test the exact model/server combination.
+## Built-in adapter types
 
-STT accepts multipart WAV upload to an OpenAI-compatible `/v1/audio/transcriptions` endpoint and JSON `text`. TTS accepts an OpenAI-compatible `/v1/audio/speech` endpoint and expects WAV bytes. Credentials are resolved only by the server. Empty keys can be used for local compatible endpoints. Do not put keys in shared client config or commit them.
+- LLM: `openai-compatible`, `openai`, `groq`, `local`, `ollama`, and `lm-studio` use the OpenAI-compatible Chat Completions SSE contract. The endpoint must support streaming deltas and JSON-object output.
+- STT: `whisper`, `groq-whisper`, `openai-compatible`, and `openai` use multipart `/v1/audio/transcriptions`; `gemini` uses Gemini audio understanding with inline WAV.
+- TTS: `edge` / `edge-tts`, `gemini`, and OpenAI-compatible `/v1/audio/speech`.
 
-The current TTS chunk is limited to 500 input characters and 256 KiB WAV output. A failed/oversized chunk is skipped while later sequence numbers continue. Client playback uses the Java Sound audio device available to the client runtime.
+A profile name is only an alias; its `type` selects the adapter. The registry validates missing aliases and required endpoints at startup. A compatible server may still differ in its support for SSE, JSON mode, WAV output or request formats.
 
-## Push-to-talk
+## Edge TTS
 
-Client push-to-talk uses the V key while looking at an NPC. Audio is captured locally as mono 16 kHz, 16-bit PCM WAV; releasing V uploads the transient clip to the game server. The server validates WAV format, 8-second duration and 256 KiB packet limit before forwarding it to STT. Credentials stay on the server. A per-player voice cooldown is applied.
+Edge is intended as the default low-cost TTS choice and does not require an API key. It uses the community Python `edge-tts` package and FFmpeg on the Minecraft server host:
 
-## Privacy and operational notes
+```powershell
+py -m pip install edge-tts
+```
 
-Raw microphone audio and generated TTS audio are transient and are not persisted by the mod. Provider-side retention is governed by the configured provider's own policy. Key rotation is for resilience across legitimately provisioned credentials, not quota evasion. The <1 second first-audio goal is not guaranteed and has not yet been benchmarked.
+Install FFmpeg and ensure `ffmpeg` is on PATH. On Linux/macOS, use `python3 -m pip install edge-tts` and set `pythonExecutable` to `python3` if needed. Default Russian voice: `ru-RU-DmitryNeural`; another option is `ru-RU-SvetlanaNeural`.
+
+Edge Read Aloud is an unofficial service client, not a supported Microsoft API. It can be throttled or changed upstream and has no availability guarantee. If Edge fails, the next configured TTS profile is attempted. Text remains available even if every TTS provider fails.
+
+## OpenAI profiles
+
+OpenAI API access is billed separately from ChatGPT subscriptions. The example uses `gpt-5.4-mini` for LLM and `gpt-transcribe` for file transcription. Verify current model availability, project limits and pricing in the OpenAI platform before enabling these profiles. The STT adapter sends the completed WAV recording to `/v1/audio/transcriptions`; it is not a live/partial transcription session.
+
+## Streaming, limits and privacy
+
+- LLM emits complete sentence chunks from the structured JSON speech field while the SSE stream continues.
+- TTS synthesizes each sentence as a separate request; this is sentence-level pipelining, not token-level audio streaming.
+- Audio packets carry NPC entity ID, conversation ID, sequence and terminal marker. The client plays ordered WAV chunks and displays the matching sentence at playback time.
+- Push-to-talk uses mono 16 kHz, 16-bit PCM WAV. The server validates the 8-second / 256 KiB capture limits before STT.
+- TTS chunks are limited to 500 input characters. Audio output is bounded by the transport packet limit.
+- Raw microphone audio and generated audio are transient and are not persisted by the mod. Provider-side retention is governed by the selected provider's policy.
+- API keys remain server-side. Failover is resilience across configured providers, not a mechanism to evade provider quotas or terms.
+- Sub-second first-audio latency is not guaranteed and has not been benchmarked. Manual in-game tests remain necessary.
