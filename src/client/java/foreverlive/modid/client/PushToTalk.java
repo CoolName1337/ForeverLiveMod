@@ -54,8 +54,6 @@ final class PushToTalk {
         active = null;
         if (capture == null) return;
         capture.stopping = true;
-        TargetDataLine line = capture.line;
-        if (line != null) line.stop();
         Thread worker = capture.thread;
         if (worker != null) {
             try { worker.join(250); } catch (InterruptedException exception) {
