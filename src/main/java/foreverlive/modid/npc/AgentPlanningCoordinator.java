@@ -28,6 +28,7 @@ import java.util.Set;
  */
 public final class AgentPlanningCoordinator {
     private static final long EVALUATION_INTERVAL_TICKS = 1_200L;
+    private static final long CONSUMPTION_SAMPLE_INTERVAL_TICKS = 20L;
     private static final long FORECAST_HORIZON_TICKS = 24_000L;
     private static final int MAX_PLANS_PER_AGENT = 64;
 
@@ -38,6 +39,7 @@ public final class AgentPlanningCoordinator {
     private final PlanningEvaluationService evaluator = new PlanningEvaluationService();
 
     private long nextEvaluationTick;
+    private long nextConsumptionSampleTick;
     private ResourceForecast lastResourceForecast;
     private Map<PlanId, PlanEvaluation> lastPlanEvaluations = Map.of();
     private final Map<AgentAction, NeedId> explicitActionNeeds = new IdentityHashMap<>();
@@ -51,6 +53,10 @@ public final class AgentPlanningCoordinator {
         if (!(npc.level() instanceof ServerLevel level) || !npc.isAlive()) return;
         NpcPlanningScheduler.tick(level);
         long now = level.getGameTime();
+        if (now >= nextConsumptionSampleTick) {
+            nextConsumptionSampleTick = now + CONSUMPTION_SAMPLE_INTERVAL_TICKS;
+            resourceConsumption.observe(npc.resourceStore().snapshot(), now);
+        }
         if (now < nextEvaluationTick) return;
 
         nextEvaluationTick = now + EVALUATION_INTERVAL_TICKS;
