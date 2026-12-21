@@ -26,6 +26,7 @@ import foreverlive.modid.voice.TtsProvider;
 import foreverlive.modid.voice.OpenAiCompatibleTtsProvider;
 import foreverlive.modid.voice.EdgeTtsProvider;
 import foreverlive.modid.voice.GeminiTtsProvider;
+import foreverlive.modid.voice.VoiceProviderRegistry;
 import foreverlive.modid.S2C.NpcSpeechAudioPayload;
 import foreverlive.modid.S2C.NpcVoiceCancelPayload;
 import foreverlive.modid.entities.NpcEntity;
