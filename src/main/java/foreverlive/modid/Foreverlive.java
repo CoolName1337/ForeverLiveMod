@@ -24,6 +24,7 @@ import foreverlive.modid.voice.PcmWav;
 import foreverlive.modid.voice.TtsProvider;
 import foreverlive.modid.voice.OpenAiCompatibleTtsProvider;
 import foreverlive.modid.S2C.NpcSpeechAudioPayload;
+import foreverlive.modid.S2C.NpcVoiceCancelPayload;
 import foreverlive.modid.entities.NpcEntity;
 import foreverlive.modid.npc.components.memory.MemoryTag;
 import net.fabricmc.api.ModInitializer;
@@ -87,6 +88,7 @@ public class Foreverlive implements ModInitializer {
 		PayloadTypeRegistry.serverboundPlay().register(WorkProjectCreatePayload.ID, WorkProjectCreatePayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NpcDialogueRequestPayload.ID, NpcDialogueRequestPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NpcVoiceRequestPayload.ID, NpcVoiceRequestPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(NpcVoiceCancelPayload.ID, NpcVoiceCancelPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NpcDialogueResponsePayload.ID, NpcDialogueResponsePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NpcSpeechAudioPayload.ID, NpcSpeechAudioPayload.CODEC);
         loadLlmConfig();
@@ -94,6 +96,8 @@ public class Foreverlive implements ModInitializer {
                 context.server().execute(() -> handleNpcDialogue(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(NpcVoiceRequestPayload.ID, (payload, context) ->
                 context.server().execute(() -> handleNpcVoice(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(NpcVoiceCancelPayload.ID, (payload, context) ->
+                context.server().execute(() -> invalidateVoiceTurn(context.player().getUUID())));
         ServerPlayNetworking.registerGlobalReceiver(ObservabilityRequestPayload.ID,
 				(payload, context) -> context.server().execute(() -> {
 					if (!isDeveloper(context.player())) return;
