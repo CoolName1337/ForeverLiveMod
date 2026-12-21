@@ -24,6 +24,7 @@ public class ForeverliveClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         EntityRenderers.register(ModEntities.NPC, NpcRenderer::new);
+        PushToTalk.register();
 
         ClientPlayNetworking.registerGlobalReceiver(BulkNpcStatePayload.ID, (payload, context) ->
                 context.client().execute(() -> {
