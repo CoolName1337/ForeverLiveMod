@@ -17,6 +17,10 @@ import foreverlive.modid.config.ModConfig;
 import foreverlive.modid.llm.*;
 import foreverlive.modid.S2C.NpcDialogueRequestPayload;
 import foreverlive.modid.S2C.NpcDialogueResponsePayload;
+import foreverlive.modid.S2C.NpcVoiceRequestPayload;
+import foreverlive.modid.voice.SttProvider;
+import foreverlive.modid.voice.OpenAiCompatibleSttProvider;
+import foreverlive.modid.voice.PcmWav;
 import foreverlive.modid.entities.NpcEntity;
 import foreverlive.modid.npc.components.memory.MemoryTag;
 import net.fabricmc.api.ModInitializer;
@@ -44,6 +48,7 @@ public class Foreverlive implements ModInitializer {
 	private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("fl_ai.json");
     private static final Path PROVIDER_CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("foreverlive/providers.json");
     public static LlmGateway LLM_GATEWAY;
+    public static SttProvider STT_PROVIDER;
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
 	public void loadConfig() {
@@ -77,10 +82,13 @@ public class Foreverlive implements ModInitializer {
 		PayloadTypeRegistry.serverboundPlay().register(WorkMarketAssignPayload.ID, WorkMarketAssignPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(WorkProjectCreatePayload.ID, WorkProjectCreatePayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NpcDialogueRequestPayload.ID, NpcDialogueRequestPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(NpcVoiceRequestPayload.ID, NpcVoiceRequestPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NpcDialogueResponsePayload.ID, NpcDialogueResponsePayload.CODEC);
         loadLlmConfig();
 		ServerPlayNetworking.registerGlobalReceiver(NpcDialogueRequestPayload.ID, (payload, context) ->
                 context.server().execute(() -> handleNpcDialogue(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(NpcVoiceRequestPayload.ID, (payload, context) ->
+                context.server().execute(() -> handleNpcVoice(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(ObservabilityRequestPayload.ID,
 				(payload, context) -> context.server().execute(() -> {
 					if (!isDeveloper(context.player())) return;
@@ -324,6 +332,55 @@ public class Foreverlive implements ModInitializer {
 	}
 
 
+    private static final java.util.concurrent.ConcurrentHashMap<java.util.UUID, Long> VOICE_COOLDOWNS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static void handleNpcVoice(net.minecraft.server.level.ServerPlayer player,
+                                       NpcVoiceRequestPayload payload) {
+        if (!(player.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
+        byte[] audio = payload.wavAudio();
+        try {
+            PcmWav.validateAndGetDurationMillis(audio);
+        } catch (IllegalArgumentException invalid) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "Голосовое сообщение отклонено: неподдерживаемый формат или размер."));
+            return;
+        }
+        long now = level.getGameTime();
+        long nextAllowed = VOICE_COOLDOWNS.getOrDefault(player.getUUID(), 0L);
+        if (now < nextAllowed) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "Подожди перед следующим голосовым сообщением."));
+            return;
+        }
+        var entity = level.getEntity(payload.entityId());
+        if (!(entity instanceof NpcEntity npc) || !npc.isAlive()
+                || player.distanceToSqr(npc) > 64.0 || !player.hasLineOfSight(npc)) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("NPC слишком далеко или не виден."));
+            return;
+        }
+        if (STT_PROVIDER == null) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "Распознавание речи не настроено. Проверь раздел stt в config/foreverlive/providers.json."));
+            return;
+        }
+        VOICE_COOLDOWNS.put(player.getUUID(), now + 100L);
+        STT_PROVIDER.transcribe(audio).whenComplete((transcript, error) ->
+                level.getServer().execute(() -> {
+                    if (player.isRemoved() || player.level() != level || !npc.isAlive()) return;
+                    if (error != null || transcript == null || transcript.isBlank()) {
+                        player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                                "Не удалось распознать речь. Попробуй ещё раз."));
+                        LOGGER.warn("STT request failed for player {}: {}",
+                                player.getName().getString(),
+                                error == null ? "empty transcript" : error.getClass().getSimpleName());
+                        return;
+                    }
+                    player.sendSystemMessage(net.minecraft.network.chat.Component.literal("Вы (голос): " + transcript));
+                    handleNpcDialogue(player, new NpcDialogueRequestPayload(
+                            payload.entityId(), transcript, payload.conversationId()));
+                }));
+    }
+
     private static final java.util.concurrent.ConcurrentHashMap<java.util.UUID, Long> DIALOGUE_COOLDOWNS = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static void loadLlmConfig() {
@@ -370,6 +427,25 @@ public class Foreverlive implements ModInitializer {
                     java.time.Duration.ofSeconds(timeout), output, enabled);
             LLM_GATEWAY = new LlmGateway(new OpenAiCompatibleProvider(config), new FallbackBank(),
                     turn -> "general");
+            STT_PROVIDER = null;
+            if (enabled && root.has("stt") && root.get("stt").isJsonObject()) {
+                JsonObject stt = root.getAsJsonObject("stt");
+                String sttProvider = jsonString(stt, "provider", "openai-compatible");
+                String sttEndpoint = jsonString(stt, "endpoint", "");
+                String sttModel = jsonString(stt, "model", "whisper-1");
+                String keyEnv = jsonString(stt, "apiKeyEnv", "");
+                String sttKey = keyEnv.isBlank() ? "" : java.util.Optional.ofNullable(System.getenv(keyEnv)).orElse("");
+                int sttTimeout = Math.max(2, Math.min(60,
+                        stt.has("timeoutSeconds") ? stt.get("timeoutSeconds").getAsInt() : 20));
+                if (!sttEndpoint.isBlank() && (sttProvider.equalsIgnoreCase("openai-compatible")
+                        || sttProvider.equalsIgnoreCase("openai"))) {
+                    STT_PROVIDER = new OpenAiCompatibleSttProvider(java.net.URI.create(sttEndpoint),
+                            sttModel, sttKey, java.time.Duration.ofSeconds(sttTimeout));
+                    LOGGER.info("ForeverLive STT provider {} ({}) configured", sttProvider, sttModel);
+                } else {
+                    LOGGER.warn("STT is disabled: unsupported provider or missing endpoint");
+                }
+            }
             LOGGER.info("ForeverLive dialogue provider {} ({}) enabled={}", provider, model, enabled);
         } catch (Exception exception) {
             LLM_GATEWAY = null;
