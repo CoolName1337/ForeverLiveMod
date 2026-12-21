@@ -5,6 +5,13 @@ import foreverlive.modid.domain.agent.GoalId;
 import foreverlive.modid.domain.agent.DecisionTrace;
 import foreverlive.modid.domain.agent.GoalIntent;
 import foreverlive.modid.domain.intent.NeedIntentSynchronizer;
+import foreverlive.modid.domain.planning.ResourceConsumptionTracker;
+import foreverlive.modid.domain.planning.ResourceForecast;
+import foreverlive.modid.domain.planning.ResourceForecastingService;
+import foreverlive.modid.domain.planning.PlanningEvaluationService;
+import foreverlive.modid.domain.planning.PlanEvaluation;
+import foreverlive.modid.domain.planning.PlanId;
+import foreverlive.modid.domain.economy.resource.ResourceBundle;
 import foreverlive.modid.domain.agent.GoalSelectionPolicy;
 import foreverlive.modid.application.work.WorkAssignment;
 import foreverlive.modid.application.work.WorkExecutionService;
@@ -42,6 +49,11 @@ public class NpcBrain {
     private long restroomRetryAfterTick;
     private long nextWorkOfferCheckTick;
     private WorkAssignment activeWorkAssignment;
+    private final ResourceConsumptionTracker resourceConsumption = new ResourceConsumptionTracker();
+    private final ResourceForecastingService resourceForecasting = new ResourceForecastingService();
+    private final PlanningEvaluationService planningEvaluator = new PlanningEvaluationService();
+    private ResourceForecast lastResourceForecast;
+    private java.util.Map<PlanId, PlanEvaluation> lastPlanEvaluations = java.util.Map.of();
 
     /** Latest completed server-side arbitration; null until the first decision pass. */
     public DecisionTrace getLastDecisionTrace() {
@@ -206,6 +218,34 @@ public class NpcBrain {
                     "The preferred goal did not exceed the incumbent score by the required hysteresis margin; the current action was retained"
             );
         }
+    }
+
+    /**
+     * Called only by the world-scoped scheduler. Forecasting is deliberately
+     * separated from ordinary goal arbitration and has a hard global budget.
+     */
+    public void evaluateScheduledPlanning() {
+        if (!(npc.level() instanceof ServerLevel) || !npc.isAlive()) return;
+        long now = npc.level().getGameTime();
+        var snapshot = npc.resourceStore().snapshot();
+        lastResourceForecast = resourceForecasting.forecast(snapshot, resourceConsumption, now, 24_000L);
+        java.util.Map<PlanId, PlanEvaluation> evaluations = new java.util.LinkedHashMap<>();
+        for (var plan : npc.agentState().plans().all()) {
+            if (plan.status().isTerminal()) continue;
+            // Material budgets become plan metadata in the next planning slice.
+            // Do not invent costs while existing plans contain only outcome dependencies.
+            evaluations.put(plan.id(), planningEvaluator.evaluate(
+                    plan, lastResourceForecast, ResourceBundle.empty()));
+        }
+        lastPlanEvaluations = java.util.Map.copyOf(evaluations);
+    }
+
+    public ResourceForecast getLastResourceForecast() {
+        return lastResourceForecast;
+    }
+
+    public java.util.Map<PlanId, PlanEvaluation> getLastPlanEvaluations() {
+        return lastPlanEvaluations;
     }
 
     /**
