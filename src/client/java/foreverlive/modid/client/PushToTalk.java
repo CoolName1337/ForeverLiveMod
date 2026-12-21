@@ -1,6 +1,7 @@
 package foreverlive.modid.client;
 
 import foreverlive.modid.S2C.NpcVoiceRequestPayload;
+import foreverlive.modid.S2C.NpcVoiceCancelPayload;
 import foreverlive.modid.entities.NpcEntity;
 import foreverlive.modid.voice.PcmWav;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -36,6 +37,7 @@ final class PushToTalk {
 
     private static void begin(Minecraft client) {\n        // A new utterance interrupts any previous NPC voice immediately on this client.
         SpeechAudioPlayer.cancelAll();
+        if (client.player != null) ClientPlayNetworking.send(new NpcVoiceCancelPayload());
         if (!(client.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof NpcEntity npc)) {
             if (client.player != null)
                 client.gui.setOverlayMessage(Component.literal("Посмотри на NPC и зажми V для записи."), false);
