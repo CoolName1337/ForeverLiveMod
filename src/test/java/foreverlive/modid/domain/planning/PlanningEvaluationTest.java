@@ -12,6 +12,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PlanningEvaluationTest {
     private static final ResourceId BREAD = new ResourceId("minecraft:bread");
+    private static final ResourceId WHEAT = new ResourceId("minecraft:wheat");
+    private static final ResourceId SEEDS = new ResourceId("minecraft:wheat_seeds");
 
     @Test
     void forecastsDepletionFromObservedInventorySnapshots() {
@@ -49,6 +51,35 @@ class PlanningEvaluationTest {
         assertFalse(evaluation.resourceFeasible());
         assertEquals(1L, evaluation.shortfall().amountOf(BREAD));
         assertEquals(2.0 / 3.0, evaluation.resourceCoverage(), 0.0001);
+    }
+
+    @Test
+    void stepCostsAndAncestorOutputsAreEvaluatedAsAResourceFlow() {
+        Plan plan = Plan.draft(ActorId.random(), ObjectiveId.create(), "Plant and harvest wheat", List.of(
+                PlanStep.pending("prepare", "Prepare soil", "", Set.of(),
+                        ResourceBundle.of(Map.of(SEEDS, 2L)), ResourceBundle.empty()),
+                PlanStep.pending("harvest", "Harvest wheat", "", Set.of("prepare"),
+                        ResourceBundle.empty(), ResourceBundle.of(Map.of(WHEAT, 6L))),
+                PlanStep.pending("bake", "Bake bread", "", Set.of("harvest"),
+                        ResourceBundle.of(Map.of(WHEAT, 4L)), ResourceBundle.empty())), 0);
+        ResourceForecast forecast = new ResourceForecast(1, 0, 24_000, Map.of(
+                SEEDS, new ResourceForecast.Entry(2, 2, 0.0, 0, 0.0)));
+        PlanEvaluation evaluation = new PlanningEvaluationService().evaluate(plan, forecast, ResourceBundle.empty());
+        assertTrue(evaluation.resourceFeasible());
+        assertEquals(1.0, evaluation.resourceCoverage(), 0.0001);
+    }
+
+    @Test
+    void stepCostsReportShortfallsWithoutStartingActions() {
+        Plan plan = Plan.draft(ActorId.random(), ObjectiveId.create(), "Prepare field", List.of(
+                PlanStep.pending("plant", "Plant seeds", "", Set.of(),
+                        ResourceBundle.of(Map.of(SEEDS, 5L)), ResourceBundle.empty())), 0);
+        ResourceForecast forecast = new ResourceForecast(1, 0, 24_000, Map.of(
+                SEEDS, new ResourceForecast.Entry(2, 2, 0.0, 0, 0.0)));
+        PlanEvaluation evaluation = new PlanningEvaluationService().evaluate(plan, forecast, ResourceBundle.empty());
+        assertFalse(evaluation.resourceFeasible());
+        assertEquals(3L, evaluation.shortfall().amountOf(SEEDS));
+        assertEquals(0.4, evaluation.resourceCoverage(), 0.0001);
     }
 
     @Test
