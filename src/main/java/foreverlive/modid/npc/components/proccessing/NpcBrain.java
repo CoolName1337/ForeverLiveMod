@@ -544,6 +544,15 @@ public class NpcBrain {
             }
         }
 
+        if (type == NeedType.THIRST) {
+            foreverlive.modid.npc.social.SocialRequestService.ensureDrinkRequest(npc, now);
+            AgentAction socialRequest = new AgentAction(npc.actorId(), ActionType.SOCIALIZE, null);
+            if (npc.startAction(socialRequest, now, "Ask a nearby acquaintance for drinking supplies in a face-to-face conversation")) {
+                setActiveGoal(type, score, now);
+                return;
+            }
+        }
+
         ActionType actionType = switch (type) {
             case THIRST -> ActionType.DRINK;
             case POOP -> ActionType.RESTROOM;
