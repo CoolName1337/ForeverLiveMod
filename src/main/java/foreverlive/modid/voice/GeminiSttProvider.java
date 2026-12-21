@@ -18,7 +18,7 @@ public final class GeminiSttProvider implements SttProvider {
     public GeminiSttProvider(String apiKey, String model, Duration timeout) {
         if (apiKey == null || apiKey.isBlank()) throw new IllegalArgumentException("Gemini API key is required");
         this.apiKey = apiKey.trim();
-        this.model = model == null || model.isBlank() ? "gemini-2.5-flash" : model.trim();
+        this.model = model == null || model.isBlank() ? "gemini-3.8-flash" : model.trim();
         this.timeout = timeout == null ? Duration.ofSeconds(30) : timeout;
         this.client = HttpClient.newBuilder().connectTimeout(this.timeout).build();
     }
