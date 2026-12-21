@@ -1,18 +1,11 @@
 package foreverlive.modid.npc.components.proccessing;
 
 import foreverlive.modid.npc.SyncCategory;
+import foreverlive.modid.npc.AgentPlanningCoordinator;
 import foreverlive.modid.domain.agent.GoalId;
 import foreverlive.modid.domain.agent.DecisionTrace;
 import foreverlive.modid.domain.agent.GoalIntent;
 import foreverlive.modid.domain.intent.NeedIntentSynchronizer;
-import foreverlive.modid.domain.planning.ResourceConsumptionTracker;
-import foreverlive.modid.domain.planning.ResourceForecast;
-import foreverlive.modid.domain.planning.ResourceForecastingService;
-import foreverlive.modid.domain.planning.PlanningEvaluationService;
-import foreverlive.modid.domain.planning.PlanEvaluation;
-import foreverlive.modid.domain.planning.PlanId;
-import foreverlive.modid.domain.economy.resource.ResourceBundle;
-import foreverlive.modid.npc.NpcPlanningScheduler;
 import foreverlive.modid.domain.agent.GoalSelectionPolicy;
 import foreverlive.modid.application.work.WorkAssignment;
 import foreverlive.modid.application.work.WorkExecutionService;
@@ -50,12 +43,7 @@ public class NpcBrain {
     private long restroomRetryAfterTick;
     private long nextWorkOfferCheckTick;
     private WorkAssignment activeWorkAssignment;
-    private long nextPlanningEvaluationTick;
-    private final ResourceConsumptionTracker resourceConsumption = new ResourceConsumptionTracker();
-    private final ResourceForecastingService resourceForecasting = new ResourceForecastingService();
-    private final PlanningEvaluationService planningEvaluator = new PlanningEvaluationService();
-    private ResourceForecast lastResourceForecast;
-    private java.util.Map<PlanId, PlanEvaluation> lastPlanEvaluations = java.util.Map.of();
+    private final AgentPlanningCoordinator planningCoordinator;
 
     /** Latest completed server-side arbitration; null until the first decision pass. */
     public DecisionTrace getLastDecisionTrace() {
@@ -74,6 +62,7 @@ public class NpcBrain {
 
     public NpcBrain(NpcEntity npc) {
         this.npc = npc;
+        this.planningCoordinator = new AgentPlanningCoordinator(npc);
         this.currentActiveGoal = NeedType.IDLE;
         this.npc.agentState().setActiveGoal(new GoalIntent(GoalId.IDLE, 5.0f, npc.level().getGameTime()));
     }
@@ -102,16 +91,7 @@ public class NpcBrain {
 
     public void tick() {
         if (npc.level().isClientSide()) return;
-        if (npc.level() instanceof ServerLevel serverLevel) {
-            NpcPlanningScheduler.tick(serverLevel);
-            long now = serverLevel.getGameTime();
-            if (now >= nextPlanningEvaluationTick) {
-                nextPlanningEvaluationTick = now + 1_200L;
-                double urgency = npc.agentState().needs().values().stream()
-                        .mapToDouble(need -> need.getScore()).max().orElse(0.0);
-                NpcPlanningScheduler.request(serverLevel, npc, urgency);
-            }
-        }
+        planningCoordinator.tick();
         settleFinishedWork(npc.level().getGameTime());
         if (activeWorkAssignment != null) return;
         updateActiveAction();
@@ -222,32 +202,18 @@ public class NpcBrain {
         }
     }
 
-    /**
-     * Called only by the world-scoped scheduler. Forecasting is deliberately
-     * separated from ordinary goal arbitration and has a hard global budget.
-     */
+    /** Called by the world-scoped scheduler after its global evaluation budget admits this agent. */
     public void evaluateScheduledPlanning() {
-        if (!(npc.level() instanceof ServerLevel) || !npc.isAlive()) return;
-        long now = npc.level().getGameTime();
-        var snapshot = npc.resourceStore().snapshot();
-        lastResourceForecast = resourceForecasting.forecast(snapshot, resourceConsumption, now, 24_000L);
-        java.util.Map<PlanId, PlanEvaluation> evaluations = new java.util.LinkedHashMap<>();
-        for (var plan : npc.agentState().plans().all().stream().limit(64).toList()) {
-            if (plan.status().isTerminal()) continue;
-            // Material budgets become plan metadata in the next planning slice.
-            // Do not invent costs while existing plans contain only outcome dependencies.
-            evaluations.put(plan.id(), planningEvaluator.evaluate(
-                    plan, lastResourceForecast, ResourceBundle.empty()));
-        }
-        lastPlanEvaluations = java.util.Map.copyOf(evaluations);
+        planningCoordinator.evaluateScheduledPlanning();
     }
 
-    public ResourceForecast getLastResourceForecast() {
-        return lastResourceForecast;
+    public foreverlive.modid.domain.planning.ResourceForecast getLastResourceForecast() {
+        return planningCoordinator.lastResourceForecast();
     }
 
-    public java.util.Map<PlanId, PlanEvaluation> getLastPlanEvaluations() {
-        return lastPlanEvaluations;
+    public java.util.Map<foreverlive.modid.domain.planning.PlanId,
+            foreverlive.modid.domain.planning.PlanEvaluation> getLastPlanEvaluations() {
+        return planningCoordinator.lastPlanEvaluations();
     }
 
     /**
