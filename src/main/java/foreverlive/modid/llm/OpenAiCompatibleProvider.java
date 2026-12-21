@@ -91,7 +91,12 @@ public final class OpenAiCompatibleProvider {
     private HttpRequest request(LlmTurn turn, String key, boolean stream) {
         JsonObject root = new JsonObject();
         root.addProperty("model", config.model());
-        root.addProperty("max_tokens", config.maxOutputTokens());
+        if (config.model().startsWith("gpt-5") || config.model().startsWith("gpt-6")) {
+            root.addProperty("max_completion_tokens", config.maxOutputTokens());
+            if (config.model().equals("gpt-5.6-luna")) root.addProperty("reasoning_effort", "none");
+        } else {
+            root.addProperty("max_tokens", config.maxOutputTokens());
+        }
         root.addProperty("stream", stream);
         JsonArray messages = new JsonArray();
         JsonObject system = new JsonObject();
