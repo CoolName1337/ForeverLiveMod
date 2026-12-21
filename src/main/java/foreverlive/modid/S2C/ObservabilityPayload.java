@@ -179,7 +179,7 @@ public record ObservabilityPayload(boolean fullSnapshot, long cursor,
         int inProgress = plans.stream().flatMap(plan -> plan.steps().stream())
                 .mapToInt(step -> step.status() == PlanStepStatus.IN_PROGRESS ? 1 : 0).sum();
         var evaluations = npc.brain.getLastPlanEvaluations();
-        int feasible = (int) evaluations.values().stream().filter(evaluation -> evaluation.feasible()).count();
+        int feasible = (int) evaluations.values().stream().filter(evaluation -> evaluation.resourceFeasible()).count();
         PlanningData planning = new PlanningData(state.intents().active().size(),
                 state.objectives().active().size(), plans.size(), ready, inProgress,
                 evaluations.size(), feasible);
