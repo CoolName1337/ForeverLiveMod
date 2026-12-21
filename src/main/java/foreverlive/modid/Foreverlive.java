@@ -458,6 +458,14 @@ public class Foreverlive implements ModInitializer {
             String directLlmKey = jsonString(llm, "apiKey", "");
             if (directLlmKey.isBlank()) directLlmKey = sharedGoogleKey;
             if (!directLlmKey.isBlank()) keys.add(directLlmKey);
+            if (llm.has("apiKeys") && llm.get("apiKeys").isJsonArray()) {
+                for (var item : llm.getAsJsonArray("apiKeys")) {
+                    if (item.isJsonPrimitive()) {
+                        String value = item.getAsString().trim();
+                        if (!value.isBlank() && !keys.contains(value)) keys.add(value);
+                    }
+                }
+            }
             if (llm.has("apiKeyEnvs") && llm.get("apiKeyEnvs").isJsonArray()) {
                 for (var item : llm.getAsJsonArray("apiKeyEnvs")) {
                     String value = System.getenv(item.getAsString());
