@@ -339,7 +339,20 @@ public class Foreverlive implements ModInitializer {
 
     private static final java.util.concurrent.ConcurrentHashMap<java.util.UUID, Long> VOICE_COOLDOWNS = new java.util.concurrent.ConcurrentHashMap<>();
 
-    private static final java.util.concurrent.ConcurrentHashMap<java.util.UUID, java.util.concurrent.atomic.AtomicLong> VOICE_GENERATIONS = new java.util.concurrent.ConcurrentHashMap<>();\n\n    private static long invalidateVoiceTurn(java.util.UUID playerId) {\n        return VOICE_GENERATIONS.computeIfAbsent(playerId, ignored -> new java.util.concurrent.atomic.AtomicLong())\n                .incrementAndGet();\n    }\n\n    private static boolean isCurrentVoiceTurn(java.util.UUID playerId, long generation) {\n        var current = VOICE_GENERATIONS.get(playerId);\n        return current != null && current.get() == generation;\n    }\n\n    private static void handleNpcVoice(net.minecraft.server.level.ServerPlayer player,
+    private static final java.util.concurrent.ConcurrentHashMap<java.util.UUID, java.util.concurrent.atomic.AtomicLong> VOICE_GENERATIONS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static long invalidateVoiceTurn(java.util.UUID playerId) {
+        return VOICE_GENERATIONS.computeIfAbsent(playerId, ignored -> new java.util.concurrent.atomic.AtomicLong())
+                .incrementAndGet();
+    }
+
+    private static boolean isCurrentVoiceTurn(java.util.UUID playerId, long generation) {
+        var current = VOICE_GENERATIONS.get(playerId);
+        return current != null && current.get() == generation;
+    }
+
+    private static void handleNpcVoice(net.minecraft.server.level.ServerPlayer player,
                                        NpcVoiceRequestPayload payload) {
         if (!(player.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
         // Invalidate the previous response immediately, before asynchronous transcription.
