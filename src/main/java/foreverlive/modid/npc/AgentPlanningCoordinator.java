@@ -67,12 +67,17 @@ public final class AgentPlanningCoordinator {
         intentSynchronizer.synchronize(agent, now);
 
         for (Intent intent : agent.intents().active()) {
-            // Re-raise the same desired outcome so the objective's priority and review
-            // metadata track the latest motivation without creating duplicate objectives.
+            // Re-raise the same desired outcome so priority follows current motivation,
+            // while preserving the review deadline instead of postponing it every think pass.
+            Objective existingObjective = agent.objectives().all().stream()
+                    .filter(candidate -> intent.id().equals(candidate.sourceIntentId()))
+                    .filter(candidate -> !candidate.status().isTerminal())
+                    .findFirst().orElse(null);
+            long reviewAt = existingObjective == null ? now + 1_200L : existingObjective.reviewAt();
             Objective objective = agent.raiseObjective(Objective.create(
                     agent.id(), null, intent.id(),
                     titleFor(intent), intent.desiredOutcome(), intent.reason(),
-                    horizonFor(intent), intent.motivation(), now, now + 1_200L));
+                    horizonFor(intent), intent.motivation(), now, reviewAt));
 
             boolean hasLivePlan = agent.plans().forObjective(objective.id()).stream()
                     .anyMatch(plan -> !plan.status().isTerminal());
