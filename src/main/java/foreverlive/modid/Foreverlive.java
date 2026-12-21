@@ -547,7 +547,9 @@ public class Foreverlive implements ModInitializer {
             level.getServer().execute(() -> {
                 if (!npc.isAlive() || player.isRemoved() || player.level() != level) return;
                 npc.speak(sentence, 100);
-                player.sendSystemMessage(net.minecraft.network.chat.Component.literal("<" + npc.getNpcName() + "> " + sentence));
+                if (TTS_PROVIDER == null) {
+                    player.sendSystemMessage(net.minecraft.network.chat.Component.literal("<" + npc.getNpcName() + "> " + sentence));
+                }
             });
             if (TTS_PROVIDER == null) return;
             synchronized (audioLock) {
@@ -556,14 +558,14 @@ public class Foreverlive implements ModInitializer {
                         .thenAccept(wav -> level.getServer().execute(() -> {
                             if (!player.isRemoved() && player.level() == level) {
                                 ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
-                                        payload.entityId(), payload.conversationId(), chunkSequence, false, wav));
+                                        payload.entityId(), payload.conversationId(), chunkSequence, false, sentence, wav));
                             }
                         })).exceptionally(ttsError -> {
                             LOGGER.warn("TTS chunk {} failed: {}", chunkSequence, ttsError.getClass().getSimpleName());
                             level.getServer().execute(() -> {
                                 if (!player.isRemoved() && player.level() == level) {
                                     ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
-                                            payload.entityId(), payload.conversationId(), chunkSequence, false, new byte[0]));
+                                            payload.entityId(), payload.conversationId(), chunkSequence, false, sentence, new byte[0]));
                                 }
                             });
                             return null;
@@ -602,7 +604,7 @@ public class Foreverlive implements ModInitializer {
                     audioChain[0] = audioChain[0].thenRun(() -> level.getServer().execute(() -> {
                         if (!player.isRemoved() && player.level() == level) {
                             ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
-                                    payload.entityId(), payload.conversationId(), sequence.get(), true, new byte[0]));
+                                    payload.entityId(), payload.conversationId(), sequence.get(), true, "", new byte[0]));
                         }
                     }));
                 }
