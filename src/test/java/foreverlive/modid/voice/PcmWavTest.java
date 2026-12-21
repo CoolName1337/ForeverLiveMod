@@ -21,8 +21,8 @@ class PcmWavTest {
     @Test
     void rejectsUnsupportedSampleRate() {
         byte[] wav = PcmWav.encode(new byte[3200]);
-        wav[24] = (byte) 0x80;
-        wav[25] = 0x3e; // 16000 -> mutate to an unsupported rate
+        wav[24] = 0x40;
+        wav[25] = 0x1f; // 8000 Hz is unsupported
         wav[26] = 0;
         wav[27] = 0;
         assertThrows(IllegalArgumentException.class, () -> PcmWav.validateAndGetDurationMillis(wav));
