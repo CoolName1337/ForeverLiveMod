@@ -35,7 +35,8 @@ final class PushToTalk {
         });
     }
 
-    private static void begin(Minecraft client) {\n        // A new utterance interrupts any previous NPC voice immediately on this client.
+    private static void begin(Minecraft client) {
+        // A new utterance interrupts any previous NPC voice immediately on this client.
         SpeechAudioPlayer.cancelAll();
         if (client.player != null) ClientPlayNetworking.send(new NpcVoiceCancelPayload());
         if (!(client.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof NpcEntity npc)) {
