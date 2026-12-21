@@ -552,6 +552,12 @@ public class Foreverlive implements ModInitializer {
                             }
                         })).exceptionally(ttsError -> {
                             LOGGER.warn("TTS chunk {} failed: {}", chunkSequence, ttsError.getClass().getSimpleName());
+                            level.getServer().execute(() -> {
+                                if (!player.isRemoved() && player.level() == level) {
+                                    ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
+                                            payload.entityId(), payload.conversationId(), chunkSequence, false, new byte[0]));
+                                }
+                            });
                             return null;
                         }));
             }
