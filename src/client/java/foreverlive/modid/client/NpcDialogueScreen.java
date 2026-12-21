@@ -28,9 +28,9 @@ public final class NpcDialogueScreen extends Screen {
         g.text(font, npc.getNpcName(), left + 14, top + 48, 0xFF9FC6E8, true);
         g.text(font, reply, left + 14, top + 72, 0xFFE7EDF5, true);
         g.text(font, "Как ты себя чувствуешь?", left + 14, top + 105, 0xFF8FB6D8, true);
-        g.drawString(font, "Голод: " + Math.round(npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.HUNGER))
+        g.text(font, "Голод: " + Math.round(npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.HUNGER))
                 + "  Жажда: " + Math.round(npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.THIRST)),
-                left + 14, top + 122, 0xFFD5DDE6);
+                left + 14, top + 122, 0xFFD5DDE6, true);
         choiceTop = top + 145;
         button(g, left + 12, choiceTop, panelWidth - 24, "Расскажи о себе");
         button(g, left + 12, choiceTop + 23, panelWidth - 24, "Есть ли у тебя просьба?");
