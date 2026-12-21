@@ -4,6 +4,7 @@ import foreverlive.modid.domain.observability.AgentSimulationSnapshot;
 import foreverlive.modid.domain.observability.SimulationEvent;
 import foreverlive.modid.domain.observability.SimulationObservability;
 import foreverlive.modid.domain.shared.ActorId;
+import foreverlive.modid.entities.NpcEntity;
 import foreverlive.modid.npc.observability.ServerSimulationObservability;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.MinecraftServer;
@@ -72,10 +73,14 @@ public final class ObservabilitySyncManager {
         List<ObservabilityPayload.AgentData> agents = new ArrayList<>();
         List<ObservabilityPayload.EventData> events = new ArrayList<>();
         long latest = full ? journal.latestSequence() : Math.max(0L, cursor);
+        Map<ActorId, NpcEntity> liveAgents = new LinkedHashMap<>();
+        for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+            if (entity instanceof NpcEntity npc && npc.isAlive()) liveAgents.put(npc.actorId(), npc);
+        }
 
         if (full) {
             for (AgentSimulationSnapshot snapshot : observability.readModel().agents()) {
-                agents.add(ObservabilityPayload.from(snapshot));
+                agents.add(ObservabilityPayload.from(snapshot, liveAgents.get(snapshot.actorId())));
             }
             for (SimulationEvent event : journal.readAfter(Math.max(journal.oldestSequence() - 1L, journal.latestSequence() - MAX_EVENTS_PER_PACKET), MAX_EVENTS_PER_PACKET)) {
                 events.add(ObservabilityPayload.from(event));
@@ -101,7 +106,7 @@ public final class ObservabilitySyncManager {
                         changedSnapshots.put(actorId, snapshot));
             }
             for (AgentSimulationSnapshot snapshot : changedSnapshots.values()) {
-                agents.add(ObservabilityPayload.from(snapshot));
+                agents.add(ObservabilityPayload.from(snapshot, liveAgents.get(snapshot.actorId())));
             }
         }
 
