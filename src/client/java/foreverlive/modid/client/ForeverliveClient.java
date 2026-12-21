@@ -44,7 +44,7 @@ public class ForeverliveClient implements ClientModInitializer {
             if (useKeyDown && !useKeyWasDown && client.screen == null
                     && client.hitResult instanceof EntityHitResult hit
                     && hit.getEntity() instanceof NpcEntity) {
-                client.setScreen(new ObservabilityDashboardScreen(((NpcEntity) hit.getEntity()).actorId().toString()));
+                client.setScreen(new NpcDialogueScreen((NpcEntity) hit.getEntity()));
             }
             useKeyWasDown = useKeyDown;
         });
