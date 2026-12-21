@@ -5,6 +5,8 @@ import foreverlive.modid.domain.economy.resource.ResourceId;
 import foreverlive.modid.domain.social.RelationshipType;
 import foreverlive.modid.domain.social.SocialRelation;
 import foreverlive.modid.domain.social.SocialRequest;
+import foreverlive.modid.domain.observability.SimulationEventType;
+import foreverlive.modid.npc.observability.ServerSimulationObservability;
 import foreverlive.modid.entities.NpcEntity;
 import net.minecraft.server.level.ServerLevel;
 
