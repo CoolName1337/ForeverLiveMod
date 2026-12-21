@@ -1,0 +1,33 @@
+{
+  "enabled": false,
+  "llm": {
+    "provider": "grok",
+    "endpoint": "https://api.x.ai/v1/chat/completions",
+    "model": "grok-4-fast",
+    "apiKeyEnv": "FOREVERLIVE_LLM_KEY",
+    "timeoutSeconds": 12,
+    "maxOutputTokens": 220
+  },
+  "stt": {
+    "provider": "openai-compatible",
+    "endpoint": "https://api.openai.com/v1/audio/transcriptions",
+    "model": "whisper-1",
+    "apiKeyEnv": "FOREVERLIVE_STT_KEY",
+    "timeoutSeconds": 20
+  },
+  "tts": {
+    "provider": "openai-compatible",
+    "endpoint": "https://api.openai.com/v1/audio/speech",
+    "model": "tts-1",
+    "voice": "alloy",
+    "apiKeyEnv": "FOREVERLIVE_TTS_KEY",
+    "timeoutSeconds": 20
+  },
+  "limits": {
+    "maxInputChars": 1800,
+    "maxContextChars": 6500,
+    "maxAudioSeconds": 20,
+    "maxAudioBytes": 524288,
+    "requestsPerMinute": 12
+  }
+}

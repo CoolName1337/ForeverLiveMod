@@ -12,6 +12,9 @@ import foreverlive.modid.S2C.WorkMarketAssignPayload;
 import foreverlive.modid.S2C.WorkProjectCreatePayload;
 import foreverlive.modid.npc.SyncCategory;
 import foreverlive.modid.config.ModConfig;
+import foreverlive.modid.llm.*;
+import foreverlive.modid.S2C.NpcDialogueRequestPayload;
+import foreverlive.modid.S2C.NpcDialogueResponsePayload;
 import foreverlive.modid.entities.NpcEntity;
 import foreverlive.modid.npc.components.memory.MemoryTag;
 import net.fabricmc.api.ModInitializer;
@@ -37,6 +40,8 @@ public class Foreverlive implements ModInitializer {
 	public static final String MOD_ID = "forever_live";
 	public static ModConfig CONFIG;
 	private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("fl_ai.json");
+    private static final Path PROVIDER_CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("foreverlive/providers.json");
+    public static LlmGateway LLM_GATEWAY;
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
 	public void loadConfig() {
@@ -69,7 +74,12 @@ public class Foreverlive implements ModInitializer {
 		PayloadTypeRegistry.serverboundPlay().register(ObservabilityRequestPayload.ID, ObservabilityRequestPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(WorkMarketAssignPayload.ID, WorkMarketAssignPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(WorkProjectCreatePayload.ID, WorkProjectCreatePayload.CODEC);
-		ServerPlayNetworking.registerGlobalReceiver(ObservabilityRequestPayload.ID,
+        PayloadTypeRegistry.serverboundPlay().register(NpcDialogueRequestPayload.ID, NpcDialogueRequestPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NpcDialogueResponsePayload.ID, NpcDialogueResponsePayload.CODEC);
+        loadLlmConfig();
+		ServerPlayNetworking.registerGlobalReceiver(NpcDialogueRequestPayload.ID, (payload, context) ->
+                context.server().execute(() -> handleNpcDialogue(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(ObservabilityRequestPayload.ID,
 				(payload, context) -> context.server().execute(() -> {
 					if (!isDeveloper(context.player())) return;
 					ObservabilitySyncManager.request(context.player(), payload);
