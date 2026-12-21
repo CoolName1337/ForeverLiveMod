@@ -49,6 +49,16 @@ class SocialRequestBoardTest {
     }
 
     @Test
+    void foodRequestCanDeclareAnExplicitQuantity() {
+        SocialRequest request = SocialRequest.food(ActorId.random(),
+                new ResourceId("minecraft:bread"), 3L, 10L, 100L);
+
+        assertEquals(3L, request.amount());
+        assertThrows(IllegalArgumentException.class, () -> SocialRequest.food(
+                ActorId.random(), new ResourceId("minecraft:bread"), 0L, 10L, 100L));
+    }
+
+    @Test
     void requestsExpireAndCannotBeAcceptedAfterExpiry() {
         SocialRequest request = SocialRequest.food(ActorId.random(),
                 new ResourceId("minecraft:bread"), 10L, 20L);
