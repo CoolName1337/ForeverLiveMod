@@ -36,6 +36,19 @@ class SocialRequestBoardTest {
     }
 
     @Test
+    void foodAndWaterRequestsAreIndependentKinds() {
+        ActorId author = ActorId.random();
+        SocialRequestBoard board = new SocialRequestBoard();
+        SocialRequest food = SocialRequest.food(author, new ResourceId("minecraft:bread"), 10L, 100L);
+        SocialRequest water = SocialRequest.water(author, new ResourceId("minecraft:potion"), 10L, 100L);
+
+        assertEquals(food, board.publish(food, 10L));
+        assertEquals(water, board.publish(water, 10L));
+        assertEquals(2, board.all().size());
+        assertEquals(SocialRequest.Kind.WATER, water.kind());
+    }
+
+    @Test
     void requestLifecycleRequiresAcceptanceBeforeDelivery() {
         ActorId author = ActorId.random();
         ActorId helper = ActorId.random();
