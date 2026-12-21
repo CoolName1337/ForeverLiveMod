@@ -6,12 +6,6 @@ import foreverlive.modid.domain.agent.GoalId;
 import foreverlive.modid.domain.agent.DecisionTrace;
 import foreverlive.modid.domain.agent.GoalIntent;
 import foreverlive.modid.domain.agent.GoalSelectionPolicy;
-import foreverlive.modid.application.work.WorkAssignment;
-import foreverlive.modid.application.work.WorkExecutionService;
-import foreverlive.modid.domain.economy.work.WorkContract;
-import foreverlive.modid.domain.economy.work.WorkOfferEvaluator;
-import foreverlive.modid.npc.economy.WorkMarketSavedData;
-import foreverlive.modid.npc.economy.WorkProjectSavedData;
 import foreverlive.modid.npc.social.RelationshipGraphSavedData;
 import net.minecraft.server.level.ServerLevel;
 import foreverlive.modid.domain.agent.AgentDecisionEngine;
@@ -39,8 +33,7 @@ public class NpcBrain {
     private long hungerRetryAfterTick;
     private long thirstRetryAfterTick;
     private long restroomRetryAfterTick;
-    private long nextWorkOfferCheckTick;
-    private WorkAssignment activeWorkAssignment;
+    private final AgentWorkCoordinator workCoordinator;
     private final AgentPlanningCoordinator planningCoordinator;
 
     /** Latest completed server-side arbitration; null until the first decision pass. */
@@ -61,6 +54,7 @@ public class NpcBrain {
     public NpcBrain(NpcEntity npc) {
         this.npc = npc;
         this.planningCoordinator = new AgentPlanningCoordinator(npc);
+        this.workCoordinator = new AgentWorkCoordinator(npc, this);
         this.currentActiveGoal = NeedType.IDLE;
         this.npc.agentState().setActiveGoal(new GoalIntent(GoalId.IDLE, 5.0f, npc.level().getGameTime()));
     }
@@ -90,8 +84,8 @@ public class NpcBrain {
     public void tick() {
         if (npc.level().isClientSide()) return;
         planningCoordinator.tick();
-        settleFinishedWork(npc.level().getGameTime());
-        if (activeWorkAssignment != null) return;
+        workCoordinator.settleFinishedWork(npc.level().getGameTime());
+        if (workCoordinator.hasActiveAssignment()) return;
         updateActiveAction();
         if (BrainController.isPhase(this.npc, 5)) return;
         think();
@@ -104,7 +98,7 @@ public class NpcBrain {
     }
 
     public void think() {
-        if (npc.level().isClientSide() || activeWorkAssignment != null) return;
+        if (npc.level().isClientSide() || workCoordinator.hasActiveAssignment()) return;
         long worldTime = npc.level().getGameTime();
         planningCoordinator.synchronizeIntentPlans();
         boolean recentlyHurt = npc.getLastHurtByMob() != null && npc.getLastHurtByMob().isAlive();
@@ -141,7 +135,7 @@ public class NpcBrain {
             return;
         }
         if (winner == NeedType.IDLE && currentActiveGoal == NeedType.IDLE
-                && tryAcceptOrResumeWork(worldTime, evaluation.bestScore())) {
+                && workCoordinator.tryAcceptOrResumeWork(worldTime, evaluation.bestScore())) {
             lastDecisionTrace = new DecisionTrace(
                     worldTime, incumbentGoal, GoalId.WORK, GoalId.WORK,
                     evaluation.bestScore(), evaluation.currentGoalScore(),
@@ -227,208 +221,7 @@ public class NpcBrain {
      * evaluates the named offer using its own utility policy and may decline it.
      */
     public boolean considerSpecificOffer(String rawOfferId) {
-        if (!(npc.level() instanceof ServerLevel level)) return false;
-        if (activeWorkAssignment != null || (npc.hasRunningAction() && !npc.isIdleActionRunning())) return false;
-        long now = level.getGameTime();
-        var marketData = WorkMarketSavedData.get(level);
-        var board = marketData.board();
-        foreverlive.modid.domain.economy.work.WorkOfferId offerId;
-        try {
-            offerId = new foreverlive.modid.domain.economy.work.WorkOfferId(
-                    java.util.UUID.fromString(rawOfferId));
-        } catch (IllegalArgumentException invalidId) {
-            return false;
-        }
-        if (!board.openOfferIds().contains(offerId)) return false;
-        var offer = board.allOffers().stream().filter(candidate -> candidate.id().equals(offerId))
-                .findFirst().orElse(null);
-        if (offer == null || offer.issuerId().equals(npc.actorId())) return false;
-        var issuerStore = findNpcStore(level, offer.issuerId());
-        if (issuerStore.isEmpty()) return false;
-        var service = new WorkExecutionService(board, new WorkOfferEvaluator(),
-                WorkProjectSavedData.get(level).board());
-        boolean committed = board.contractsFor(npc.actorId()).stream()
-                .anyMatch(WorkContract::isActive);
-        var evaluation = service.evaluate(npc.agentState(), offer, npc.resourceStore().snapshot(), committed);
-        if (!evaluation.acceptable()) {
-            ServerSimulationObservability.get(level).eventJournal().append(now, npc.actorId(),
-                    SimulationEventType.DECISION_CHANGED, offer.title(),
-                    "Player suggested offer; NPC declined: " + evaluation.explanation());
-            return false;
-        }
-        if (npc.isIdleActionRunning()) {
-            npc.stopActiveAction(now, "Yielding idle activity to a player-suggested offer under consideration");
-        }
-        var accepted = service.acceptBacked(npc.agentState(), offer, npc.resourceStore(), issuerStore.get(), now);
-        if (accepted.isEmpty() || !service.start(accepted.get(), npc, now)) {
-            restartIdleAction(now);
-            return false;
-        }
-        activeWorkAssignment = accepted.get();
-        marketData.markChanged();
-        recordWorkEvent(level, SimulationEventType.WORK_OFFER_ACCEPTED, accepted.get().contract(),
-                "Accepted after player suggestion; NPC utility: " + evaluation.explanation());
-        setWorkGoal(lastGoalScore, now);
-        return true;
-    }
-
-    /**
-     * An idle agent may independently inspect the shared market. No system assigns
-     * it a profession: it compares offers, checks the issuer's physical escrow,
-     * and accepts only one contract it considers worthwhile.
-     */
-    private boolean tryAcceptOrResumeWork(long now, float idleScore) {
-        if (!(npc.level() instanceof ServerLevel serverLevel) || now < nextWorkOfferCheckTick) return false;
-        nextWorkOfferCheckTick = now + 100L;
-
-        WorkMarketSavedData market = WorkMarketSavedData.get(serverLevel);
-        var board = market.board();
-        WorkExecutionService service = new WorkExecutionService(
-                board, new WorkOfferEvaluator(), WorkProjectSavedData.get(serverLevel).board());
-
-        // A persisted active agreement takes precedence over new opportunities.
-        WorkContract existing = board.contractsFor(npc.actorId()).stream()
-                .filter(contract -> contract.workerId().equals(npc.actorId()) && contract.isActive())
-                .findFirst().orElse(null);
-        if (existing != null) {
-            var issuer = findNpcStore(serverLevel, existing.issuerId());
-            if (issuer.isEmpty()) return false;
-            WorkAssignment resumed = service.resume(existing, npc.resourceStore(), issuer.get()).orElseThrow();
-            if (service.start(resumed, npc, now)) {
-                activeWorkAssignment = resumed;
-                market.markChanged();
-                recordWorkEvent(serverLevel, SimulationEventType.WORK_CONTRACT_RESUMED, existing,
-                        "Resumed accepted work after world reload");
-                setWorkGoal(idleScore, now);
-                return true;
-            }
-            market.markChanged();
-            return false;
-        }
-
-        var openIdsBeforeExpiry = board.openOfferIds();
-        var offers = board.openOffers(now);
-        if (!openIdsBeforeExpiry.equals(board.openOfferIds())) market.markChanged();
-        if (offers.isEmpty()) return false;
-        var resources = npc.resourceStore().snapshot();
-        boolean hasWorthwhileOffer = offers.stream().anyMatch(offer ->
-                !offer.issuerId().equals(npc.actorId())
-                        && service.evaluate(npc.agentState(), offer, resources, false).acceptable()
-                        && findNpcStore(serverLevel, offer.issuerId()).isPresent());
-        if (!hasWorthwhileOffer) return false;
-
-        if (npc.isIdleActionRunning()) {
-            npc.stopActiveAction(now, "Idle activity yielded to an independently accepted work offer");
-        }
-        var accepted = service.considerBestOffer(npc.agentState(), npc.resourceStore(),
-                issuerId -> findNpcStore(serverLevel, issuerId), now);
-        if (accepted.isEmpty()) {
-            restartIdleAction(now);
-            return false;
-        }
-
-        WorkAssignment assignment = accepted.get();
-        if (!service.start(assignment, npc, now)) {
-            market.markChanged();
-            restartIdleAction(now);
-            return false;
-        }
-        activeWorkAssignment = assignment;
-        market.markChanged();
-        recordWorkEvent(serverLevel, SimulationEventType.WORK_OFFER_ACCEPTED, assignment.contract(),
-                "Voluntarily accepted offer; reward escrowed: " + assignment.contract().offer().reward()
-                        + "; expected output: " + assignment.contract().offer().expectedOutput());
-        setWorkGoal(idleScore, now);
-        return true;
-    }
-
-    private NpcEntity findNpcEntity(ServerLevel level, foreverlive.modid.domain.shared.ActorId actorId) {
-        for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
-            if (entity instanceof NpcEntity other && other.isAlive() && other.actorId().equals(actorId)) return other;
-        }
-        return null;
-    }
-
-    private java.util.Optional<foreverlive.modid.domain.economy.resource.ResourceStore> findNpcStore(
-            ServerLevel level, foreverlive.modid.domain.shared.ActorId actorId) {
-        NpcEntity entity = findNpcEntity(level, actorId);
-        return entity == null ? java.util.Optional.empty() : java.util.Optional.of(entity.resourceStore());
-    }
-
-    private void recordWorkEvent(ServerLevel level, SimulationEventType type, WorkContract contract, String summary) {
-        ServerSimulationObservability.get(level).eventJournal().append(
-                level.getGameTime(), npc.actorId(), type, contract.offer().title(),
-                summary + " [contract=" + contract.id() + ", issuer=" + contract.issuerId() + "]");
-    }
-    private void restartIdleAction(long now) {
-        if (!npc.hasRunningAction()) {
-            AgentAction idle = new AgentAction(npc.actorId(), ActionType.IDLE, null);
-            if (npc.startAction(idle, now, "Remain available while no worthwhile work offer is accepted")) {
-                setActiveGoal(NeedType.IDLE, 5.0f, now);
-            }
-        }
-    }
-
-    private void setWorkGoal(float score, long now) {
-        currentActiveGoal = NeedType.IDLE;
-        lastGoalScore = score;
-        npc.agentState().setActiveGoal(new GoalIntent(GoalId.WORK, score, now));
-        npc.syncTracker.markDirty(SyncCategory.GOAL);
-    }
-
-    private void settleFinishedWork(long now) {
-        WorkAssignment assignment = activeWorkAssignment;
-        if (assignment == null) return;
-        WorkExecutionService service;
-        if (!(npc.level() instanceof ServerLevel serverLevel)) return;
-        WorkMarketSavedData market = WorkMarketSavedData.get(serverLevel);
-        NpcEntity issuerEntity = findNpcEntity(serverLevel, assignment.contract().issuerId());
-        if (issuerEntity == null) return;
-        if (assignment.action().status() == AgentAction.Status.COMPLETED
-                && !assignment.contract().offer().expectedOutput().isEmpty()
-                && npc.distanceToSqr(issuerEntity) > 9.0) {
-            AgentAction transport = new AgentAction(npc.actorId(), ActionType.TRANSPORT,
-                    assignment.contract().id());
-            if (npc.startAction(transport, now, "Carry contracted output to " + issuerEntity.getNpcName())) {
-                activeWorkAssignment = new WorkAssignment(assignment.contract(), transport, assignment.escrow());
-                setWorkGoal(lastGoalScore, now);
-            } else {
-                nextWorkOfferCheckTick = now + 20L;
-            }
-            return;
-        }
-        service = new WorkExecutionService(market.board(), new WorkOfferEvaluator(),
-                WorkProjectSavedData.get(serverLevel).board());
-
-        try {
-            switch (assignment.action().status()) {
-                case RUNNING, REQUESTED -> { return; }
-                case COMPLETED -> {
-                    service.complete(assignment, now, assignment.action().explanation(),
-                            event -> RelationshipGraphSavedData.get(serverLevel.getServer()).record(event));
-                    WorkProjectSavedData.get(serverLevel).markChanged();
-                    recordWorkEvent(serverLevel, SimulationEventType.WORK_CONTRACT_COMPLETED, assignment.contract(),
-                            assignment.action().explanation());
-                }
-                case FAILED -> {
-                    service.fail(assignment, now, assignment.action().explanation());
-                    recordWorkEvent(serverLevel, SimulationEventType.WORK_CONTRACT_FAILED, assignment.contract(),
-                            assignment.action().explanation());
-                }
-                case CANCELLED -> {
-                    service.cancel(assignment, now, assignment.action().explanation());
-                    recordWorkEvent(serverLevel, SimulationEventType.WORK_CONTRACT_CANCELLED, assignment.contract(),
-                            assignment.action().explanation());
-                }
-            }
-            market.markChanged();
-            activeWorkAssignment = null;
-            setActiveGoal(NeedType.IDLE, 5.0f, now);
-        } catch (IllegalStateException settlementPending) {
-            // Keep the contract and escrow alive. A full inventory or delayed delivery
-            // can be retried without paying twice or losing the issuer's reserved reward.
-            nextWorkOfferCheckTick = now + 20L;
-        }
+        return workCoordinator.considerSpecificOffer(rawOfferId);
     }
 
     /** Explicit anti-corruption mapping: needs and goals have separate identities. */
@@ -574,11 +367,22 @@ public class NpcBrain {
         }
     }
 
-    private void setActiveGoal(NeedType type, float score, long now) {
+    void setActiveGoal(NeedType type, float score, long now) {
         currentActiveGoal = type;
         lastGoalScore = score;
         npc.agentState().setActiveGoal(new GoalIntent(goalIdFor(type), score, now));
         npc.syncTracker.markDirty(SyncCategory.GOAL);
+    }
+
+    void setWorkGoal(float score, long now) {
+        currentActiveGoal = NeedType.IDLE;
+        lastGoalScore = score;
+        npc.agentState().setActiveGoal(new GoalIntent(GoalId.WORK, score, now));
+        npc.syncTracker.markDirty(SyncCategory.GOAL);
+    }
+
+    float lastGoalScore() {
+        return lastGoalScore;
     }
 
     private boolean startEatingAction(long now, float score) {
