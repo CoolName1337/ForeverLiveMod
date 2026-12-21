@@ -473,6 +473,13 @@ public class Foreverlive implements ModInitializer {
                                 "ffmpegExecutable": "ffmpeg",
                                 "timeoutSeconds": 35
                               },
+                              "elevenlabs": {
+                                "type": "elevenlabs",
+                                "voice": "YOUR_ELEVENLABS_VOICE_ID",
+                                "model": "eleven_flash_v2_5",
+                                "apiKeyRef": "elevenlabs",
+                                "timeoutSeconds": 35
+                              },
                               "gemini": {
                                 "type": "gemini",
                                 "model": "gemini-3.8-flash-tts",
