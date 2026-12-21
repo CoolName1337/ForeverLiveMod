@@ -18,6 +18,9 @@ public record PlanStep(String id, String desiredOutcome, String rationale, Set<S
         Objects.requireNonNull(status);
         requiredResources = Objects.requireNonNull(requiredResources, "requiredResources");
         producedResources = Objects.requireNonNull(producedResources, "producedResources");
+        if (requiredResources.amounts().size() > 64 || producedResources.amounts().size() > 64) {
+            throw new IllegalArgumentException("A plan step cannot declare more than 64 resource types per budget");
+        }
         for (String dependency : dependsOn) required(dependency, "dependency");
     }
 
