@@ -421,14 +421,14 @@ public class Foreverlive implements ModInitializer {
                           "llm": {
                             "provider": "gemini",
                             "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-                            "model": "gemini-2.5-flash",
+                            "model": "gemini-3.8-flash",
                             "apiKey": "",
                             "timeoutSeconds": 30,
                             "maxOutputTokens": 220
                           },
                           "stt": {
                             "provider": "gemini",
-                            "model": "gemini-2.5-flash",
+                            "model": "gemini-3.8-flash",
                             "apiKey": "",
                             "timeoutSeconds": 30
                           },
@@ -454,7 +454,8 @@ public class Foreverlive implements ModInitializer {
             int timeout = Math.max(2, Math.min(90, llm.has("timeoutSeconds") ? llm.get("timeoutSeconds").getAsInt() : 12));
             int output = Math.max(32, Math.min(1024, llm.has("maxOutputTokens") ? llm.get("maxOutputTokens").getAsInt() : 220));
             java.util.List<String> keys = new java.util.ArrayList<>();
-            String directLlmKey = jsonString(llm, "apiKey", sharedGoogleKey);
+            String directLlmKey = jsonString(llm, "apiKey", "");
+            if (directLlmKey.isBlank()) directLlmKey = sharedGoogleKey;
             if (!directLlmKey.isBlank()) keys.add(directLlmKey);
             if (llm.has("apiKeyEnvs") && llm.get("apiKeyEnvs").isJsonArray()) {
                 for (var item : llm.getAsJsonArray("apiKeyEnvs")) {
@@ -476,7 +477,8 @@ public class Foreverlive implements ModInitializer {
                 JsonObject stt = root.getAsJsonObject("stt");
                 String sttProvider = jsonString(stt, "provider", "openai-compatible");
                 String sttModel = jsonString(stt, "model", "whisper-1");
-                String sttKey = jsonString(stt, "apiKey", sharedGoogleKey);
+                String sttKey = jsonString(stt, "apiKey", "");
+                if (sttKey.isBlank()) sttKey = sharedGoogleKey;
                 String keyEnv = jsonString(stt, "apiKeyEnv", "");
                 if (sttKey.isBlank() && !keyEnv.isBlank())
                     sttKey = java.util.Optional.ofNullable(System.getenv(keyEnv)).orElse("");
