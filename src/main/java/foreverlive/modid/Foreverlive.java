@@ -25,6 +25,7 @@ import foreverlive.modid.voice.PcmWav;
 import foreverlive.modid.voice.TtsProvider;
 import foreverlive.modid.voice.OpenAiCompatibleTtsProvider;
 import foreverlive.modid.voice.EdgeTtsProvider;
+import foreverlive.modid.voice.GeminiTtsProvider;
 import foreverlive.modid.S2C.NpcSpeechAudioPayload;
 import foreverlive.modid.S2C.NpcVoiceCancelPayload;
 import foreverlive.modid.entities.NpcEntity;
@@ -505,7 +506,17 @@ public class Foreverlive implements ModInitializer {
                 String ttsVoice = jsonString(tts, "voice", "alloy");
                 int ttsTimeout = Math.max(2, Math.min(120,
                         tts.has("timeoutSeconds") ? tts.get("timeoutSeconds").getAsInt() : 35));
-                if (ttsProvider.equalsIgnoreCase("edge") || ttsProvider.equalsIgnoreCase("edge-tts")) {
+                String ttsModel = jsonString(tts, "model", "tts-1");
+                String ttsKey = jsonString(tts, "apiKey", "");
+                if (ttsKey.isBlank()) ttsKey = sharedGoogleKey;
+                String keyEnv = jsonString(tts, "apiKeyEnv", "");
+                if (ttsKey.isBlank() && !keyEnv.isBlank())
+                    ttsKey = java.util.Optional.ofNullable(System.getenv(keyEnv)).orElse("");
+                if (ttsProvider.equalsIgnoreCase("gemini")) {
+                    TTS_PROVIDER = new GeminiTtsProvider(ttsKey, ttsModel, ttsVoice,
+                            java.time.Duration.ofSeconds(ttsTimeout));
+                    LOGGER.info("ForeverLive Gemini TTS ({}, voice={}) configured", ttsModel, ttsVoice);
+                } else if (ttsProvider.equalsIgnoreCase("edge") || ttsProvider.equalsIgnoreCase("edge-tts")) {
                     TTS_PROVIDER = new EdgeTtsProvider(ttsVoice,
                             jsonString(tts, "pythonExecutable", "python"),
                             jsonString(tts, "ffmpegExecutable", "ffmpeg"),
@@ -513,16 +524,11 @@ public class Foreverlive implements ModInitializer {
                     LOGGER.info("ForeverLive Edge TTS ({}) configured", ttsVoice);
                 } else {
                     String ttsEndpoint = jsonString(tts, "endpoint", "");
-                    String ttsModel = jsonString(tts, "model", "tts-1");
-                    String keyEnv = jsonString(tts, "apiKeyEnv", "");
-                    String ttsKey = jsonString(tts, "apiKey", "");
-                    if (ttsKey.isBlank() && !keyEnv.isBlank())
-                        ttsKey = java.util.Optional.ofNullable(System.getenv(keyEnv)).orElse("");
                     if (!ttsEndpoint.isBlank() && (ttsProvider.equalsIgnoreCase("openai-compatible")
                             || ttsProvider.equalsIgnoreCase("openai"))) {
                         TTS_PROVIDER = new OpenAiCompatibleTtsProvider(java.net.URI.create(ttsEndpoint),
                                 ttsModel, ttsVoice, ttsKey, java.time.Duration.ofSeconds(ttsTimeout));
-                        LOGGER.info("ForeverLive TTS provider {} ({}) configured", ttsProvider, ttsModel);
+                        LOGGER.info("ForeverLive TTS provider {} ({}) configured", ttsProvider, ttsVoice);
                     } else LOGGER.warn("TTS is disabled: unsupported provider or missing endpoint");
                 }
             }
