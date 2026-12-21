@@ -46,6 +46,9 @@ public final class OpenAiCompatibleTtsProvider implements TtsProvider {
                 byte[] wav = response.body();
                 if (wav == null || wav.length < 44 || wav.length > 262144)
                     throw new IllegalStateException("TTS WAV size is outside transport limits");
+                if (wav[0] != 'R' || wav[1] != 'I' || wav[2] != 'F' || wav[3] != 'F'
+                        || wav[8] != 'W' || wav[9] != 'A' || wav[10] != 'V' || wav[11] != 'E')
+                    throw new IllegalStateException("TTS provider did not return WAV audio");
                 return wav;
             } catch (Exception exception) {
                 throw new IllegalStateException("TTS synthesis failed: " + exception.getClass().getSimpleName(), exception);
