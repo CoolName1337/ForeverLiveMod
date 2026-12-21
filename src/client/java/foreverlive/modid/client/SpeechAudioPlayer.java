@@ -53,7 +53,7 @@ final class SpeechAudioPlayer {
                         Thread.sleep(30);
                         continue;
                     }
-                    play(packet.wavAudio());
+                    if (packet.wavAudio().length > 0) play(packet.wavAudio());
                     expected++;
                     if (packet.last()) break;
                 }
