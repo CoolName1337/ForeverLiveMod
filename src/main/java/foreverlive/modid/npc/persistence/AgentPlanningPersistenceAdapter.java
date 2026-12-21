@@ -74,7 +74,8 @@ public final class AgentPlanningPersistenceAdapter {
      Set<String> deps=new java.util.LinkedHashSet<>();
      for(int d=0;d<depCount;d++)deps.add(in.getStringOr(sk+"dependency_"+d,""));
      steps.add(new PlanStep(in.getStringOr(sk+"id",""),in.getStringOr(sk+"outcome",""),
-      in.getStringOr(sk+"rationale",""),deps,PlanStepStatus.valueOf(in.getStringOr(sk+"status",""))));
+      in.getStringOr(sk+"rationale",""),deps,PlanStepStatus.valueOf(in.getStringOr(sk+"status","")),
+      readResourceBundle(in,sk+"required_"),readResourceBundle(in,sk+"produced_")));
     }
     plans.add(new Plan(PlanId.parse(in.getStringOr(k+"id","")),owner,
      ObjectiveId.parse(in.getStringOr(k+"objective","")),in.getStringOr(k+"rationale",""),
