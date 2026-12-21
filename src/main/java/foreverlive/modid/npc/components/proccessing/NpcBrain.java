@@ -88,6 +88,16 @@ public class NpcBrain {
 
     public void tick() {
         if (npc.level().isClientSide()) return;
+        if (npc.level() instanceof ServerLevel serverLevel) {
+            NpcPlanningScheduler.tick(serverLevel);
+            long now = serverLevel.getGameTime();
+            if (now >= nextPlanningEvaluationTick) {
+                nextPlanningEvaluationTick = now + 1_200L;
+                double urgency = npc.agentState().needs().values().stream()
+                        .mapToDouble(need -> need.getScore()).max().orElse(0.0);
+                NpcPlanningScheduler.request(serverLevel, npc, urgency);
+            }
+        }
         settleFinishedWork(npc.level().getGameTime());
         if (activeWorkAssignment != null) return;
         updateActiveAction();
