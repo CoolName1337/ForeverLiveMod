@@ -102,6 +102,8 @@ public final class SocializeActionPort implements AgentActionPort {
             SocialRequestService.exchangeKnowledge(level, npc, target);
             SocialRequestService.resolveFoodRequest(level, npc, target);
             SocialRequestService.resolveFoodRequest(level, target, npc);
+            SocialRequestService.resolveDrinkRequest(level, npc, target);
+            SocialRequestService.resolveDrinkRequest(level, target, npc);
             npc.setNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.SOCIAL, 100.0f);
             dispatcher.complete(action, now, "Completed a conversation with " + target.getNpcName());
             clear();
