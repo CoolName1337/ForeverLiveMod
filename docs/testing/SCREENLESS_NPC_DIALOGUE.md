@@ -2,30 +2,32 @@
 
 The player-facing dialogue flow is intentionally screenless. No NPC dialogue screen is opened.
 
-## Try it
+## Text interaction
 
 1. Start the client and server with this branch.
-2. On the server, set `config/foreverlive/providers.json` to `"enabled": true`.
-3. Configure the provider endpoint/model and place API keys in the environment variables named by `llm.apiKeyEnvs`.
+2. Set `config/foreverlive/providers.json` to `"enabled": true`.
+3. Configure the LLM endpoint/model and the environment variables named by `llm.apiKeyEnvs`.
 4. Look directly at a loaded NPC within 8 blocks.
 5. Enter `/fltalk Hello, how are you?` in chat.
 
-The player's message and NPC response are shown in the normal Minecraft chat. The NPC's response is also rendered temporarily above its head. The command targets the NPC under the crosshair; it does not open a screen.
+The player's message and NPC response are shown in normal Minecraft chat. The NPC's response is also rendered temporarily above its head.
+
+## Voice interaction (push-to-talk)
+
+1. Configure the `stt` profile in `config/foreverlive/providers.json` with an OpenAI-compatible `/v1/audio/transcriptions` endpoint and model.
+2. For hosted STT, set the environment variable named by `stt.apiKeyEnv` on the **server** process (for the example profile: `FOREVERLIVE_STT_KEY`).
+3. Look at a loaded NPC within 8 blocks.
+4. Hold **V** to record, then release **V** to upload and transcribe.
+
+The client captures mono 16 kHz / 16-bit PCM WAV. Clips are limited to 8 seconds and 256 KiB. The server validates the WAV before sending it to STT; the recognized transcript is shown in chat and passed to the same NPC dialogue pipeline as `/fltalk`. No dialogue screen is opened. If the microphone is unavailable, the client displays an error. If STT is not configured or fails, no NPC response is fabricated.
 
 ## Executable operation currently supported
 
-The LLM may propose `WALK_TO` with a concrete `x,y,z` target. The server validates the destination against a 32-block radius, world bounds and world border before starting the NPC's native navigation. The NPC's speech is not treated as proof that an action started: the response is augmented only when navigation accepts the request.
-
-Other operation kinds remain validated proposals and are deliberately not executed yet. Do not interpret `OFFER_QUEST`, `ACCEPT_QUEST`, `CHANGE_RELATIONSHIP` or `SET_BEHAVIOR` as implemented gameplay.
+The LLM may propose `WALK_TO` with a concrete `x,y,z` target. The server validates the destination against a 32-block radius, world bounds and world border before starting native navigation. Other operation kinds remain proposals only.
 
 ## Current limitations
 
-- This commit provides text chat, not microphone capture or push-to-talk.
-- STT and TTS profiles are not wired to runtime adapters; there is no audio playback or streaming.
-- Dialogue memory is currently bounded to the context assembled for each request; persistent episodic conversation history and semantic RAG are not complete.
-- Replies are asynchronous but not token-streamed.
-- Only the player who sent the message receives the chat reply; the overhead speech is synchronized through the NPC entity's custom-name data.
-
-## Safety
-
-The server is authoritative. It checks NPC identity, alive state, distance, line of sight, per-player cooldown, operation allow-list and navigation destination bounds. LLM output is never interpreted as a Minecraft command.
+- STT is a non-streaming final-transcript adapter; partial hypotheses are not supported.
+- TTS, audio playback, LLM token streaming and text/audio chunk synchronization are not implemented.
+- Dialogue memory is not yet a persistent transcript history; retrieval reads the NPC's existing domain memory.
+- Only the player who sent the message receives the chat reply; NPC speech is rendered above its head.
