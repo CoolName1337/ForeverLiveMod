@@ -1,26 +1,29 @@
 package foreverlive.modid.npc;
 
+import foreverlive.modid.domain.action.ActionType;
+import foreverlive.modid.domain.action.AgentAction;
+import foreverlive.modid.domain.agent.AgentState;
+import foreverlive.modid.domain.agent.NeedId;
 import foreverlive.modid.domain.economy.resource.ResourceBundle;
-import foreverlive.modid.domain.planning.PlanEvaluation;
-import foreverlive.modid.domain.planning.PlanId;
-import foreverlive.modid.domain.planning.PlanningEvaluationService;
-import foreverlive.modid.domain.planning.ResourceConsumptionTracker;
-import foreverlive.modid.domain.planning.ResourceForecast;
-import foreverlive.modid.domain.planning.ResourceForecastingService;
+import foreverlive.modid.domain.intent.Intent;
+import foreverlive.modid.domain.intent.IntentStatus;
+import foreverlive.modid.domain.intent.NeedIntentSynchronizer;
+import foreverlive.modid.domain.planning.*;
 import foreverlive.modid.entities.NpcEntity;
 import net.minecraft.server.level.ServerLevel;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
- * Minecraft-side scheduling and evaluation adapter for an agent's declarative plans.
+ * Coordinates the agent's declarative planning lifecycle and bounded resource evaluation.
  *
- * <p>This coordinator deliberately does not select goals or execute actions. The
- * decision engine remains responsible for arbitration, while the action runtime
- * remains responsible for physical execution. Its only job is to maintain a
- * bounded resource forecast and evaluate persisted plan declarations.</p>
+ * <p>Intent expresses motivation, Objective names the desired result, Plan declares
+ * milestones, and AgentAction is the runtime execution unit. This adapter links those
+ * records and reflects observed action outcomes back into the plan without allowing
+ * planning to bypass normal goal arbitration or the action dispatcher.</p>
  */
 public final class AgentPlanningCoordinator {
     private static final long EVALUATION_INTERVAL_TICKS = 1_200L;
@@ -28,6 +31,7 @@ public final class AgentPlanningCoordinator {
     private static final int MAX_PLANS_PER_AGENT = 64;
 
     private final NpcEntity npc;
+    private final NeedIntentSynchronizer intentSynchronizer = new NeedIntentSynchronizer();
     private final ResourceConsumptionTracker resourceConsumption = new ResourceConsumptionTracker();
     private final ResourceForecastingService forecasting = new ResourceForecastingService();
     private final PlanningEvaluationService evaluator = new PlanningEvaluationService();
@@ -51,6 +55,157 @@ public final class AgentPlanningCoordinator {
         double urgency = npc.agentState().needs().values().stream()
                 .mapToDouble(need -> need.getScore()).max().orElse(0.0);
         NpcPlanningScheduler.request(level, npc, urgency);
+    }
+
+    /**
+     * Refreshes durable need intents and materializes their linked objectives and
+     * one-step declarative plans. It never starts an action; NpcBrain still arbitrates.
+     */
+    public void synchronizeIntentPlans() {
+        AgentState agent = npc.agentState();
+        long now = npc.level().getGameTime();
+        intentSynchronizer.synchronize(agent, now);
+
+        for (Intent intent : agent.intents().active()) {
+            Objective objective = agent.objectives().all().stream()
+                    .filter(candidate -> intent.id().equals(candidate.sourceIntentId()))
+                    .filter(candidate -> !candidate.status().isTerminal())
+                    .findFirst().orElse(null);
+            if (objective == null) {
+                objective = agent.raiseObjective(Objective.create(
+                        agent.id(), null, intent.id(),
+                        titleFor(intent), intent.desiredOutcome(), intent.reason(),
+                        horizonFor(intent), intent.motivation(), now, now + 1_200L));
+            }
+
+            boolean hasLivePlan = agent.plans().forObjective(objective.id()).stream()
+                    .anyMatch(plan -> !plan.status().isTerminal());
+            if (!hasLivePlan) {
+                Plan plan = Plan.draft(agent.id(), objective.id(),
+                        "Translate durable intent into a milestone executed through ordinary goal arbitration",
+                        java.util.List.of(PlanStep.pending("fulfil-intent",
+                                intent.desiredOutcome(), intent.reason(), Set.of())), now);
+                agent.addPlan(plan.withStatus(PlanStatus.ACTIVE, now));
+            }
+        }
+
+        for (Objective objective : agent.objectives().all()) {
+            if (objective.status().isTerminal() || objective.sourceIntentId() == null) continue;
+            Intent source = agent.intents().find(objective.sourceIntentId()).orElse(null);
+            if (source == null || !source.status().isTerminal()) continue;
+
+            for (Plan plan : agent.plans().forObjective(objective.id())) {
+                if (plan.status().isTerminal()) continue;
+                Plan updated = plan;
+                if (source.status() == IntentStatus.COMPLETED) {
+                    for (PlanStep step : updated.steps()) {
+                        if (step.status() == PlanStepStatus.PENDING
+                                || step.status() == PlanStepStatus.IN_PROGRESS) {
+                            updated = updated.updateStep(step.id(), PlanStepStatus.COMPLETED, now);
+                        }
+                    }
+                    updated = updated.withStatus(PlanStatus.COMPLETED, now);
+                } else {
+                    updated = updated.withStatus(PlanStatus.ABANDONED, now);
+                }
+                agent.plans().replace(updated);
+            }
+            ObjectiveStatus terminal = source.status() == IntentStatus.COMPLETED
+                    ? ObjectiveStatus.COMPLETED
+                    : source.status() == IntentStatus.EXPIRED ? ObjectiveStatus.EXPIRED : ObjectiveStatus.ABANDONED;
+            agent.objectives().transition(objective.id(), terminal, now);
+        }
+    }
+
+    /** Mark the plan milestone that motivated this action as in progress. */
+    public void onActionStarted(AgentAction action) {
+        NeedId need = needFor(action.type());
+        if (need == null) return;
+        AgentState agent = npc.agentState();
+        Intent intent = activeNeedIntent(agent, need);
+        if (intent == null) return;
+        Objective objective = objectiveFor(agent, intent);
+        if (objective == null) return;
+        Plan plan = agent.plans().forObjective(objective.id()).stream()
+                .filter(candidate -> !candidate.status().isTerminal())
+                .findFirst().orElse(null);
+        if (plan == null || plan.steps().isEmpty()) return;
+        Plan active = plan.status() == PlanStatus.DRAFT ? plan.withStatus(PlanStatus.ACTIVE, npc.level().getGameTime()) : plan;
+        PlanStep step = active.steps().getFirst();
+        if (step.status() == PlanStepStatus.PENDING && active.readySteps().contains(step)) {
+            agent.plans().replace(active.updateStep(step.id(), PlanStepStatus.IN_PROGRESS, npc.level().getGameTime()));
+        }
+    }
+
+    /** Feed the observed action result back into the linked plan; failed work remains retryable. */
+    public void onActionFinished(AgentAction action) {
+        NeedId need = needFor(action.type());
+        if (need == null) return;
+        AgentState agent = npc.agentState();
+        long now = npc.level().getGameTime();
+        if (action.status() == AgentAction.Status.COMPLETED) {
+            intentSynchronizer.synchronize(agent, now);
+        }
+
+        Intent intent = activeNeedIntent(agent, need);
+        if (intent == null) {
+            synchronizeIntentPlans();
+            return;
+        }
+        Objective objective = objectiveFor(agent, intent);
+        if (objective == null) return;
+        Plan plan = agent.plans().forObjective(objective.id()).stream()
+                .filter(candidate -> !candidate.status().isTerminal())
+                .findFirst().orElse(null);
+        if (plan == null || plan.steps().isEmpty()) return;
+
+        PlanStep step = plan.steps().getFirst();
+        if (step.status() == PlanStepStatus.IN_PROGRESS) {
+            agent.plans().replace(plan.updateStep(step.id(), PlanStepStatus.PENDING, now));
+        }
+        synchronizeIntentPlans();
+    }
+
+    private static Intent activeNeedIntent(AgentState agent, NeedId need) {
+        String kind = "need:" + need.value();
+        String outcome = "satisfy:" + need.value();
+        return agent.intents().active().stream()
+                .filter(intent -> intent.kind().equals(kind) && intent.desiredOutcome().equals(outcome))
+                .findFirst().orElse(null);
+    }
+
+    private static Objective objectiveFor(AgentState agent, Intent intent) {
+        return agent.objectives().all().stream()
+                .filter(objective -> intent.id().equals(objective.sourceIntentId()))
+                .filter(objective -> !objective.status().isTerminal())
+                .findFirst().orElse(null);
+    }
+
+    private static NeedId needFor(ActionType action) {
+        return switch (action) {
+            case EAT_FOOD, COLLECT_FOOD, FARM_CROPS, GATHER_BERRIES,
+                    TAKE_FOOD_FROM_CONTAINER, SEARCH_FOR_FOOD -> NeedId.HUNGER;
+            case DRINK, COLLECT_DRINK -> NeedId.THIRST;
+            case SLEEP -> NeedId.SLEEP;
+            case RESTROOM -> NeedId.POOP;
+            case DEFEND -> NeedId.SAFETY;
+            case SOCIALIZE -> NeedId.SOCIAL;
+            case EXPLORE -> NeedId.EXPLORE;
+            default -> null;
+        };
+    }
+
+    private static String titleFor(Intent intent) {
+        String need = intent.kind().startsWith("need:") ? intent.kind().substring(5) : intent.kind();
+        return "Satisfy " + need;
+    }
+
+    private static PlanningHorizon horizonFor(Intent intent) {
+        return switch (intent.kind()) {
+            case "need:hunger", "need:thirst", "need:poop", "need:safety" -> PlanningHorizon.IMMEDIATE;
+            case "need:sleep", "need:social" -> PlanningHorizon.SHORT_TERM;
+            default -> PlanningHorizon.MEDIUM_TERM;
+        };
     }
 
     /** Invoked only by NpcPlanningScheduler after its global per-tick budget admits this NPC. */
