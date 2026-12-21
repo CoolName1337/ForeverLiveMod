@@ -28,11 +28,15 @@ public final class SocialRequestService {
 
     public static SocialRequest ensureFoodRequest(NpcEntity requester, long now) {
         float hunger = requester.getNeedValue(NeedType.HUNGER);
-        long amount = hunger >= 85.0f ? 2L : 1L;
-        return ensureRequest(requester, SocialRequest.Kind.FOOD, BREAD, amount, now, "food");
+        long desired = hunger >= 85.0f ? 2L : 1L;
+        long carried = requester.resourceStore().snapshot().amountOf(BREAD);
+        long missing = Math.max(0L, desired - carried);
+        if (missing == 0L) return null;
+        return ensureRequest(requester, SocialRequest.Kind.FOOD, BREAD, missing, now, "food");
     }
 
     public static SocialRequest ensureDrinkRequest(NpcEntity requester, long now) {
+        if (requester.resourceStore().snapshot().amountOf(POTION) > 0L) return null;
         return ensureRequest(requester, SocialRequest.Kind.WATER, POTION, 1L, now, "water");
     }
 
@@ -45,8 +49,6 @@ public final class SocialRequestService {
                         && request.kind() == kind && request.status() == SocialRequest.Status.OPEN)
                 .findFirst().orElse(null);
         if (existing != null) return existing;
-        if (requester.resourceStore().snapshot().amountOf(resource) >= amount) return null;
-
         SocialRequest request = SocialRequest.resource(
                 requester.actorId(), kind, resource, amount, now, now + REQUEST_LIFETIME);
         request = saved.board().publish(request, now);
