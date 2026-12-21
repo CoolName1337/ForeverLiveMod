@@ -73,7 +73,7 @@ public final class GeminiTtsProvider implements TtsProvider {
                 byte[] audio = Base64.getDecoder().decode(inline.get("data").getAsString());
                 String mime = inline.has("mimeType") ? inline.get("mimeType").getAsString() : "audio/wav";
                 byte[] wav = mime.toLowerCase().contains("wav") ? audio : pcmToWav(audio, 24000);
-                if (wav.length < 44 || wav.length > 262144)
+                if (wav.length < 44 || wav.length > 524288)
                     throw new IllegalStateException("Gemini TTS audio exceeds the current voice packet limit");
                 if (wav[0] != 'R' || wav[1] != 'I' || wav[2] != 'F' || wav[3] != 'F'
                         || wav[8] != 'W' || wav[9] != 'A' || wav[10] != 'V' || wav[11] != 'E')
