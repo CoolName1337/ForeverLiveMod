@@ -413,6 +413,13 @@ public class Foreverlive implements ModInitializer {
                 + npc.blockPosition().getY() + "," + npc.blockPosition().getZ()
                 + "\\nOnly propose WALK_TO when the player explicitly asks you to go somewhere and gives a concrete destination. "
                 + "WALK_TO target must be x,y,z within 32 blocks. Other operation types are proposals only and will not execute.";
+        java.util.List<foreverlive.modid.domain.memory.MemoryFact> rememberedFacts = new java.util.ArrayList<>();
+        for (foreverlive.modid.npc.components.memory.MemoryCategory category
+                : foreverlive.modid.npc.components.memory.MemoryCategory.values()) {
+            rememberedFacts.addAll(npc.agentState().memory().facts(category.name()));
+        }
+        context = LlmContextAssembler.assemble(npc.actorId().toString(), text, now,
+                context, rememberedFacts, 6000);
         var turn = new LlmTurn(npc.actorId().toString(), npc.getNpcName(), player.getUUID().toString(),
                 text, context, payload.conversationId(), now);
         LLM_GATEWAY.respond(turn).whenComplete((reply, error) -> level.getServer().execute(() -> {
