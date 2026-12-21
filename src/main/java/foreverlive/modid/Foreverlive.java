@@ -397,6 +397,13 @@ public class Foreverlive implements ModInitializer {
                             "apiKeyEnvs": ["FOREVERLIVE_LLM_KEY_1", "FOREVERLIVE_LLM_KEY_2"],
                             "timeoutSeconds": 12,
                             "maxOutputTokens": 220
+                          },
+                          "stt": {
+                            "provider": "openai-compatible",
+                            "endpoint": "https://api.openai.com/v1/audio/transcriptions",
+                            "model": "whisper-1",
+                            "apiKeyEnv": "FOREVERLIVE_STT_KEY",
+                            "timeoutSeconds": 20
                           }
                         }
                         """;
