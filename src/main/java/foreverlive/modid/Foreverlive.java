@@ -178,7 +178,8 @@ public class Foreverlive implements ModInitializer {
     }
 
 	private static boolean isDeveloper(net.minecraft.server.level.ServerPlayer player) {
-        return player.getServer().getPlayerList().isOp(player.getGameProfile());
+        return player.level() instanceof net.minecraft.server.level.ServerLevel level
+                && level.getServer().getPlayerList().isOp(player.nameAndId());
     }
 
 	private static void registerWorkCommands(
@@ -198,7 +199,7 @@ public class Foreverlive implements ModInitializer {
 		dispatcher.register(Commands.literal("flwork")
                 .requires(source -> source.getEntity() == null
                         || (source.getEntity() instanceof net.minecraft.server.level.ServerPlayer player
-                        && source.getServer().getPlayerList().isOp(player.getGameProfile())))
+                        && source.getServer().getPlayerList().isOp(player.nameAndId())))
 				.then(Commands.literal("offer").then(issuer))
 				.then(Commands.literal("project").then(Commands.argument("founder", StringArgumentType.word())
 						.then(Commands.argument("resource", StringArgumentType.word())
