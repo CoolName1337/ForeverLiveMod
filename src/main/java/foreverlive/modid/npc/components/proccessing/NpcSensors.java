@@ -181,6 +181,25 @@ public class NpcSensors {
             }
         }
 
+        // Discover cultivated wheat using the same bounded perception budget as natural food.
+        for (int sample = 0; sample < 32; sample++) {
+            int x = eyePos.getX() + npc.getRandom().nextInt(SCAN_RADIUS * 2 + 1) - SCAN_RADIUS;
+            int y = eyePos.getY() + npc.getRandom().nextInt(7) - 3;
+            int z = eyePos.getZ() + npc.getRandom().nextInt(SCAN_RADIUS * 2 + 1) - SCAN_RADIUS;
+            BlockPos candidate = new BlockPos(x, y, z);
+            var state = world.getBlockState(candidate);
+            if (state.is(Blocks.FARMLAND)) {
+                npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, candidate, 12_000L, MemoryTag.FARMLAND);
+            } else if (state.is(Blocks.WHEAT)) {
+                if (state.getValue(net.minecraft.world.level.block.CropBlock.AGE) >= 7) {
+                    npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, candidate, 12_000L,
+                            MemoryTag.CROP, MemoryTag.RIPE_CROP, MemoryTag.FOOD);
+                } else {
+                    npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, candidate, 12_000L, MemoryTag.CROP);
+                }
+            }
+        }
+
         // 2. Block entities that are not represented by POI data.
         int chunkMinX = (eyePos.getX() - SCAN_RADIUS) >> 4;
         int chunkMaxX = (eyePos.getX() + SCAN_RADIUS) >> 4;

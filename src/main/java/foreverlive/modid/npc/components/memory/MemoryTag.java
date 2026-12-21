@@ -25,4 +25,7 @@ public enum MemoryTag {
 
     HEARD,
     BERRY_BUSH, // Append-only: ordinal values are persisted in memory bitmasks.
+    CROP,
+    RIPE_CROP,
+    FARMLAND,
 }

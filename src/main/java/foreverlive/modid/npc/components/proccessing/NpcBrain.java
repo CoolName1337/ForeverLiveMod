@@ -544,6 +544,11 @@ public class NpcBrain {
         }
 
         if (type == NeedType.HUNGER) {
+            AgentAction farming = new AgentAction(npc.actorId(), ActionType.FARM_CROPS, null);
+            if (npc.startAction(farming, now, "Harvest a remembered mature wheat crop and replant it when possible")) {
+                setActiveGoal(type, score, now);
+                return;
+            }
             AgentAction berries = new AgentAction(npc.actorId(), ActionType.GATHER_BERRIES, null);
             if (npc.startAction(berries, now, "Gather food from a known ripe sweet-berry bush")) {
                 setActiveGoal(type, score, now);

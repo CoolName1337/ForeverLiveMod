@@ -21,6 +21,7 @@ public record ActionType(String value) {
     public static final ActionType BUILD_SHELTER = new ActionType("action_build_shelter");
     public static final ActionType BUILD_CAMPFIRE = new ActionType("action_build_campfire");
     public static final ActionType TRANSPORT = new ActionType("action_transport");
+    public static final ActionType FARM_CROPS = new ActionType("action_farm_crops");
 
     public ActionType {
         Objects.requireNonNull(value, "value");

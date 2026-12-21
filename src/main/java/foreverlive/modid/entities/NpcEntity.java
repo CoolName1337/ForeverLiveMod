@@ -108,6 +108,8 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     private final ConstructionActionPort shelterConstructionPort = new ConstructionActionPort(this, actionDispatcher, ActionType.BUILD_SHELTER);
     private final ConstructionActionPort campfireConstructionPort = new ConstructionActionPort(this, actionDispatcher, ActionType.BUILD_CAMPFIRE);
     private final TransportActionPort transportActionPort = new TransportActionPort(this, actionDispatcher);
+    private final foreverlive.modid.npc.actions.FarmCropsActionPort farmCropsActionPort =
+            new foreverlive.modid.npc.actions.FarmCropsActionPort(this, actionDispatcher);
     private AgentAction activeRuntimeAction;
     {
         actionDispatcher.register(ActionType.WOODCUT, woodcuttingActionPort);
@@ -127,6 +129,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         actionDispatcher.register(ActionType.BUILD_SHELTER, shelterConstructionPort);
         actionDispatcher.register(ActionType.BUILD_CAMPFIRE, campfireConstructionPort);
         actionDispatcher.register(ActionType.TRANSPORT, transportActionPort);
+        actionDispatcher.register(ActionType.FARM_CROPS, farmCropsActionPort);
     }
     private boolean observabilityRegistered;
     private boolean deathReported;
