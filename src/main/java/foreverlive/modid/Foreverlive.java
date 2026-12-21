@@ -417,7 +417,7 @@ public class Foreverlive implements ModInitializer {
             if (!Files.exists(PROVIDER_CONFIG_PATH)) {
                 String example = """
                         {
-                          "enabled": false,
+                          "enabled": true,
                           "googleApiKey": "",
                           "llm": {
                             "provider": "gemini",
@@ -434,10 +434,10 @@ public class Foreverlive implements ModInitializer {
                             "timeoutSeconds": 30
                           },
                           "tts": {
-                            "provider": "edge",
-                            "voice": "ru-RU-DmitryNeural",
-                            "pythonExecutable": "py",
-                            "ffmpegExecutable": "ffmpeg",
+                            "provider": "gemini",
+                            "model": "gemini-3.8-flash-tts",
+                            "voice": "Kore",
+                            "apiKey": "",
                             "timeoutSeconds": 35
                           }
                         }
