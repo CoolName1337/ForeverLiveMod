@@ -36,6 +36,18 @@ class SocialRequestBoardTest {
     }
 
     @Test
+    void openRequestCanBeReducedToTheRemainingNeed() {
+        SocialRequest request = SocialRequest.food(ActorId.random(),
+                new ResourceId("minecraft:bread"), 2L, 10L, 100L);
+
+        SocialRequest reduced = request.withAmount(1L);
+        assertEquals(request.id(), reduced.id());
+        assertEquals(1L, reduced.amount());
+        assertThrows(IllegalStateException.class,
+                () -> request.accept(ActorId.random(), 20L).withAmount(1L));
+    }
+
+    @Test
     void foodAndWaterRequestsAreIndependentKinds() {
         ActorId author = ActorId.random();
         SocialRequestBoard board = new SocialRequestBoard();
