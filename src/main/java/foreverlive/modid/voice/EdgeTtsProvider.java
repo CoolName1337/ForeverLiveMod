@@ -63,7 +63,7 @@ public final class EdgeTtsProvider implements TtsProvider {
     }
 
     private void run(List<String> command) throws IOException, InterruptedException {
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        Process process = new ProcessBuilder(command).redirectErrorStream(true)\n                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         boolean finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
         if (!finished) {
             process.destroyForcibly();
