@@ -435,7 +435,7 @@ public class Foreverlive implements ModInitializer {
                           "tts": {
                             "provider": "edge",
                             "voice": "ru-RU-DmitryNeural",
-                            "pythonExecutable": "python",
+                            "pythonExecutable": "py",
                             "ffmpegExecutable": "ffmpeg",
                             "timeoutSeconds": 35
                           }
