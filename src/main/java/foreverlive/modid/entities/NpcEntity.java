@@ -169,7 +169,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
 
     @Override
     public boolean start(AgentAction action, long now, String reason) {
-        return actionRuntime.start(action, now, reason);
+        return startAction(action, now, reason);
     }
 
     public boolean isIdleActionRunning() {
