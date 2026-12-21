@@ -52,10 +52,11 @@ public final class SocialRequestService {
         long stock = listener.resourceStore().snapshot().amountOf(request.resourceId());
         float trust = relation(level, listener, requester, RelationshipType.TRUST);
         float affection = relation(level, listener, requester, RelationshipType.AFFECTION);
+        float familiarity = relation(level, listener, requester, RelationshipType.FAMILIARITY);
         float kinship = relation(level, listener, requester, RelationshipType.KINSHIP);
         boolean requesterNeedsHelp = requester.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.HUNGER) >= 65.0f;
         boolean willing = requesterNeedsHelp && stock - request.amount() >= FOOD_RESERVE
-                && (kinship > 0.0f || trust + affection >= 20.0f);
+                && (kinship > 0.0f || (familiarity > 0.0f && trust + affection >= 4.0f));
 
         if (!willing) {
             saved.board().update(request.decline(listener.actorId(), now));
@@ -80,7 +81,7 @@ public final class SocialRequestService {
             if (!listener.resourceStore().tryStore(goods)) {
                 throw new IllegalStateException("Could not roll back bread after recipient inventory rejected delivery");
             }
-            saved.board().update(accepted.decline(listener.actorId(), now));
+            saved.board().update(accepted.failDelivery(now));
             saved.markChanged();
             ServerSimulationObservability.get(level).eventJournal().append(now, listener.actorId(),
                     SimulationEventType.SOCIAL_REQUEST, "Food delivery failed",
