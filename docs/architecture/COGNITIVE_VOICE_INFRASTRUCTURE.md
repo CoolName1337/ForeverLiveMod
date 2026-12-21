@@ -65,6 +65,20 @@ Store short, category-tagged responses that were explicitly approved or verified
 - Prefer server-side provider credentials; client sends audio/transcript only to the game server.
 - Validate packet ownership, NPC distance, world/dimension and rate limits.
 
-## Current implementation slice
+## Implemented in the current branch
 
-The initial Java layer provides an asynchronous OpenAI-compatible text adapter, bounded DTOs, key cooldown rotation and a small fallback cache. It is not yet the full voice product: Minecraft microphone capture, server audio transport, STT/TTS adapters, streaming chunk synchronization, domain action validation, durable RAG indexing and in-game settings UI remain follow-up slices.
+- Asynchronous OpenAI-compatible text requests with server-side environment-variable credentials and a rotating cooldown pool.
+- Actor-scoped retrieval from the NPC's existing domain memory. The context assembler filters expired facts, ranks a small query-relevant slice and applies a hard character budget while preserving the mandatory live snapshot.
+- RAG recency uses Minecraft game ticks (72,000 ticks per in-game hour), not wall-clock seconds.
+- Fallback responses are no longer learned automatically from arbitrary model output. Trusted game/system code must explicitly call `rememberVerified`.
+- The response contract carries speech plus a bounded list of proposed operations. The server validates proposals; only the existing `WALK_TO` adapter currently mutates gameplay.
+
+## Still not implemented
+
+- Client push-to-talk microphone capture, audio packets, STT and TTS runtime adapters, audio playback and sentence/chunk synchronization.
+- Token-streamed LLM generation and first-audio latency instrumentation.
+- Durable episodic dialogue history with player/NPC turn provenance. The current retrieval layer reads the NPC's existing domain memory; it does not yet persist dialogue turns.
+- Executable quest lifecycle, relationship mutations and behavior changes from model proposals. They remain proposals, not gameplay.
+- Provider-specific capability negotiation, model-tokenizer-based token accounting and an in-game provider/settings screen.
+
+The 500–1,500 input-token target and sub-second first-audio target remain optimization goals, not measured guarantees. The existing text slice must not be described as a completed voice pipeline.
