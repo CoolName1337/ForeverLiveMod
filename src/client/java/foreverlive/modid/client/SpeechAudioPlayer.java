@@ -53,6 +53,7 @@ final class SpeechAudioPlayer {
                         Thread.sleep(30);
                         continue;
                     }
+                    if (!packet.text().isBlank()) showText(packet);
                     if (packet.wavAudio().length > 0) play(packet.wavAudio());
                     expected++;
                     if (packet.last()) break;
@@ -66,6 +67,17 @@ final class SpeechAudioPlayer {
                 closed = true;
                 ACTIVE.remove(key, this);
             }
+        }
+        void showText(NpcSpeechAudioPayload packet) {
+            Minecraft.getInstance().execute(() -> {
+                var client = Minecraft.getInstance();
+                if (client.player == null || client.level == null) return;
+                var entity = client.level.getEntity(packet.entityId());
+                String speaker = entity instanceof foreverlive.modid.entities.NpcEntity npc
+                        ? npc.getNpcName() : "NPC";
+                client.player.displayClientMessage(
+                        net.minecraft.network.chat.Component.literal("<" + speaker + "> " + packet.text()), false);
+            });
         }
         void play(byte[] wav) throws Exception {
             try (AudioInputStream stream = AudioSystem.getAudioInputStream(new ByteArrayInputStream(wav))) {
