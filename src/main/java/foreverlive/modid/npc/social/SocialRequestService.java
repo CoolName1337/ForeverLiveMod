@@ -2,41 +2,59 @@ package foreverlive.modid.npc.social;
 
 import foreverlive.modid.domain.economy.resource.ResourceBundle;
 import foreverlive.modid.domain.economy.resource.ResourceId;
+import foreverlive.modid.domain.observability.SimulationEventType;
 import foreverlive.modid.domain.social.RelationshipType;
 import foreverlive.modid.domain.social.SocialRelation;
 import foreverlive.modid.domain.social.SocialRequest;
-import foreverlive.modid.domain.observability.SimulationEventType;
-import foreverlive.modid.npc.observability.ServerSimulationObservability;
 import foreverlive.modid.entities.NpcEntity;
+import foreverlive.modid.npc.components.proccessing.NeedType;
+import foreverlive.modid.npc.observability.ServerSimulationObservability;
 import net.minecraft.server.level.ServerLevel;
 
-/** Social request policy at the encounter boundary; no NPC can inspect requests without meeting their author. */
+/**
+ * Social-request policy at the encounter boundary. The world registry is not
+ * globally visible: requests are disclosed only through completed in-person
+ * conversations, and fulfilment always transfers real inventory resources.
+ */
 public final class SocialRequestService {
     private static final ResourceId BREAD = new ResourceId("minecraft:bread");
+    private static final ResourceId POTION = new ResourceId("minecraft:potion");
     private static final long FOOD_RESERVE = 8L;
+    private static final long WATER_RESERVE = 2L;
+    private static final long REQUEST_LIFETIME = 6_000L;
+    private static final float HELP_THRESHOLD = 65.0f;
 
     private SocialRequestService() { }
 
     public static SocialRequest ensureFoodRequest(NpcEntity requester, long now) {
+        float hunger = requester.getNeedValue(NeedType.HUNGER);
+        long amount = hunger >= 85.0f ? 2L : 1L;
+        return ensureRequest(requester, SocialRequest.Kind.FOOD, BREAD, amount, now, "food");
+    }
+
+    public static SocialRequest ensureDrinkRequest(NpcEntity requester, long now) {
+        return ensureRequest(requester, SocialRequest.Kind.WATER, POTION, 1L, now, "water");
+    }
+
+    private static SocialRequest ensureRequest(NpcEntity requester, SocialRequest.Kind kind,
+                                               ResourceId resource, long amount, long now, String label) {
         if (!(requester.level() instanceof ServerLevel level)) return null;
         var saved = SocialRequestSavedData.get(level.getServer());
         var existing = saved.board().all().stream()
                 .filter(request -> request.authorId().equals(requester.actorId())
-                        && request.kind() == SocialRequest.Kind.FOOD
-                        && request.status() == SocialRequest.Status.OPEN)
+                        && request.kind() == kind && request.status() == SocialRequest.Status.OPEN)
                 .findFirst().orElse(null);
         if (existing != null) return existing;
+        if (requester.resourceStore().snapshot().amountOf(resource) >= amount) return null;
 
-        long carriedBread = requester.resourceStore().snapshot().amountOf(BREAD);
-        if (carriedBread > 0L) return null;
-        float hunger = requester.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.HUNGER);
-        long amount = hunger >= 85.0f ? 2L : 1L;
-        SocialRequest request = saved.board().publish(
-                SocialRequest.food(requester.actorId(), BREAD, amount, now, now + 6_000L), now);
+        SocialRequest request = SocialRequest.resource(
+                requester.actorId(), kind, resource, amount, now, now + REQUEST_LIFETIME);
+        request = saved.board().publish(request, now);
         saved.markChanged();
         ServerSimulationObservability.get(level).eventJournal().append(now, requester.actorId(),
-                SimulationEventType.SOCIAL_REQUEST, "Food request published",
-                "Asked known acquaintances for " + amount + " bread; the request is disclosed only through completed face-to-face conversations");
+                SimulationEventType.SOCIAL_REQUEST, label + " request published",
+                "Asked known acquaintances for " + amount + " " + resource.value()
+                        + "; the request is disclosed only through completed face-to-face conversations");
         return request;
     }
 
@@ -60,6 +78,17 @@ public final class SocialRequestService {
     }
 
     public static boolean resolveFoodRequest(ServerLevel level, NpcEntity requester, NpcEntity listener) {
+        return resolveRequest(level, requester, listener, SocialRequest.Kind.FOOD,
+                NeedType.HUNGER, FOOD_RESERVE, "food");
+    }
+
+    public static boolean resolveDrinkRequest(ServerLevel level, NpcEntity requester, NpcEntity listener) {
+        return resolveRequest(level, requester, listener, SocialRequest.Kind.WATER,
+                NeedType.THIRST, WATER_RESERVE, "water");
+    }
+
+    private static boolean resolveRequest(ServerLevel level, NpcEntity requester, NpcEntity listener,
+                                          SocialRequest.Kind kind, NeedType need, long reserve, String label) {
         if (requester == null || listener == null || requester == listener
                 || !requester.isAlive() || !listener.isAlive()
                 || requester.distanceToSqr(listener) > 16.0
@@ -67,27 +96,26 @@ public final class SocialRequestService {
 
         var saved = SocialRequestSavedData.get(level.getServer());
         long now = level.getGameTime();
-        var request = saved.board().openBetween(requester.actorId(), listener.actorId(), now)
-                .stream().filter(candidate -> candidate.kind() == SocialRequest.Kind.FOOD
-                        && saved.board().isKnownBy(candidate.id(), listener.actorId()))
+        var request = saved.board().openBetween(requester.actorId(), listener.actorId(), now).stream()
+                .filter(candidate -> candidate.kind() == kind)
                 .findFirst().orElse(null);
         if (request == null) return false;
 
-        long stock = listener.resourceStore().snapshot().amountOf(request.resourceId());
+        long donorStock = listener.resourceStore().snapshot().amountOf(request.resourceId());
         long requesterStock = requester.resourceStore().snapshot().amountOf(request.resourceId());
         float trust = relation(level, listener, requester, RelationshipType.TRUST);
         float affection = relation(level, listener, requester, RelationshipType.AFFECTION);
         float familiarity = relation(level, listener, requester, RelationshipType.FAMILIARITY);
         float kinship = relation(level, listener, requester, RelationshipType.KINSHIP);
-        boolean requesterNeedsHelp = requester.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.HUNGER) >= 65.0f;
+        boolean requesterNeedsHelp = requester.getNeedValue(need) >= HELP_THRESHOLD;
         boolean willing = requesterNeedsHelp && requesterStock < request.amount()
-                && stock - request.amount() >= FOOD_RESERVE
+                && donorStock - request.amount() >= reserve
                 && (kinship > 0.0f || (familiarity > 0.0f && trust + affection >= 4.0f));
 
         if (!willing) {
             ServerSimulationObservability.get(level).eventJournal().append(now, listener.actorId(),
-                    SimulationEventType.SOCIAL_REQUEST, "Food request declined",
-                    "Declined " + requester.getNpcName() + "'s request; reserve or relationship threshold was not met. The request remains available to other acquaintances.");
+                    SimulationEventType.SOCIAL_REQUEST, label + " request declined",
+                    "Declined " + requester.getNpcName() + "'s request; need, reserve or relationship threshold was not met. It remains available to other acquaintances.");
             return false;
         }
 
@@ -103,13 +131,13 @@ public final class SocialRequestService {
         }
         if (!requester.resourceStore().tryStore(goods)) {
             if (!listener.resourceStore().tryStore(goods)) {
-                throw new IllegalStateException("Could not roll back bread after recipient inventory rejected delivery");
+                throw new IllegalStateException("Could not roll back donated resources after recipient inventory rejected delivery");
             }
             saved.board().update(accepted.reopenAfterFailedDelivery(now));
             saved.markChanged();
             ServerSimulationObservability.get(level).eventJournal().append(now, listener.actorId(),
-                    SimulationEventType.SOCIAL_REQUEST, "Food delivery failed",
-                    "Recipient inventory had no capacity; donor's bread was restored");
+                    SimulationEventType.SOCIAL_REQUEST, label + " delivery failed",
+                    "Recipient inventory had no capacity; donor resources were restored");
             return false;
         }
 
@@ -117,8 +145,9 @@ public final class SocialRequestService {
         saved.markChanged();
         ServerSocialInteractionAdapter.recordHelp(level, requester, listener);
         ServerSimulationObservability.get(level).eventJournal().append(now, listener.actorId(),
-                SimulationEventType.SOCIAL_REQUEST, "Food request fulfilled",
-                "Delivered " + request.amount() + " bread to " + requester.getNpcName() + " during a face-to-face conversation");
+                SimulationEventType.SOCIAL_REQUEST, label + " request fulfilled",
+                "Delivered " + request.amount() + " " + request.resourceId().value()
+                        + " to " + requester.getNpcName() + " during a face-to-face conversation");
         return true;
     }
 
