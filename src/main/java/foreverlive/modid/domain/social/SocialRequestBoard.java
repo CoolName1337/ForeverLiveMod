@@ -11,6 +11,9 @@ import java.util.Optional;
 /** World-owned request registry; existence here does not imply that any NPC knows about a request. */
 public final class SocialRequestBoard {
     private static final int MAX_REQUESTS = 2_048;
+    private static final int MAX_KNOWERS_PER_REQUEST = 64;
+    private static final int MAX_KNOWLEDGE_ENTRIES = 8_192;
+    private int knowledgeCount;
     private final LinkedHashMap<String, SocialRequest> requests = new LinkedHashMap<>();
     private final LinkedHashMap<String, java.util.LinkedHashSet<ActorId>> knownBy = new LinkedHashMap<>();
 
@@ -50,7 +53,11 @@ public final class SocialRequestBoard {
         if (request == null || !request.isOpenAt(now) || listener.equals(request.authorId())) return false;
         var known = knownBy.computeIfAbsent(requestId, ignored -> new java.util.LinkedHashSet<>());
         if (!source.equals(request.authorId()) && !known.contains(source)) return false;
-        return known.add(listener);
+        if (known.contains(listener)) return false;
+        if (known.size() >= MAX_KNOWERS_PER_REQUEST || knowledgeCount >= MAX_KNOWLEDGE_ENTRIES) return false;
+        known.add(listener);
+        knowledgeCount++;
+        return true;
     }
 
     public boolean isKnownBy(String requestId, ActorId actor) {
@@ -59,20 +66,26 @@ public final class SocialRequestBoard {
 
     public List<Knowledge> knowledgeSnapshot() {
         List<Knowledge> snapshot = new ArrayList<>();
-        knownBy.forEach((requestId, actors) -> actors.forEach(actor -> snapshot.add(new Knowledge(requestId, actor))));
+        knownBy.forEach((requestId, actors) -> actors.forEach(actor -> {
+            if (snapshot.size() < MAX_KNOWLEDGE_ENTRIES) snapshot.add(new Knowledge(requestId, actor));
+        }));
         return List.copyOf(snapshot);
     }
 
     public void restoreKnowledge(List<Knowledge> snapshot) {
         knownBy.clear();
+        knowledgeCount = 0;
         if (snapshot != null) for (Knowledge knowledge : snapshot) {
-            if (knowledge != null && requests.containsKey(knowledge.requestId())) {
-                knownBy.computeIfAbsent(knowledge.requestId(), ignored -> new java.util.LinkedHashSet<>())
-                        .add(knowledge.actorId());
+            if (knowledge != null && requests.containsKey(knowledge.requestId())
+                    && knowledgeCount < MAX_KNOWLEDGE_ENTRIES) {
+                var actors = knownBy.computeIfAbsent(knowledge.requestId(), ignored -> new java.util.LinkedHashSet<>());
+                if (actors.size() < MAX_KNOWERS_PER_REQUEST && actors.add(knowledge.actorId())) knowledgeCount++;
             }
         }
-        requests.values().forEach(request ->
-                knownBy.computeIfAbsent(request.id(), ignored -> new java.util.LinkedHashSet<>()).add(request.authorId()));
+        requests.values().forEach(request -> {
+            var actors = knownBy.computeIfAbsent(request.id(), ignored -> new java.util.LinkedHashSet<>());
+            if (actors.add(request.authorId()) && knowledgeCount < MAX_KNOWLEDGE_ENTRIES) knowledgeCount++;
+        });
     }
 
     public record Knowledge(String requestId, ActorId actorId) {
@@ -102,13 +115,15 @@ public final class SocialRequestBoard {
     public void restore(List<SocialRequest> snapshot) {
         requests.clear();
         knownBy.clear();
+        knowledgeCount = 0;
         if (snapshot == null) return;
         snapshot.stream().filter(Objects::nonNull)
                 .sorted(java.util.Comparator.comparingLong(SocialRequest::createdAt))
                 .skip(Math.max(0, snapshot.size() - MAX_REQUESTS))
                 .forEach(request -> {
                     requests.put(request.id(), request);
-                    knownBy.computeIfAbsent(request.id(), ignored -> new java.util.LinkedHashSet<>()).add(request.authorId());
+                    var actors = knownBy.computeIfAbsent(request.id(), ignored -> new java.util.LinkedHashSet<>());
+                    if (actors.add(request.authorId()) && knowledgeCount < MAX_KNOWLEDGE_ENTRIES) knowledgeCount++;
                 });
     }
 
@@ -116,7 +131,10 @@ public final class SocialRequestBoard {
         requests.entrySet().removeIf(entry -> {
             boolean remove = entry.getValue().status() != SocialRequest.Status.OPEN
                     && entry.getValue().status() != SocialRequest.Status.ACCEPTED;
-            if (remove) knownBy.remove(entry.getKey());
+            if (remove) {
+                var removed = knownBy.remove(entry.getKey());
+                if (removed != null) knowledgeCount -= removed.size();
+            }
             return remove;
         });
     }
