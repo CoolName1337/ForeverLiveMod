@@ -1,0 +1,66 @@
+package foreverlive.modid.domain.social;
+
+import foreverlive.modid.domain.economy.resource.ResourceId;
+import foreverlive.modid.domain.shared.ActorId;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SocialRequestBoardTest {
+    @Test
+    void requestIsOnlyReturnedWhenItsAuthorMeetsTheListener() {
+        SocialRequestBoard board = new SocialRequestBoard();
+        ActorId author = ActorId.random();
+        ActorId listener = ActorId.random();
+        ActorId stranger = ActorId.random();
+        SocialRequest request = SocialRequest.food(author, new ResourceId("minecraft:bread"), 10L, 100L);
+        board.publish(request, 10L);
+
+        assertEquals(1, board.openBetween(author, listener, 20L).size());
+        assertTrue(board.openBetween(author, stranger, 20L).contains(request));
+        assertTrue(board.openBetween(listener, author, 20L).isEmpty());
+    }
+
+    @Test
+    void duplicateOpenRequestsFromOneAuthorAreDeduplicated() {
+        SocialRequestBoard board = new SocialRequestBoard();
+        ActorId author = ActorId.random();
+        SocialRequest first = SocialRequest.food(author, new ResourceId("minecraft:bread"), 10L, 100L);
+        SocialRequest second = SocialRequest.food(author, new ResourceId("minecraft:bread"), 20L, 110L);
+
+        board.publish(first, 10L);
+        assertEquals(first, board.publish(second, 20L));
+        assertEquals(1, board.all().size());
+    }
+
+    @Test
+    void requestLifecycleRequiresAcceptanceBeforeDelivery() {
+        ActorId author = ActorId.random();
+        ActorId helper = ActorId.random();
+        SocialRequest request = SocialRequest.food(author, new ResourceId("minecraft:bread"), 10L, 100L);
+
+        assertThrows(IllegalStateException.class, () -> request.deliver(20L));
+        SocialRequest accepted = request.accept(helper, 20L);
+        assertEquals(SocialRequest.Status.ACCEPTED, accepted.status());
+        assertEquals(SocialRequest.Status.DELIVERED, accepted.deliver(21L).status());
+        assertEquals(SocialRequest.Status.DECLINED, accepted.failDelivery(21L).status());
+    }
+
+    @Test
+    void requestsExpireAndCannotBeAcceptedAfterExpiry() {
+        SocialRequest request = SocialRequest.food(ActorId.random(),
+                new ResourceId("minecraft:bread"), 10L, 20L);
+        assertEquals(SocialRequest.Status.EXPIRED, request.expire(20L).status());
+        assertThrows(IllegalStateException.class, () -> request.accept(ActorId.random(), 20L));
+    }
+
+    @Test
+    void boardRestoresBoundedRequestSnapshot() {
+        SocialRequestBoard original = new SocialRequestBoard();
+        original.publish(SocialRequest.food(ActorId.random(),
+                new ResourceId("minecraft:bread"), 10L, 100L), 10L);
+        SocialRequestBoard restored = new SocialRequestBoard();
+        restored.restore(original.all());
+        assertEquals(original.all(), restored.all());
+    }
+}
