@@ -21,6 +21,9 @@ import foreverlive.modid.S2C.NpcVoiceRequestPayload;
 import foreverlive.modid.voice.SttProvider;
 import foreverlive.modid.voice.OpenAiCompatibleSttProvider;
 import foreverlive.modid.voice.PcmWav;
+import foreverlive.modid.voice.TtsProvider;
+import foreverlive.modid.voice.OpenAiCompatibleTtsProvider;
+import foreverlive.modid.S2C.NpcSpeechAudioPayload;
 import foreverlive.modid.entities.NpcEntity;
 import foreverlive.modid.npc.components.memory.MemoryTag;
 import net.fabricmc.api.ModInitializer;
@@ -49,6 +52,7 @@ public class Foreverlive implements ModInitializer {
     private static final Path PROVIDER_CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("foreverlive/providers.json");
     public static LlmGateway LLM_GATEWAY;
     public static SttProvider STT_PROVIDER;
+    public static TtsProvider TTS_PROVIDER;
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
 	public void loadConfig() {
@@ -84,6 +88,7 @@ public class Foreverlive implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(NpcDialogueRequestPayload.ID, NpcDialogueRequestPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(NpcVoiceRequestPayload.ID, NpcVoiceRequestPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(NpcDialogueResponsePayload.ID, NpcDialogueResponsePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(NpcSpeechAudioPayload.ID, NpcSpeechAudioPayload.CODEC);
         loadLlmConfig();
 		ServerPlayNetworking.registerGlobalReceiver(NpcDialogueRequestPayload.ID, (payload, context) ->
                 context.server().execute(() -> handleNpcDialogue(context.player(), payload)));
@@ -453,6 +458,26 @@ public class Foreverlive implements ModInitializer {
                     LOGGER.warn("STT is disabled: unsupported provider or missing endpoint");
                 }
             }
+            TTS_PROVIDER = null;
+            if (enabled && root.has("tts") && root.get("tts").isJsonObject()) {
+                JsonObject tts = root.getAsJsonObject("tts");
+                String ttsProvider = jsonString(tts, "provider", "openai-compatible");
+                String ttsEndpoint = jsonString(tts, "endpoint", "");
+                String ttsModel = jsonString(tts, "model", "tts-1");
+                String ttsVoice = jsonString(tts, "voice", "alloy");
+                String keyEnv = jsonString(tts, "apiKeyEnv", "");
+                String ttsKey = keyEnv.isBlank() ? "" : java.util.Optional.ofNullable(System.getenv(keyEnv)).orElse("");
+                int ttsTimeout = Math.max(2, Math.min(60,
+                        tts.has("timeoutSeconds") ? tts.get("timeoutSeconds").getAsInt() : 25));
+                if (!ttsEndpoint.isBlank() && (ttsProvider.equalsIgnoreCase("openai-compatible")
+                        || ttsProvider.equalsIgnoreCase("openai"))) {
+                    TTS_PROVIDER = new OpenAiCompatibleTtsProvider(java.net.URI.create(ttsEndpoint),
+                            ttsModel, ttsVoice, ttsKey, java.time.Duration.ofSeconds(ttsTimeout));
+                    LOGGER.info("ForeverLive TTS provider {} ({}) configured", ttsProvider, ttsModel);
+                } else {
+                    LOGGER.warn("TTS is disabled: unsupported provider or missing endpoint");
+                }
+            }
             LOGGER.info("ForeverLive dialogue provider {} ({}) enabled={}", provider, model, enabled);
         } catch (Exception exception) {
             LLM_GATEWAY = null;
@@ -505,48 +530,70 @@ public class Foreverlive implements ModInitializer {
                 context, rememberedFacts, 6000);
         var turn = new LlmTurn(npc.actorId().toString(), npc.getNpcName(), player.getUUID().toString(),
                 text, context, payload.conversationId(), now);
-        LLM_GATEWAY.respond(turn).whenComplete((reply, error) -> level.getServer().execute(() -> {
-            if (!npc.isAlive() || player.isRemoved() || player.level() != level) return;
-            String speech;
-            String insight = "";
-            boolean success = error == null && reply != null;
-            if (!success) {
-                speech = "Я сейчас не могу ответить. Попробуй позже.";
-                insight = error == null ? "Empty provider response" : error.getClass().getSimpleName();
-            } else {
-                speech = reply.speech().isBlank() ? "Я пока не знаю, что ответить." : reply.speech();
-                insight = reply.developerInsight();
-                try {
-                    var operations = LlmOperationValidator.validate(reply.operations());
-                    for (var operation : operations) {
-                        if (operation.kind() == ValidatedNpcOperation.Kind.WALK_TO) {
+        final Object audioLock = new Object();
+        final java.util.concurrent.atomic.AtomicInteger sequence = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.CompletableFuture<Void>[] audioChain = new java.util.concurrent.CompletableFuture[]{
+                java.util.concurrent.CompletableFuture.completedFuture(null)};
+        java.util.function.Consumer<String> onSentence = sentence -> {
+            if (sentence == null || sentence.isBlank()) return;
+            level.getServer().execute(() -> {
+                if (!npc.isAlive() || player.isRemoved() || player.level() != level) return;
+                npc.speak(sentence, 100);
+                player.sendSystemMessage(net.minecraft.network.chat.Component.literal("<" + npc.getNpcName() + "> " + sentence));
+            });
+            if (TTS_PROVIDER == null) return;
+            synchronized (audioLock) {
+                int chunkSequence = sequence.getAndIncrement();
+                audioChain[0] = audioChain[0].thenCompose(ignored -> TTS_PROVIDER.synthesize(sentence)
+                        .thenAccept(wav -> level.getServer().execute(() -> {
+                            if (!player.isRemoved() && player.level() == level) {
+                                ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
+                                        payload.entityId(), payload.conversationId(), chunkSequence, false, wav));
+                            }
+                        })).exceptionally(ttsError -> {
+                            LOGGER.warn("TTS chunk {} failed: {}", chunkSequence, ttsError.getClass().getSimpleName());
+                            return null;
+                        }));
+            }
+        };
+        LLM_GATEWAY.stream(turn, onSentence).whenComplete((reply, error) -> {
+            if (reply != null) {
+                level.getServer().execute(() -> {
+                    if (!npc.isAlive() || player.isRemoved() || player.level() != level) return;
+                    try {
+                        var operations = LlmOperationValidator.validate(reply.operations());
+                        for (var operation : operations) {
+                            if (operation.kind() != ValidatedNpcOperation.Kind.WALK_TO) continue;
                             String[] xyz = operation.target().split(",");
-                            if (xyz.length != 3) { insight += " WALK_TO rejected: expected x,y,z."; continue; }
+                            if (xyz.length != 3) continue;
                             int x = Integer.parseInt(xyz[0].trim());
                             int y = Integer.parseInt(xyz[1].trim());
                             int z = Integer.parseInt(xyz[2].trim());
                             var destination = new net.minecraft.core.BlockPos(x, y, z);
-                            if (npc.blockPosition().distSqr(destination) > 1024.0
-                                    || !level.isInWorldBounds(destination)
-                                    || !level.getWorldBorder().isWithinBounds(destination)) {
-                                insight += " WALK_TO rejected: destination outside safe range.";
-                                continue;
-                            }
-                            boolean started = npc.getNavigation().moveTo(x + 0.5, y, z + 0.5, 1.0);
-                            if (started) speech += " Я направляюсь туда.";
-                            else insight += " WALK_TO could not start navigation.";
-                        } else if (operation.kind() != ValidatedNpcOperation.Kind.NONE) {
-                            insight += " " + operation.kind() + " is validated but not yet executable.";
+                            if (npc.blockPosition().distSqr(destination) <= 1024.0
+                                    && level.isInWorldBounds(destination)
+                                    && level.getWorldBorder().isWithinBounds(destination))
+                                npc.getNavigation().moveTo(x + 0.5, y, z + 0.5, 1.0);
                         }
+                    } catch (RuntimeException invalid) {
+                        LOGGER.warn("Rejected streamed NPC operations: {}", invalid.getClass().getSimpleName());
                     }
-                } catch (RuntimeException invalid) {
-                    insight += " Operation rejected: " + invalid.getMessage();
+                });
+            } else if (error != null) {
+                level.getServer().execute(() -> player.sendSystemMessage(
+                        net.minecraft.network.chat.Component.literal("NPC не смог сформировать ответ.")));
+            }
+            if (TTS_PROVIDER != null) {
+                synchronized (audioLock) {
+                    audioChain[0] = audioChain[0].thenRun(() -> level.getServer().execute(() -> {
+                        if (!player.isRemoved() && player.level() == level) {
+                            ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
+                                    payload.entityId(), payload.conversationId(), sequence.get(), true, new byte[0]));
+                        }
+                    }));
                 }
             }
-            npc.speak(speech, 100);
-            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("<" + npc.getNpcName() + "> " + speech));
-
-        }));
+        });
     }
 
 }
