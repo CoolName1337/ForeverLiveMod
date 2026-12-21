@@ -98,7 +98,7 @@ public final class SocialRequestService {
             if (!listener.resourceStore().tryStore(goods)) {
                 throw new IllegalStateException("Could not roll back bread after recipient inventory rejected delivery");
             }
-            saved.board().update(accepted.failDelivery(now));
+            saved.board().update(accepted.reopenAfterFailedDelivery(now));
             saved.markChanged();
             ServerSimulationObservability.get(level).eventJournal().append(now, listener.actorId(),
                     SimulationEventType.SOCIAL_REQUEST, "Food delivery failed",
