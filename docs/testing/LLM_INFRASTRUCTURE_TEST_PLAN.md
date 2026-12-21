@@ -23,3 +23,14 @@
 - Verify transcript is routed into the same NPC dialogue flow as /fltalk.
 - TTS chunk ordering, sentence IDs, interruption/barge-in and text/audio synchronization remain future tests.
 - Measure p50/p95 for mic release→transcript, transcript→first LLM token, first token→first TTS chunk and mic release→first audio.
+
+
+## Streaming LLM → TTS
+- Use an OpenAI-compatible endpoint that supports Chat Completions SSE and JSON-object mode; verify the response contains `data:` delta events and a final `[DONE]`.
+- Verify JSON-escaped quotes, backslashes and newline characters in the streamed `speech` field do not produce duplicated or malformed sentence text.
+- Verify no TTS request starts before a complete sentence boundary; verify the first sentence is synthesized before the LLM stream finishes when the provider emits multiple sentences.
+- Verify TTS calls remain ordered even if the provider responds at different speeds; client audio sequence numbers must play in order.
+- Verify TTS 4xx/5xx, timeout, malformed/oversized WAV and empty audio skip only the failed chunk and do not block later chunks.
+- Verify the terminal packet closes playback and a new conversation ID creates a new playback queue.
+- Test the client audio device on the target runtime; Java Sound device availability can differ by operating system and packaged runtime.
+- Measure microphone release→STT transcript, transcript→first LLM token, first token→first complete sentence, sentence→first TTS WAV and microphone release→first audible audio. Record p50/p95; do not claim sub-second first audio without measurements.
