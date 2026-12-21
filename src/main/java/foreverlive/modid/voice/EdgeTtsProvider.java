@@ -63,16 +63,14 @@ public final class EdgeTtsProvider implements TtsProvider {
     }
 
     private void run(List<String> command) throws IOException, InterruptedException {
-        Process process = new ProcessBuilder(command).redirectErrorStream(true)\n                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        Process process = new ProcessBuilder(command).redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         boolean finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
         if (!finished) {
             process.destroyForcibly();
             throw new IOException("External TTS process timed out");
         }
-        if (process.exitValue() != 0) {
-            String details = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-            throw new IOException("External TTS process exited " + process.exitValue() + ": "
-                    + details.substring(0, Math.min(details.length(), 1000)));
-        }
+        if (process.exitValue() != 0)
+            throw new IOException("External TTS process exited with code " + process.exitValue());
     }
 }
