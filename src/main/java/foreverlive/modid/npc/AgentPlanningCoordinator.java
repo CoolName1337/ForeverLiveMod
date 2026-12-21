@@ -13,6 +13,7 @@ import foreverlive.modid.entities.NpcEntity;
 import net.minecraft.server.level.ServerLevel;
 
 import java.util.LinkedHashMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -39,6 +40,7 @@ public final class AgentPlanningCoordinator {
     private long nextEvaluationTick;
     private ResourceForecast lastResourceForecast;
     private Map<PlanId, PlanEvaluation> lastPlanEvaluations = Map.of();
+    private final Map<AgentAction, NeedId> explicitActionNeeds = new IdentityHashMap<>();
 
     public AgentPlanningCoordinator(NpcEntity npc) {
         this.npc = Objects.requireNonNull(npc, "npc");
@@ -118,9 +120,19 @@ public final class AgentPlanningCoordinator {
         }
     }
 
-    /** Mark the plan milestone that motivated this action as in progress. */
+    /** Mark the plan milestone inferred from the action kind as in progress. */
     public void onActionStarted(AgentAction action) {
-        NeedId need = needFor(action.type());
+        markActionStarted(action, needFor(action.type()));
+    }
+
+    /** Adds the higher-level need when an action is an intermediate social subtask. */
+    public void onActionStarted(AgentAction action, NeedId intendedNeed) {
+        if (intendedNeed == null) return;
+        explicitActionNeeds.put(action, intendedNeed);
+        markActionStarted(action, intendedNeed);
+    }
+
+    private void markActionStarted(AgentAction action, NeedId need) {
         if (need == null) return;
         AgentState agent = npc.agentState();
         Intent intent = activeNeedIntent(agent, need);
@@ -131,17 +143,23 @@ public final class AgentPlanningCoordinator {
                 .filter(candidate -> !candidate.status().isTerminal())
                 .findFirst().orElse(null);
         if (plan == null || plan.steps().isEmpty()) return;
-        Plan active = plan.status() == PlanStatus.DRAFT ? plan.withStatus(PlanStatus.ACTIVE, npc.level().getGameTime()) : plan;
+        long now = npc.level().getGameTime();
+        Plan active = plan.status() == PlanStatus.DRAFT ? plan.withStatus(PlanStatus.ACTIVE, now) : plan;
         PlanStep step = active.steps().getFirst();
         if (step.status() == PlanStepStatus.PENDING && active.readySteps().contains(step)) {
-            agent.plans().replace(active.updateStep(step.id(), PlanStepStatus.IN_PROGRESS, npc.level().getGameTime()));
+            agent.plans().replace(active.updateStep(step.id(), PlanStepStatus.IN_PROGRESS, now));
         }
     }
 
-    /** Feed the observed action result back into the linked plan; failed work remains retryable. */
+    /** Feed the observed result back into every intent that the action served. */
     public void onActionFinished(AgentAction action) {
-        NeedId need = needFor(action.type());
-        if (need == null) return;
+        NeedId inferred = needFor(action.type());
+        NeedId explicit = explicitActionNeeds.remove(action);
+        if (inferred != null) finishActionForNeed(action, inferred);
+        if (explicit != null && !explicit.equals(inferred)) finishActionForNeed(action, explicit);
+    }
+
+    private void finishActionForNeed(AgentAction action, NeedId need) {
         AgentState agent = npc.agentState();
         long now = npc.level().getGameTime();
         if (action.status() == AgentAction.Status.COMPLETED) {
