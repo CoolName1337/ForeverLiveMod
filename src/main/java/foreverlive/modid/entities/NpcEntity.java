@@ -4,15 +4,6 @@ import foreverlive.modid.Foreverlive;
 import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
-import foreverlive.modid.npc.exploration.ExplorationActionPort;
-import foreverlive.modid.npc.actions.ItemCollectionActionPort;
-import foreverlive.modid.npc.actions.ConstructionActionPort;
-import foreverlive.modid.npc.actions.TransportActionPort;
-import foreverlive.modid.npc.actions.HarvestBerryBushActionPort;
-import foreverlive.modid.npc.actions.TakeFoodFromContainerActionPort;
-import foreverlive.modid.npc.actions.EatFoodActionPort;
-import foreverlive.modid.npc.actions.RestroomActionPort;
-import foreverlive.modid.application.action.AgentActionDispatcher;
 import foreverlive.modid.application.action.AgentActionRuntime;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.agent.DecisionTrace;
@@ -34,10 +25,7 @@ import foreverlive.modid.npc.components.memory.NpcMemory;
 import foreverlive.modid.npc.persistence.AgentStatePersistenceAdapter;
 import foreverlive.modid.npc.persistence.AgentPlanningPersistenceAdapter;
 import foreverlive.modid.npc.production.WoodcuttingProcess;
-import foreverlive.modid.npc.actions.BehaviorActionPort;
-import foreverlive.modid.npc.production.WoodcuttingActionPort;
 import foreverlive.modid.npc.social.ServerSocialInteractionAdapter;
-import foreverlive.modid.npc.social.SocializeActionPort;
 import foreverlive.modid.npc.social.SocialRequestService;
 import foreverlive.modid.npc.components.proccessing.NpcSensors;
 import net.minecraft.core.BlockPos;
@@ -86,52 +74,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     public final NpcSyncTracker syncTracker = new NpcSyncTracker(this);
     private final SimpleContainer inventory = new SimpleContainer(27);
     private final WoodcuttingProcess woodcuttingProcess = new WoodcuttingProcess(this);
-    private final AgentActionDispatcher actionDispatcher = new AgentActionDispatcher();
-    private final WoodcuttingActionPort woodcuttingActionPort = new WoodcuttingActionPort(this, actionDispatcher);
-    private final ExplorationActionPort explorationActionPort = new ExplorationActionPort(this, actionDispatcher);
-    private final ExplorationActionPort foodSearchActionPort =
-            new ExplorationActionPort(this, actionDispatcher, ActionType.SEARCH_FOR_FOOD);
-    private final SocializeActionPort socializeActionPort = new SocializeActionPort(this, actionDispatcher);
-    private final ItemCollectionActionPort foodCollectionActionPort =
-            new ItemCollectionActionPort(this, actionDispatcher, ActionType.COLLECT_FOOD, true);
-    private final ItemCollectionActionPort drinkCollectionActionPort =
-            new ItemCollectionActionPort(this, actionDispatcher, ActionType.COLLECT_DRINK, false);
-    private final HarvestBerryBushActionPort berryHarvestActionPort =
-            new HarvestBerryBushActionPort(this, actionDispatcher);
-    private final TakeFoodFromContainerActionPort takeFoodFromContainerActionPort =
-            new TakeFoodFromContainerActionPort(this, actionDispatcher);
-    private final EatFoodActionPort eatFoodActionPort = new EatFoodActionPort(this, actionDispatcher);
-    private final BehaviorActionPort drinkBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.THIRST, ActionType.DRINK);
-    private final RestroomActionPort restroomActionPort = new RestroomActionPort(this, actionDispatcher);
-    private final BehaviorActionPort sleepBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.SLEEP, ActionType.SLEEP);
-    private final BehaviorActionPort safetyBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.SAFETY, ActionType.DEFEND);
-    private final BehaviorActionPort idleBehaviorPort = new BehaviorActionPort(this, actionDispatcher, NeedType.IDLE, ActionType.IDLE);
-    private final ConstructionActionPort shelterConstructionPort = new ConstructionActionPort(this, actionDispatcher, ActionType.BUILD_SHELTER);
-    private final ConstructionActionPort campfireConstructionPort = new ConstructionActionPort(this, actionDispatcher, ActionType.BUILD_CAMPFIRE);
-    private final TransportActionPort transportActionPort = new TransportActionPort(this, actionDispatcher);
-    private final foreverlive.modid.npc.actions.FarmCropsActionPort farmCropsActionPort =
-            new foreverlive.modid.npc.actions.FarmCropsActionPort(this, actionDispatcher);
-    private AgentAction activeRuntimeAction;
-    {
-        actionDispatcher.register(ActionType.WOODCUT, woodcuttingActionPort);
-        actionDispatcher.register(ActionType.EXPLORE, explorationActionPort);
-        actionDispatcher.register(ActionType.SEARCH_FOR_FOOD, foodSearchActionPort);
-        actionDispatcher.register(ActionType.SOCIALIZE, socializeActionPort);
-        actionDispatcher.register(ActionType.COLLECT_FOOD, foodCollectionActionPort);
-        actionDispatcher.register(ActionType.COLLECT_DRINK, drinkCollectionActionPort);
-        actionDispatcher.register(ActionType.GATHER_BERRIES, berryHarvestActionPort);
-        actionDispatcher.register(ActionType.TAKE_FOOD_FROM_CONTAINER, takeFoodFromContainerActionPort);
-        actionDispatcher.register(ActionType.EAT_FOOD, eatFoodActionPort);
-        actionDispatcher.register(ActionType.DRINK, drinkBehaviorPort);
-        actionDispatcher.register(ActionType.RESTROOM, restroomActionPort);
-        actionDispatcher.register(ActionType.SLEEP, sleepBehaviorPort);
-        actionDispatcher.register(ActionType.DEFEND, safetyBehaviorPort);
-        actionDispatcher.register(ActionType.IDLE, idleBehaviorPort);
-        actionDispatcher.register(ActionType.BUILD_SHELTER, shelterConstructionPort);
-        actionDispatcher.register(ActionType.BUILD_CAMPFIRE, campfireConstructionPort);
-        actionDispatcher.register(ActionType.TRANSPORT, transportActionPort);
-        actionDispatcher.register(ActionType.FARM_CROPS, farmCropsActionPort);
-    }
+    private final NpcActionRuntimeAdapter actionRuntime = new NpcActionRuntimeAdapter(this);
     private boolean observabilityRegistered;
     private boolean deathReported;
     private DecisionTrace lastObservedDecisionTrace;
@@ -214,84 +157,42 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
 
     /** Ticked only by the registered WOODCUT action executor. */
     public void tickWoodcuttingProcess(AgentAction action) {
-        if (activeRuntimeAction == action && action.status() == AgentAction.Status.RUNNING
+        if (actionRuntime.activeAction() == action && action.status() == AgentAction.Status.RUNNING
                 && ActionType.WOODCUT.equals(action.type())) woodcuttingProcess.tick();
     }
 
     public boolean startAction(AgentAction action, long now, String reason) {
-        if (activeRuntimeAction != null && activeRuntimeAction.status() == AgentAction.Status.RUNNING) return false;
-        boolean dispatched = actionDispatcher.start(action, now, reason);
-        if (!dispatched) {
-            if (action.status() == AgentAction.Status.FAILED) {
-                recordActionEvent(action, SimulationEventType.ACTION_FAILED, now, action.explanation());
-            }
-            return false;
-        }
-        if (action.status() != AgentAction.Status.RUNNING) {
-            SimulationEventType eventType = action.status() == AgentAction.Status.FAILED
-                    ? SimulationEventType.ACTION_FAILED : null;
-            if (eventType != null) recordActionEvent(action, eventType, now, action.explanation());
-            return false;
-        }
-        activeRuntimeAction = action;
-        recordActionEvent(action, SimulationEventType.ACTION_STARTED, now, action.explanation());
-        return true;
+        return actionRuntime.startAction(action, now, reason);
     }
 
     @Override
     public boolean start(AgentAction action, long now, String reason) {
-        return startAction(action, now, reason);
+        return actionRuntime.start(action, now, reason);
     }
 
     public boolean isIdleActionRunning() {
-        return activeRuntimeAction != null
-                && activeRuntimeAction.status() == AgentAction.Status.RUNNING
-                && ActionType.IDLE.equals(activeRuntimeAction.type());
+        return actionRuntime.isIdleActionRunning();
     }
 
     public boolean hasRunningAction() {
-        return activeRuntimeAction != null && activeRuntimeAction.status() == AgentAction.Status.RUNNING;
+        return actionRuntime.isRunning();
     }
 
     @Override
     public void tick(AgentAction action, long now) {
-        if (activeRuntimeAction != action) return;
-        if (action.status() == AgentAction.Status.RUNNING) actionDispatcher.tick(action, now);
-        if (action.status() != AgentAction.Status.RUNNING) {
-            SimulationEventType eventType = switch (action.status()) {
-                case COMPLETED -> SimulationEventType.ACTION_COMPLETED;
-                case FAILED -> SimulationEventType.ACTION_FAILED;
-                case CANCELLED -> SimulationEventType.ACTION_CANCELLED;
-                default -> null;
-            };
-            if (eventType != null) recordActionEvent(action, eventType, now, action.explanation());
-            if (ActionType.EXPLORE.equals(action.type())) {
-                NeedState curiosity = agentState.getNeed(foreverlive.modid.domain.agent.NeedId.EXPLORE);
-                if (curiosity != null) {
-                    if (action.status() == AgentAction.Status.COMPLETED) curiosity.setValue(100.0f);
-                    else if (action.status() == AgentAction.Status.FAILED) curiosity.setValue(85.0f);
-                }
-            }
-            activeRuntimeAction = null;
-        }
+        actionRuntime.tick(action, now);
     }
 
     public void tickRuntimeAction(long now) {
-        AgentAction action = activeRuntimeAction;
-        if (action != null) tick(action, now);
+        actionRuntime.tickActive(now);
     }
 
     @Override
     public void cancel(AgentAction action, long now, String reason) {
-        if (activeRuntimeAction != action) return;
-        if (action.status() == AgentAction.Status.RUNNING) {
-            actionDispatcher.cancel(action, now, reason);
-            recordActionEvent(action, SimulationEventType.ACTION_CANCELLED, now, reason);
-        }
-        activeRuntimeAction = null;
+        actionRuntime.cancel(action, now, reason);
     }
 
-    private void recordActionEvent(AgentAction action, SimulationEventType type, long now, String summary) {
+    public void recordActionEvent(AgentAction action, SimulationEventType type, long now, String summary) {
         if (level() instanceof ServerLevel serverLevel) {
             ServerSimulationObservability.get(serverLevel).eventJournal().append(
                     now, actorId(), type, action.type().value(), summary);
@@ -299,8 +200,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     }
 
     public void stopActiveAction(long now, String reason) {
-        AgentAction action = activeRuntimeAction;
-        if (action != null) cancel(action, now, reason);
+        actionRuntime.stopActive(now, reason);
     }
 
     public void stopWoodcutting(AgentAction action) {
