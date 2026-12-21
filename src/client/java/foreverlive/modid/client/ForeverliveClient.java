@@ -4,6 +4,7 @@ import foreverlive.modid.ModEntities;
 import foreverlive.modid.S2C.BulkNpcStatePayload;
 import foreverlive.modid.S2C.ObservabilityPayload;
 import foreverlive.modid.S2C.WorkMarketPayload;
+import foreverlive.modid.S2C.NpcDialogueResponsePayload;
 import foreverlive.modid.entities.NpcEntity;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -31,6 +32,9 @@ public class ForeverliveClient implements ClientModInitializer {
                 });
             });
         });
+
+        ClientPlayNetworking.registerGlobalReceiver(NpcDialogueResponsePayload.ID, (payload, context) ->
+                context.client().execute(() -> NpcDialogueScreen.accept(payload)));
 
         ClientPlayNetworking.registerGlobalReceiver(ObservabilityPayload.ID, (payload, context) ->
                 context.client().execute(() -> ObservabilityDashboardScreen.accept(payload)));
