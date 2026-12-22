@@ -98,7 +98,7 @@ A profile name is only an alias; its `type` selects the adapter. The registry va
 
 ## Edge TTS
 
-Edge is intended as the default low-cost TTS choice and does not require an API key. The default chain then falls back to ElevenLabs (if a key and voice ID are configured), followed by Gemini (if its key is configured). The Edge provider is a native Java WebSocket client. It requests mono 24 kHz PCM from Microsoft's Read Aloud service and resamples it to ForeverLive's canonical mono 16 kHz PCM WAV format in Java. No Python, external package, FFmpeg, or API key is required. Default Russian voice: `ru-RU-DmitryNeural`; another option is `ru-RU-SvetlanaNeural`.
+Edge is the exclusive default TTS provider and does not require an API key. Optional fallbacks such as ElevenLabs or Gemini are used only if you explicitly add them to `pipeline.tts`. The Edge provider is a native Java WebSocket client. It requests mono 24 kHz PCM from Microsoft's Read Aloud service and resamples it to ForeverLive's canonical mono 16 kHz PCM WAV format in Java. No Python, external package, FFmpeg, or API key is required. Default Russian voice: `ru-RU-DmitryNeural`; another option is `ru-RU-SvetlanaNeural`.
 
 Edge Read Aloud is an unofficial service client, not a supported Microsoft API. It can be throttled or changed upstream and has no availability guarantee. If Edge fails, the next configured TTS profile is attempted. Text remains available even if every TTS provider fails.
 
