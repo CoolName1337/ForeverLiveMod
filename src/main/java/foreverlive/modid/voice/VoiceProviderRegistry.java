@@ -159,9 +159,31 @@ public final class VoiceProviderRegistry {
         if (envs != null && envs.isJsonArray()) for (JsonElement item : envs.getAsJsonArray())
             if (item.isJsonPrimitive()) addEnv(result, item.getAsString());
         String ref = string(profile, "apiKeyRef", "");
-        if (!ref.isBlank()) addEnv(result, string(credentials, ref, ""));
+        if (!ref.isBlank()) addCredential(result, string(credentials, ref, ""));
         return List.copyOf(result);
     }
+
+    /**
+     * Credential values in providers.json are literal API keys by default.
+     * Environment variables remain available explicitly via "env:VARIABLE_NAME".
+     * For backward compatibility, a bare value that names an existing environment
+     * variable is still resolved as an environment-variable reference.
+     */
+    private static void addCredential(Set<String> out, String value) {
+        if (value == null || value.isBlank()) return;
+        String credential = value.trim();
+        if (credential.regionMatches(true, 0, "env:", 0, 4)) {
+            add(out, System.getenv(credential.substring(4).trim()));
+            return;
+        }
+        String legacyEnvironmentValue = System.getenv(credential);
+        if (legacyEnvironmentValue != null && !legacyEnvironmentValue.isBlank()) {
+            add(out, legacyEnvironmentValue);
+            return;
+        }
+        add(out, credential);
+    }
+
     private static void addEnv(Set<String> out, String name) {
         if (!name.isBlank()) add(out, System.getenv(name));
     }
