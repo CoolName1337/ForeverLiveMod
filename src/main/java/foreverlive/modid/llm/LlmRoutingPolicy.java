@@ -38,7 +38,7 @@ public final class LlmRoutingPolicy {
         if (turn.compactContext().length() > 3500) score += 12;
         if (turn.compactContext().length() > 6500) score += 10;
         String[] signals = {"план", "спланиру", "организ", "построй", "проект", "стратег",
-                "объясни", "подробно", "сравни", "проанализ", "реши", "почему", "несколько шаг",
+                "объясни", "подробн", "сравни", "проанализ", "реши", "почему", "несколько шаг",
                 "запомни", "вспомни", "договор", "отношен", "задач", "ресурс"};
         for (String signal : signals) if (text.contains(signal)) score += 8;
         if (text.contains("walk_to") || text.contains("offer_quest") || text.contains("change_relationship")) score += 12;
