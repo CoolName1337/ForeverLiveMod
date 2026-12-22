@@ -126,3 +126,33 @@ OpenAI's current `/v1/audio/speech` models (`tts-1`, `tts-1-hd`, and `gpt-4o-min
 - Raw microphone audio and generated audio are transient and are not persisted by the mod. Provider-side retention is governed by the selected provider's policy.
 - API keys remain server-side. Failover is resilience across configured providers, not a mechanism to evade provider quotas or terms.
 - Sub-second first-audio latency is not guaranteed and has not been benchmarked. Manual in-game tests remain necessary.
+
+
+## Intelligent LLM routing
+
+Each LLM profile may declare `routingTier` (`economy`, `balanced`, or `premium`) and `routingPriority` (lower numbers are preferred within a tier). The router estimates request complexity from the player's request and the bounded NPC context:
+
+- Simple social replies prefer `economy`.
+- Requests with moderate context or intent prefer `balanced`.
+- Multi-step planning, projects, resource strategy, analysis and long context prefer `premium`.
+
+If a tier has no configured profile, the nearest available tier is used. If the selected model fails before emitting speech, normal pipeline failover continues. Once speech has started, the stream is not replayed through another model. This is heuristic routing, not an LLM-based classifier; tune tiers and priorities to control spending. Set all profiles to `economy` to avoid selecting a paid tier, or remove paid profiles from `pipeline.llm`.
+
+Example:
+```json
+{
+  "providers": {
+    "llm": {
+      "free": { "type": "openai-compatible", "endpoint": "https://example/v1/chat/completions", "model": "free-model", "apiKeyRef": "free_key", "routingTier": "economy" },
+      "strong": { "type": "openai-compatible", "endpoint": "https://example/v1/chat/completions", "model": "strong-model", "apiKeyRef": "paid_key", "routingTier": "premium" }
+    }
+  },
+  "pipeline": { "llm": ["free", "strong"] }
+}
+```
+
+## Shared credential pools
+
+All authenticated stages use the same `CredentialPool` implementation. A profile can provide `apiKey`, `apiKeys`, `apiKeyEnv`, `apiKeyEnvs`, or `apiKeyRef`; credentials are deduplicated and rotated independently per profile. STT and TTS rebuild the selected adapter with the acquired credential and retry another credential on failure. HTTP 429 receives a longer cooldown, 401/403 a long authentication cooldown, and other failures a short transient cooldown. Keys become eligible again after cooldown or successful use. Pools are intentionally not shared between different profiles, so unrelated services do not consume one another's keys.
+
+Edge TTS does not use a credential pool: it is local process-backed synthesis and requires no API key.
