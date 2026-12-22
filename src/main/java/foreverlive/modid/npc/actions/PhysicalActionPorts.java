@@ -211,9 +211,17 @@ public final class PhysicalActionPorts {
 
         private boolean pickupItem() {
             if (!(targetEntity instanceof ItemEntity item) || !item.isAlive()) return false;
-            int before = item.getItem().getCount();
-            npc.pickUpItems();
-            return !item.isAlive() || item.getItem().getCount() < before;
+            ItemStack dropped = item.getItem();
+            int before = dropped.getCount();
+            ItemStack remainder = npc.getInventory().addItem(dropped);
+            int moved = before - remainder.getCount();
+            if (moved <= 0) return false;
+            if (remainder.isEmpty()) item.discard();
+            else item.setItem(remainder);
+            npc.getInventory().setChanged();
+            npc.resourceStore().snapshot();
+            npc.playSound(SoundEvents.ITEM_PICKUP, .5f, 1.5f);
+            return true;
         }
 
         private boolean interactBlock(AgentAction action) {
