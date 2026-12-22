@@ -192,6 +192,14 @@ public final class PhysicalActionPorts {
                 npc.resourceStore().snapshot();
                 return true;
             }
+            int beforeCount = stack.getCount();
+            ItemStack result = stack.finishUsingItem(npc.level(), npc);
+            if (result != stack || stack.getCount() != beforeCount) {
+                npc.getInventory().setItem(slot, result);
+                npc.getInventory().setChanged();
+                npc.resourceStore().snapshot();
+                return true;
+            }
             return false;
         }
 
