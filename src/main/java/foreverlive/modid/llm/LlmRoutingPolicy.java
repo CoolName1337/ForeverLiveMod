@@ -32,7 +32,7 @@ public final class LlmRoutingPolicy {
     }
     public static int complexity(LlmTurn turn) {
         if (turn == null) return 0;
-        String text = (turn.userText() + " " + turn.compactContext()).toLowerCase(Locale.ROOT);
+        String text = turn.userText().toLowerCase(Locale.ROOT);
         int score = 0;
         if (turn.userText().length() > 220) score += 12;
         if (turn.compactContext().length() > 3500) score += 12;
