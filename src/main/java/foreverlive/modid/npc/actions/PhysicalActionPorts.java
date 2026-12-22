@@ -86,13 +86,16 @@ public final class PhysicalActionPorts {
             startedAt = npc.level().getGameTime();
             targetPos = coordinates(action);
             targetEntity = findEntity(action);
-            if (operation == Operation.MOVE || operation == Operation.BREAK || operation == Operation.PLACE
-                    || operation == Operation.INTERACT || operation == Operation.CONTAINER || operation == Operation.PICKUP
-                    || operation == Operation.ATTACK) {
-                Vec3Target point = targetEntity == null ? approachPoint(targetPos) : null;
-                boolean navigated = targetEntity != null
-                        ? npc.getNavigation().moveTo(targetEntity, speed(action))
-                        : npc.getNavigation().moveTo(point.x(), point.y(), point.z(), speed(action));
+            if (operation == Operation.MOVE) {
+                boolean navigated = npc.getNavigation().moveTo(targetPos.getX() + .5, targetPos.getY(), targetPos.getZ() + .5, speed(action));
+                if (!navigated) { active = null; throw new IllegalStateException("Minecraft navigation rejected the destination"); }
+            } else if (operation == Operation.BREAK || operation == Operation.PLACE
+                    || operation == Operation.INTERACT || operation == Operation.CONTAINER) {
+                Vec3Target point = approachPoint(targetPos);
+                boolean navigated = npc.getNavigation().moveTo(point.x(), point.y(), point.z(), speed(action));
+                if (!navigated) { active = null; throw new IllegalStateException("Minecraft navigation rejected the interaction point"); }
+            } else if (operation == Operation.PICKUP || operation == Operation.ATTACK) {
+                boolean navigated = targetEntity != null && npc.getNavigation().moveTo(targetEntity, speed(action));
                 if (!navigated) {
                     active = null;
                     throw new IllegalStateException("Minecraft navigation rejected the target");
@@ -138,7 +141,10 @@ public final class PhysicalActionPorts {
         }
 
         private boolean arrived() {
-            if (targetEntity != null) return targetEntity.isAlive() && npc.distanceToSqr(targetEntity) <= 6.25;
+            if (targetEntity != null) {
+                double range = operation == Operation.PICKUP ? 2.25 : 6.25;
+                return targetEntity.isAlive() && npc.distanceToSqr(targetEntity) <= range;
+            }
             return targetPos != null && npc.distanceToSqr(targetPos.getX() + 0.5, targetPos.getY() + 0.5,
                     targetPos.getZ() + 0.5) <= 6.25;
         }
@@ -185,7 +191,6 @@ public final class PhysicalActionPorts {
                 npc.resourceStore().snapshot();
                 return true;
             }
-            if (stack.getItem() instanceof BlockItem) return placeBlock(action);
             return false;
         }
 
@@ -233,6 +238,11 @@ public final class PhysicalActionPorts {
             int slot = action.intParameter("slot", -1);
             ItemStack stack = npc.getInventory().getItem(slot);
             if (stack.isEmpty()) return false;
+            ItemStack previous = npc.getMainHandItem();
+            if (!previous.isEmpty()) {
+                ItemStack remainder = npc.getInventory().addItem(previous.copy());
+                if (!remainder.isEmpty()) return false;
+            }
             npc.setItemSlot(EquipmentSlot.MAINHAND, stack.copy());
             stack.shrink(stack.getCount());
             npc.getInventory().setChanged();
