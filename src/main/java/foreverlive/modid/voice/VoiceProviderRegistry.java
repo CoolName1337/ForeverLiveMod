@@ -90,8 +90,7 @@ public final class VoiceProviderRegistry {
                 ttsProviders.add(new CredentialRotatingTtsProvider(providerKeys,
                         key -> new ElevenLabsTtsProvider(key, voiceId, elevenModel, timeout)));
             } else if (type.equals("edge") || type.equals("edge-tts")) {
-                ttsProviders.add(new EdgeTtsProvider(voice, string(p, "pythonExecutable", "python"),
-                        string(p, "ffmpegExecutable", "ffmpeg"), timeout));
+                ttsProviders.add(new EdgeTtsProvider(voice, timeout));
             } else if (type.equals("gemini")) {
                 if (providerKeys.isEmpty()) continue;
                 String geminiModel = string(p, "model", "gemini-3.8-flash-tts");
