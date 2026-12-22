@@ -45,8 +45,10 @@ public final class VoiceProviderRegistry {
             String model = required(p, "model", id);
             int timeout = bounded(p, "timeoutSeconds", 20, 2, 90);
             int output = bounded(p, "maxOutputTokens", 220, 32, 1024);
+            List<String> providerKeys = keys(p, credentials);
+            if (!string(p, "apiKeyRef", "").isBlank() && providerKeys.isEmpty()) continue;
             llmProviders.add(new OpenAiCompatibleProvider(new LlmProviderConfig(id, URI.create(endpoint), model,
-                    keys(p, credentials), Duration.ofSeconds(timeout), output, true)));
+                    providerKeys, Duration.ofSeconds(timeout), output, true)));
         }
 
         List<SttProvider> sttProviders = new ArrayList<>();
@@ -55,7 +57,9 @@ public final class VoiceProviderRegistry {
             String type = string(p, "type", string(p, "provider", "openai-compatible")).toLowerCase(Locale.ROOT);
             String model = string(p, "model", type.equals("gemini") ? "gemini-3.8-flash" : "gpt-transcribe");
             Duration timeout = Duration.ofSeconds(bounded(p, "timeoutSeconds", 20, 2, 90));
-            String key = first(keys(p, credentials));
+            List<String> providerKeys = keys(p, credentials);
+            if (!string(p, "apiKeyRef", "").isBlank() && providerKeys.isEmpty()) continue;
+            String key = first(providerKeys);
             if (type.equals("gemini")) {
                 if (key.isBlank()) continue;
                 sttProviders.add(new GeminiSttProvider(key, model, timeout));
@@ -72,7 +76,9 @@ public final class VoiceProviderRegistry {
             String voice = string(p, "voice", type.equals("edge") ? "ru-RU-DmitryNeural" : "alloy");
             Duration timeout = Duration.ofSeconds(bounded(p, "timeoutSeconds", 35, 2, 120));
             String model = string(p, "model", "tts-1");
-            String key = first(keys(p, credentials));
+            List<String> providerKeys = keys(p, credentials);
+            if (!string(p, "apiKeyRef", "").isBlank() && providerKeys.isEmpty()) continue;
+            String key = first(providerKeys);
             if (type.equals("elevenlabs")) {
                 String voiceId = string(p, "voice", "");
                 if (key.isBlank() || voiceId.isBlank() || voiceId.startsWith("YOUR_")) continue;
