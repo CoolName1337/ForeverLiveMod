@@ -20,6 +20,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 import java.util.Objects;
 import java.util.UUID;
@@ -130,7 +131,7 @@ public final class PhysicalActionPorts {
                 case PLACE -> placeBlock(action);
                 case USE -> useItem(action);
                 case PICKUP -> pickupItem();
-                case INTERACT -> transferFromContainer(action, false);
+                case INTERACT -> interactBlock(action);
                 case CONTAINER -> transferFromContainer(action, true);
                 case ATTACK -> attackTarget();
                 case EQUIP -> equip(action);
@@ -201,6 +202,26 @@ public final class PhysicalActionPorts {
             return !item.isAlive() || item.getItem().getCount() < before;
         }
 
+        private boolean interactBlock(AgentAction action) {
+            if (targetPos == null) return false;
+            if (npc.level().getBlockEntity(targetPos) instanceof Container) return transferFromContainer(action, false);
+            BlockState state = npc.level().getBlockState(targetPos);
+            if (state.hasProperty(BlockStateProperties.OPEN)) {
+                boolean opened = !state.getValue(BlockStateProperties.OPEN);
+                boolean changed = npc.level().setBlock(targetPos, state.setValue(BlockStateProperties.OPEN, opened), 3);
+                if (changed) npc.level().playSound(null, targetPos, opened ? SoundEvents.WOODEN_DOOR_OPEN : SoundEvents.WOODEN_DOOR_CLOSE,
+                        SoundSource.BLOCKS, .7f, 1f);
+                return changed;
+            }
+            if (state.hasProperty(BlockStateProperties.POWERED)) {
+                boolean powered = !state.getValue(BlockStateProperties.POWERED);
+                boolean changed = npc.level().setBlock(targetPos, state.setValue(BlockStateProperties.POWERED, powered), 3);
+                if (changed) npc.level().scheduleTick(targetPos, state.getBlock(), 20);
+                return changed;
+            }
+            return false;
+        }
+
         private boolean transferFromContainer(AgentAction action, boolean allItems) {
             if (targetPos == null || !(npc.level().getBlockEntity(targetPos) instanceof Container container)) return false;
             boolean changed = false;
@@ -222,9 +243,11 @@ public final class PhysicalActionPorts {
                 container.setChanged();
                 npc.getInventory().setChanged();
                 npc.resourceStore().snapshot();
+            }
+            if (changed || allItems) {
                 npc.level().playSound(null, targetPos, SoundEvents.CHEST_OPEN, SoundSource.BLOCKS, .5f, 1f);
             }
-            return changed;
+            return changed || allItems;
         }
 
         private boolean attackTarget() {
