@@ -27,7 +27,7 @@ Example:
       "gemini": {
         "type": "openai-compatible",
         "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-        "model": "gemini-3.1-flash-lite",
+        "model": "gemini-3.5-flash-lite",
         "apiKeyRef": "google"
       },
       "openai": {
@@ -51,7 +51,7 @@ Example:
       },
       "gemini": {
         "type": "gemini",
-        "model": "gemini-3.1-flash-lite",
+        "model": "gemini-3.5-flash-lite",
         "apiKeyRef": "google"
       }
     },
