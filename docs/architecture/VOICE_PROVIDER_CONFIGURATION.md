@@ -100,13 +100,7 @@ A profile name is only an alias; its `type` selects the adapter. The registry va
 
 ## Edge TTS
 
-Edge is intended as the default low-cost TTS choice and does not require an API key. The default chain then falls back to ElevenLabs (if a key and voice ID are configured), followed by Gemini (if its key is configured). It uses the community Python `edge-tts` package and FFmpeg on the Minecraft server host:
-
-```powershell
-py -m pip install edge-tts
-```
-
-Install FFmpeg and ensure `ffmpeg` is on PATH. On Linux/macOS, use `python3 -m pip install edge-tts` and set `pythonExecutable` to `python3` if needed. Default Russian voice: `ru-RU-DmitryNeural`; another option is `ru-RU-SvetlanaNeural`.
+Edge is intended as the default low-cost TTS choice and does not require an API key. The default chain then falls back to ElevenLabs (if a key and voice ID are configured), followed by Gemini (if its key is configured). The Edge provider is a native Java WebSocket client. It requests mono 24 kHz PCM from Microsoft's Read Aloud service and resamples it to ForeverLive's canonical mono 16 kHz PCM WAV format in Java. No Python, external package, FFmpeg, or API key is required. Default Russian voice: `ru-RU-DmitryNeural`; another option is `ru-RU-SvetlanaNeural`.
 
 Edge Read Aloud is an unofficial service client, not a supported Microsoft API. It can be throttled or changed upstream and has no availability guarantee. If Edge fails, the next configured TTS profile is attempted. Text remains available even if every TTS provider fails.
 
@@ -155,4 +149,4 @@ Example:
 
 All authenticated stages use the same `CredentialPool` implementation. A profile can provide `apiKey`, `apiKeys`, `apiKeyEnv`, `apiKeyEnvs`, or `apiKeyRef`; credentials are deduplicated and rotated independently per profile. STT and TTS rebuild the selected adapter with the acquired credential and retry another credential on failure. HTTP 429 receives a longer cooldown, 401/403 a long authentication cooldown, and other failures a short transient cooldown. Keys become eligible again after cooldown or successful use. Pools are intentionally not shared between different profiles, so unrelated services do not consume one another's keys.
 
-Edge TTS does not use a credential pool: it is local process-backed synthesis and requires no API key.
+Edge TTS does not use a credential pool: it connects directly to Microsoft's unofficial Read Aloud WebSocket and requires no API key or external runtime tools.
