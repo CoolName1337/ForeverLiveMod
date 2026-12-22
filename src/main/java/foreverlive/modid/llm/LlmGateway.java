@@ -3,9 +3,12 @@ package foreverlive.modid.llm;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Orchestrates complexity-based model selection and safe ordered failover. */
 public final class LlmGateway {
+    private static final Logger LOGGER = LoggerFactory.getLogger("forever_live/voice");
     private final List<OpenAiCompatibleProvider> providers;
     private final LlmRoutingPolicy routingPolicy;
     private final FallbackBank fallbackBank;
@@ -70,8 +73,19 @@ public final class LlmGateway {
             Throwable previous, List<OpenAiCompatibleProvider> ordered) {
         if (index >= ordered.size()) return CompletableFuture.failedFuture(
                 previous == null ? new IllegalStateException("No LLM provider available") : previous);
-        return ordered.get(index).stream(turn, consumer).handle((reply, error) -> {
-            if (error == null && reply != null) return CompletableFuture.completedFuture(reply);
+        OpenAiCompatibleProvider provider = ordered.get(index);
+        long started = System.nanoTime();
+        LOGGER.info("[VOICE][LLM] provider={} status=started", provider.profileId());
+        return provider.stream(turn, consumer).handle((reply, error) -> {
+            long latencyMs = (System.nanoTime() - started) / 1_000_000L;
+            if (error == null && reply != null) {
+                LOGGER.info("[VOICE][LLM] provider={} status=ok latencyMs={} chars={} fallback={}",
+                        provider.profileId(), latencyMs, reply.speech() == null ? 0 : reply.speech().length(), reply.fallback());
+                return CompletableFuture.completedFuture(reply);
+            }
+            Throwable causeForLog = error == null ? new IllegalStateException("Empty LLM stream") : root(error);
+            LOGGER.warn("[VOICE][LLM] provider={} status=failed latencyMs={} cause={} message={}",
+                    provider.profileId(), latencyMs, causeForLog.getClass().getSimpleName(), safe(causeForLog.getMessage()));
             if (emitted.get()) return CompletableFuture.<LlmReply>failedFuture(error == null
                     ? new IllegalStateException("LLM stream failed after output")
                     : (error.getCause() == null ? error : error.getCause()));
@@ -79,6 +93,18 @@ public final class LlmGateway {
                     : (error.getCause() == null ? error : error.getCause());
             return streamWithFallback(index + 1, turn, consumer, emitted, cause, ordered);
         }).thenCompose(future -> future);
+    }
+
+    private static Throwable root(Throwable error) {
+        Throwable current = error;
+        while (current.getCause() != null && current.getCause() != current) current = current.getCause();
+        return current;
+    }
+
+    private static String safe(String message) {
+        if (message == null || message.isBlank()) return "(no message)";
+        String clean = message.replaceAll("[\\r\\n\\t]", " ");
+        return clean.substring(0, Math.min(240, clean.length()));
     }
 
     private static String rootMessage(Throwable error) {
