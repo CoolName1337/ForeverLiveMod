@@ -37,6 +37,7 @@ public final class VoiceProviderRegistry {
         }
 
         List<OpenAiCompatibleProvider> llmProviders = new ArrayList<>();
+        Map<String, LlmRoutingPolicy.Profile> routingProfiles = new LinkedHashMap<>();
         for (String id : chain(pipeline, "llm", llmProfiles, modern ? null : "legacy")) {
             JsonObject p = llmProfiles.get(id);
             String type = string(p, "type", string(p, "provider", "openai-compatible")).toLowerCase(Locale.ROOT);
@@ -49,6 +50,9 @@ public final class VoiceProviderRegistry {
             if (!string(p, "apiKeyRef", "").isBlank() && providerKeys.isEmpty()) continue;
             llmProviders.add(new OpenAiCompatibleProvider(new LlmProviderConfig(id, URI.create(endpoint), model,
                     providerKeys, Duration.ofSeconds(timeout), output, true)));
+            String tier = string(p, "routingTier", "balanced");
+            int priority = bounded(p, "routingPriority", 0, -1000, 1000);
+            routingProfiles.put(id, new LlmRoutingPolicy.Profile(id, tier, priority));
         }
 
         List<SttProvider> sttProviders = new ArrayList<>();
@@ -59,13 +63,14 @@ public final class VoiceProviderRegistry {
             Duration timeout = Duration.ofSeconds(bounded(p, "timeoutSeconds", 20, 2, 90));
             List<String> providerKeys = keys(p, credentials);
             if (!string(p, "apiKeyRef", "").isBlank() && providerKeys.isEmpty()) continue;
-            String key = first(providerKeys);
+            if (type.equals("gemini") && providerKeys.isEmpty()) continue;
             if (type.equals("gemini")) {
-                if (key.isBlank()) continue;
-                sttProviders.add(new GeminiSttProvider(key, model, timeout));
+                sttProviders.add(new CredentialRotatingSttProvider(providerKeys,
+                        key -> new GeminiSttProvider(key, model, timeout)));
             } else if (isCompatible(type) || type.equals("whisper") || type.equals("groq-whisper")) {
-                sttProviders.add(new OpenAiCompatibleSttProvider(URI.create(required(p, "endpoint", id)),
-                        model, key, timeout));
+                URI endpoint = URI.create(required(p, "endpoint", id));
+                sttProviders.add(new CredentialRotatingSttProvider(providerKeys,
+                        key -> new OpenAiCompatibleSttProvider(endpoint, model, key, timeout)));
             } else throw new IllegalArgumentException("Unsupported STT provider type '" + type + "' for profile " + id);
         }
 
@@ -78,25 +83,28 @@ public final class VoiceProviderRegistry {
             String model = string(p, "model", "tts-1");
             List<String> providerKeys = keys(p, credentials);
             if (!string(p, "apiKeyRef", "").isBlank() && providerKeys.isEmpty()) continue;
-            String key = first(providerKeys);
             if (type.equals("elevenlabs")) {
                 String voiceId = string(p, "voice", "");
-                if (key.isBlank() || voiceId.isBlank() || voiceId.startsWith("YOUR_")) continue;
-                ttsProviders.add(new ElevenLabsTtsProvider(key, voiceId,
-                        string(p, "model", "eleven_flash_v2_5"), timeout));
+                if (providerKeys.isEmpty() || voiceId.isBlank() || voiceId.startsWith("YOUR_")) continue;
+                String elevenModel = string(p, "model", "eleven_flash_v2_5");
+                ttsProviders.add(new CredentialRotatingTtsProvider(providerKeys,
+                        key -> new ElevenLabsTtsProvider(key, voiceId, elevenModel, timeout)));
             } else if (type.equals("edge") || type.equals("edge-tts")) {
                 ttsProviders.add(new EdgeTtsProvider(voice, string(p, "pythonExecutable", "python"),
                         string(p, "ffmpegExecutable", "ffmpeg"), timeout));
             } else if (type.equals("gemini")) {
-                if (key.isBlank()) continue;
-                ttsProviders.add(new GeminiTtsProvider(key, string(p, "model", "gemini-3.8-flash-tts"), voice, timeout));
+                if (providerKeys.isEmpty()) continue;
+                String geminiModel = string(p, "model", "gemini-3.8-flash-tts");
+                ttsProviders.add(new CredentialRotatingTtsProvider(providerKeys,
+                        key -> new GeminiTtsProvider(key, geminiModel, voice, timeout)));
             } else if (isCompatible(type)) {
-                ttsProviders.add(new OpenAiCompatibleTtsProvider(URI.create(required(p, "endpoint", id)),
-                        model, voice, key, timeout));
+                URI endpoint = URI.create(required(p, "endpoint", id));
+                ttsProviders.add(new CredentialRotatingTtsProvider(providerKeys,
+                        key -> new OpenAiCompatibleTtsProvider(endpoint, model, voice, key, timeout)));
             } else throw new IllegalArgumentException("Unsupported TTS provider type '" + type + "' for profile " + id);
         }
 
-        LlmGateway llm = llmProviders.isEmpty() ? null : new LlmGateway(llmProviders, new FallbackBank(), turn -> "general");
+        LlmGateway llm = llmProviders.isEmpty() ? null : new LlmGateway(llmProviders, new FallbackBank(), turn -> "general", new LlmRoutingPolicy(routingProfiles));
         SttProvider stt = sttProviders.isEmpty() ? null
                 : sttProviders.size() == 1 ? sttProviders.get(0) : new FallbackSttProvider(sttProviders);
         TtsProvider tts = ttsProviders.isEmpty() ? null
