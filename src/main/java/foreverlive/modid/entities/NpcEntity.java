@@ -9,6 +9,7 @@ import foreverlive.modid.npc.actions.ItemCollectionActionPort;
 import foreverlive.modid.npc.actions.HarvestBerryBushActionPort;
 import foreverlive.modid.npc.actions.TakeFoodFromContainerActionPort;
 import foreverlive.modid.npc.actions.EatFoodActionPort;
+import foreverlive.modid.npc.actions.PhysicalActionPorts;
 import foreverlive.modid.application.action.AgentActionDispatcher;
 import foreverlive.modid.application.action.AgentActionRuntime;
 import foreverlive.modid.domain.agent.AgentState;
@@ -100,6 +101,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         actionDispatcher.register(ActionType.GATHER_BERRIES, berryHarvestActionPort);
         actionDispatcher.register(ActionType.TAKE_FOOD_FROM_CONTAINER, takeFoodFromContainerActionPort);
         actionDispatcher.register(ActionType.EAT_FOOD, eatFoodActionPort);
+        PhysicalActionPorts.registerAll(this, actionDispatcher);
     }
     private boolean observabilityRegistered;
     private DecisionTrace lastObservedDecisionTrace;

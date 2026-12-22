@@ -4,6 +4,7 @@ import foreverlive.modid.domain.economy.work.WorkContractId;
 import foreverlive.modid.domain.shared.ActorId;
 
 import java.util.Objects;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -17,26 +18,40 @@ public final class AgentAction {
     private final ActorId actorId;
     private final ActionType type;
     private final WorkContractId contractId;
+    private final Map<String, String> parameters;
     private Status status = Status.REQUESTED;
     private long startedAt = -1L;
     private long finishedAt = -1L;
     private String explanation = "Waiting for an execution adapter";
 
     public AgentAction(ActorId actorId, ActionType type, WorkContractId contractId) {
-        this(UUID.randomUUID(), actorId, type, contractId);
+        this(UUID.randomUUID(), actorId, type, contractId, Map.of());
     }
 
     public AgentAction(UUID id, ActorId actorId, ActionType type, WorkContractId contractId) {
+        this(id, actorId, type, contractId, Map.of());
+    }
+
+    public AgentAction(ActorId actorId, ActionType type, WorkContractId contractId, Map<String, String> parameters) {
+        this(UUID.randomUUID(), actorId, type, contractId, parameters);
+    }
+
+    public AgentAction(UUID id, ActorId actorId, ActionType type, WorkContractId contractId, Map<String, String> parameters) {
         this.id = Objects.requireNonNull(id, "id");
         this.actorId = Objects.requireNonNull(actorId, "actorId");
         this.type = Objects.requireNonNull(type, "type");
         this.contractId = contractId;
+        this.parameters = Map.copyOf(Objects.requireNonNull(parameters, "parameters"));
     }
 
     public UUID id() { return id; }
     public ActorId actorId() { return actorId; }
     public ActionType type() { return type; }
     public WorkContractId contractId() { return contractId; }
+    public Map<String, String> parameters() { return parameters; }
+    public String parameter(String key) { return parameters.get(key); }
+    public int intParameter(String key, int fallback) { try { return Integer.parseInt(parameters.get(key)); } catch (RuntimeException ignored) { return fallback; } }
+    public double doubleParameter(String key, double fallback) { try { return Double.parseDouble(parameters.get(key)); } catch (RuntimeException ignored) { return fallback; } }
     public Status status() { return status; }
     public long startedAt() { return startedAt; }
     public long finishedAt() { return finishedAt; }

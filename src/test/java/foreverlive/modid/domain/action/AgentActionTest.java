@@ -21,6 +21,19 @@ class AgentActionTest {
     }
 
     @Test
+    void physicalActionParametersAreImmutableAndTypedSafely() {
+        var parameters = java.util.Map.of("x", "12", "y", "64", "z", "-4", "speed", "1.25");
+        AgentAction action = new AgentAction(ActorId.random(), ActionType.MOVE_TO, null, parameters);
+
+        assertEquals(12, action.intParameter("x", 0));
+        assertEquals(64, action.intParameter("y", 0));
+        assertEquals(-4, action.intParameter("z", 0));
+        assertEquals(1.25, action.doubleParameter("speed", 1.0));
+        assertEquals(7, action.intParameter("missing", 7));
+        assertThrows(UnsupportedOperationException.class, () -> action.parameters().put("x", "0"));
+    }
+
+    @Test
     void actionCannotCompleteBeforeItStarts() {
         AgentAction action = new AgentAction(ActorId.random(), ActionType.WOODCUT, null);
         assertThrows(IllegalStateException.class, () -> action.complete(1L, "premature"));

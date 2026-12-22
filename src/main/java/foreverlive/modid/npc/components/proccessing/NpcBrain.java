@@ -9,9 +9,9 @@ import foreverlive.modid.domain.agent.AgentDecisionEngine;
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
 import foreverlive.modid.npc.BrainController;
-import foreverlive.modid.npc.data.behaviors.Behavior;
+import foreverlive.modid.npc.behavior.NpcBehaviorEngine;
 import foreverlive.modid.entities.NpcEntity;
-import foreverlive.modid.npc.logic.BehaviorRegistry;
+
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
@@ -25,7 +25,8 @@ public class NpcBrain {
     private final AgentDecisionEngine decisionEngine = new AgentDecisionEngine();
     private final NpcEntity npc;
     private NeedType currentActiveGoal;
-    private Behavior activeBehavior;
+    private final NpcBehaviorEngine behaviorEngine;
+    private NpcBehaviorEngine.BehaviorTask activeBehavior;
     private float lastGoalScore = 0f;
     private DecisionTrace lastDecisionTrace;
     private long hungerRetryAfterTick;
@@ -47,6 +48,7 @@ public class NpcBrain {
 
     public NpcBrain(NpcEntity npc) {
         this.npc = npc;
+        this.behaviorEngine = new NpcBehaviorEngine(npc);
         this.currentActiveGoal = NeedType.IDLE;
         this.npc.agentState().setActiveGoal(new GoalIntent(GoalId.IDLE, 5.0f, npc.level().getGameTime()));
     }
@@ -181,7 +183,7 @@ public class NpcBrain {
     private void startBehavior(NeedType type, float score) {
         long now = npc.level().getGameTime();
         npc.stopActiveAction(now, "A more important goal replaced the current action");
-        Behavior previous = activeBehavior;
+        NpcBehaviorEngine.BehaviorTask previous = activeBehavior;
         activeBehavior = null;
         if (previous != null) previous.onStop(npc);
 
@@ -264,10 +266,10 @@ public class NpcBrain {
             }
         }
 
-        Behavior next = BehaviorRegistry.create(type);
+        NpcBehaviorEngine.BehaviorTask next = behaviorEngine.create(type);
         if (next == null && type != NeedType.IDLE) {
             type = NeedType.IDLE;
-            next = BehaviorRegistry.create(type);
+            next = behaviorEngine.create(type);
         }
 
         currentActiveGoal = type;
@@ -296,11 +298,11 @@ public class NpcBrain {
 
         if (activeBehavior == null) {
             if (currentActiveGoal == NeedType.HUNGER && startEatingAction(npc.level().getGameTime(), lastGoalScore)) return;
-            activeBehavior = BehaviorRegistry.create(currentActiveGoal);
+            activeBehavior = behaviorEngine.create(currentActiveGoal);
             if (activeBehavior != null) activeBehavior.onStart(npc);
         }
 
-        Behavior behavior = activeBehavior;
+        NpcBehaviorEngine.BehaviorTask behavior = activeBehavior;
         if (behavior == null) {
             currentActiveGoal = NeedType.IDLE;
             npc.agentState().setActiveGoal(new GoalIntent(GoalId.IDLE, 0.0f, npc.level().getGameTime()));
@@ -319,7 +321,7 @@ public class NpcBrain {
 
     public void stopActiveBehavior() {
         npc.stopActiveAction(npc.level().getGameTime(), "The active goal was explicitly stopped");
-        Behavior previous = activeBehavior;
+        NpcBehaviorEngine.BehaviorTask previous = activeBehavior;
         activeBehavior = null;
         currentActiveGoal = NeedType.IDLE;
         npc.agentState().setActiveGoal(new GoalIntent(GoalId.IDLE, 0.0f, npc.level().getGameTime()));
