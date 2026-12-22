@@ -123,8 +123,9 @@ public final class EdgeTtsProvider implements TtsProvider {
                 } else if (frame.contains("Path:response") && frame.toLowerCase(Locale.ROOT).contains("error")) {
                     result.completeExceptionally(new IllegalStateException("Edge rejected the synthesis request"));
                     webSocket.abort();
+                } else {
+                    webSocket.request(1);
                 }
-                webSocket.request(1);
                 return CompletableFuture.completedFuture(null);
             }
 
