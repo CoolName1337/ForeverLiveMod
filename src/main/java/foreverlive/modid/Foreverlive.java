@@ -431,6 +431,8 @@ public class Foreverlive implements ModInitializer {
                                 "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
                                 "model": "gemini-3.1-flash-lite",
                                 "apiKeyRef": "google",
+                                "routingTier": "economy",
+                                "routingPriority": 10,
                                 "timeoutSeconds": 25,
                                 "maxOutputTokens": 220
                               },
@@ -439,6 +441,8 @@ public class Foreverlive implements ModInitializer {
                                 "endpoint": "https://api.openai.com/v1/chat/completions",
                                 "model": "gpt-5.6-luna",
                                 "apiKeyRef": "openai",
+                                "routingTier": "premium",
+                                "routingPriority": 10,
                                 "timeoutSeconds": 25,
                                 "maxOutputTokens": 220
                               },
@@ -446,6 +450,8 @@ public class Foreverlive implements ModInitializer {
                                 "type": "local",
                                 "endpoint": "http://127.0.0.1:11434/v1/chat/completions",
                                 "model": "qwen2.5:7b",
+                                "routingTier": "economy",
+                                "routingPriority": 20,
                                 "timeoutSeconds": 45,
                                 "maxOutputTokens": 220
                               }
