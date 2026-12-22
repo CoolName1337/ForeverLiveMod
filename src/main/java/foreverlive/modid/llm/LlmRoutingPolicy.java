@@ -40,7 +40,7 @@ public final class LlmRoutingPolicy {
         String[] signals = {"план", "спланиру", "организ", "построй", "проект", "стратег",
                 "объясни", "подробно", "сравни", "проанализ", "реши", "почему", "несколько шаг",
                 "запомни", "вспомни", "договор", "отношен", "задач", "ресурс"};
-        for (String signal : signals) if (text.contains(signal)) score += 7;
+        for (String signal : signals) if (text.contains(signal)) score += 8;
         if (text.contains("walk_to") || text.contains("offer_quest") || text.contains("change_relationship")) score += 12;
         if (turn.userText().length() > 600) score += 12;
         return Math.min(100, score);
