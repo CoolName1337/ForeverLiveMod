@@ -1,0 +1,89 @@
+{
+  "enabled": true,
+  "credentials": {
+    "google": "FOREVERLIVE_GOOGLE_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "elevenlabs": "ELEVENLABS_API_KEY"
+  },
+  "providers": {
+    "llm": {
+      "gemini": {
+        "type": "openai-compatible",
+        "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "model": "gemini-3.5-flash-lite",
+        "apiKeyRef": "google",
+        "routingTier": "economy",
+        "routingPriority": 10,
+        "timeoutSeconds": 25,
+        "maxOutputTokens": 220
+      },
+      "openai": {
+        "type": "openai-compatible",
+        "endpoint": "https://api.openai.com/v1/chat/completions",
+        "model": "gpt-5.6-luna",
+        "apiKeyRef": "openai",
+        "routingTier": "premium",
+        "routingPriority": 10,
+        "timeoutSeconds": 25,
+        "maxOutputTokens": 220
+      },
+      "local": {
+        "type": "local",
+        "endpoint": "http://127.0.0.1:11434/v1/chat/completions",
+        "model": "qwen2.5:7b",
+        "routingTier": "economy",
+        "routingPriority": 20,
+        "timeoutSeconds": 45,
+        "maxOutputTokens": 220
+      }
+    },
+    "stt": {
+      "whisper": {
+        "type": "whisper",
+        "endpoint": "https://api.openai.com/v1/audio/transcriptions",
+        "model": "gpt-transcribe",
+        "apiKeyRef": "openai",
+        "timeoutSeconds": 25
+      },
+      "gemini": {
+        "type": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "apiKeyRef": "google",
+        "timeoutSeconds": 25
+      }
+    },
+    "tts": {
+      "edge": {
+        "type": "edge",
+        "voice": "ru-RU-DmitryNeural",
+        "timeoutSeconds": 35
+      },
+      "elevenlabs": {
+        "type": "elevenlabs",
+        "voice": "YOUR_ELEVENLABS_VOICE_ID",
+        "model": "eleven_flash_v2_5",
+        "apiKeyRef": "elevenlabs",
+        "timeoutSeconds": 35
+      },
+      "gemini": {
+        "type": "gemini",
+        "model": "gemini-3.8-flash-tts",
+        "voice": "Kore",
+        "apiKeyRef": "google",
+        "timeoutSeconds": 35
+      }
+    }
+  },
+  "pipeline": {
+    "llm": ["gemini", "openai", "local"],
+    "stt": ["whisper", "gemini"],
+    "tts": ["edge"]
+  },
+  "limits": {
+    "maxInputChars": 1800,
+    "maxContextChars": 6500,
+    "maxAudioSeconds": 8,
+    "maxAudioBytes": 262144,
+    "requestsPerMinute": 12
+  }
+}
