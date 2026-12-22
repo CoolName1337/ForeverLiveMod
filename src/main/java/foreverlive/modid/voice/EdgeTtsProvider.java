@@ -76,6 +76,7 @@ public final class EdgeTtsProvider implements TtsProvider {
         ByteArrayOutputStream pcm = new ByteArrayOutputStream();
         ByteArrayOutputStream binaryMessage = new ByteArrayOutputStream();
         AtomicBoolean turnEnded = new AtomicBoolean(false);
+        StringBuilder textMessage = new StringBuilder();
         AtomicReference<WebSocket> socketRef = new AtomicReference<>();
 
         WebSocket.Listener listener = new WebSocket.Listener() {
@@ -89,8 +90,9 @@ public final class EdgeTtsProvider implements TtsProvider {
                         + "\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},"
                         + "\"outputFormat\":\"riff-24khz-16bit-mono-pcm\"}}}}";
                 webSocket.sendText(config, true);
+                String locale = voice.contains("-") ? voice.substring(0, voice.lastIndexOf('-')) : "en-US";
                 String ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' "
-                        + "xml:lang='ru-RU'><voice name='" + xml(voice) + "'><prosody rate='0%' pitch='0Hz'>"
+                        + "xml:lang='" + xml(locale) + "'><voice name='" + xml(voice) + "'><prosody rate='0%' pitch='0Hz'>"
                         + xml(text) + "</prosody></voice></speak>";
                 String request = "X-RequestId:" + requestId + "\r\n"
                         + "Content-Type:application/ssml+xml\r\n"
@@ -102,7 +104,13 @@ public final class EdgeTtsProvider implements TtsProvider {
 
             @Override
             public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
-                String frame = data.toString();
+                textMessage.append(data);
+                if (!last) {
+                    webSocket.request(1);
+                    return CompletableFuture.completedFuture(null);
+                }
+                String frame = textMessage.toString();
+                textMessage.setLength(0);
                 if (frame.contains("Path:turn.end")) {
                     turnEnded.set(true);
                     if (pcm.size() == 0) result.completeExceptionally(
