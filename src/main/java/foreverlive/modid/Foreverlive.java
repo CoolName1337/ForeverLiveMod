@@ -498,7 +498,7 @@ public class Foreverlive implements ModInitializer {
                           "pipeline": {
                             "llm": ["gemini", "openai", "local"],
                             "stt": ["whisper", "gemini"],
-                            "tts": ["edge", "elevenlabs", "gemini"]
+                            "tts": ["edge"]
                           }
                         }
                         """;
