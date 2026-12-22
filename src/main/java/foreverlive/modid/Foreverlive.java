@@ -411,6 +411,36 @@ public class Foreverlive implements ModInitializer {
     }
 
     private static final java.util.concurrent.ConcurrentHashMap<java.util.UUID, Long> DIALOGUE_COOLDOWNS = new java.util.concurrent.ConcurrentHashMap<>();
+    // Short-lived, bounded conversation memory scoped to one player + one NPC.
+    private static final java.util.concurrent.ConcurrentHashMap<String, java.util.ArrayDeque<String>> DIALOGUE_HISTORY =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static String appendUserHistory(String key, String text) {
+        var history = DIALOGUE_HISTORY.computeIfAbsent(key, ignored -> new java.util.ArrayDeque<>());
+        synchronized (history) {
+            history.addLast("Player: " + text);
+            trimHistory(history);
+            return String.join("\\n", history);
+        }
+    }
+
+    private static void appendAssistantHistory(String key, String text) {
+        if (text == null || text.isBlank()) return;
+        var history = DIALOGUE_HISTORY.computeIfAbsent(key, ignored -> new java.util.ArrayDeque<>());
+        synchronized (history) {
+            history.addLast("NPC: " + text.trim());
+            trimHistory(history);
+        }
+    }
+
+    private static void trimHistory(java.util.ArrayDeque<String> history) {
+        while (history.size() > 12) history.removeFirst();
+        int chars = history.stream().mapToInt(String::length).sum();
+        while (chars > 3200 && history.size() > 2) {
+            String removed = history.removeFirst();
+            chars -= removed.length();
+        }
+    }
 
     private static void loadLlmConfig() {
         try {
@@ -557,23 +587,33 @@ public class Foreverlive implements ModInitializer {
             rememberedFacts.addAll(npc.agentState().memory().facts(category.name()));
         }
         context = LlmContextAssembler.assemble(npc.actorId().toString(), text, now,
-                context, rememberedFacts, 6000);
+                context, rememberedFacts, 5200);
+        String historyKey = player.getUUID() + ":" + npc.actorId();
+        String recentDialogue = appendUserHistory(historyKey, text);
+        context += "\\nRecent conversation (oldest first; use this to resolve references and maintain continuity):\\n"
+                + recentDialogue;
         var turn = new LlmTurn(npc.actorId().toString(), npc.getNpcName(), player.getUUID().toString(),
                 text, context, payload.conversationId(), now);
         final java.util.concurrent.atomic.AtomicInteger sequence = new java.util.concurrent.atomic.AtomicInteger();
+        final StringBuilder emittedSpeech = new StringBuilder();
         // Synthesize independent sentence chunks concurrently. The client reorders packets by sequence,
         // so slow synthesis of one chunk no longer blocks every later chunk.
         final java.util.List<java.util.concurrent.CompletableFuture<Void>> audioTasks =
                 new java.util.concurrent.CopyOnWriteArrayList<>();
         java.util.function.Consumer<String> onSentence = sentence -> {
             if (sentence == null || sentence.isBlank()) return;
+            synchronized (emittedSpeech) {
+                if (emittedSpeech.length() > 0) emittedSpeech.append(' ');
+                emittedSpeech.append(sentence);
+            }
+            // Send text to chat immediately as soon as the LLM completes a sentence;
+            // do not make chat visibility wait for remote TTS synthesis.
             level.getServer().execute(() -> {
                 if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)
                         || !npc.isAlive() || player.isRemoved() || player.level() != level) return;
                 npc.speak(sentence, 100);
-                if (TTS_PROVIDER == null) {
-                    player.sendSystemMessage(net.minecraft.network.chat.Component.literal("<" + npc.getNpcName() + "> " + sentence));
-                }
+                ServerPlayNetworking.send(player, new NpcDialogueResponsePayload(
+                        payload.entityId(), sentence, "", true));
             });
             if (TTS_PROVIDER == null) return;
             int chunkSequence = sequence.getAndIncrement();
@@ -606,6 +646,14 @@ public class Foreverlive implements ModInitializer {
         LLM_GATEWAY.stream(turn, onSentence).whenComplete((reply, error) -> {
             if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)) return;
             if (reply != null) {
+                String assistantText;
+                synchronized (emittedSpeech) {
+                    assistantText = emittedSpeech.toString().trim();
+                }
+                if (!assistantText.isBlank() && (!reply.fallback()
+                        || "recovered-partial-json".equals(reply.provider()))) {
+                    appendAssistantHistory(historyKey, assistantText);
+                }
                 level.getServer().execute(() -> {
                     if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)
                             || !npc.isAlive() || player.isRemoved() || player.level() != level) return;
