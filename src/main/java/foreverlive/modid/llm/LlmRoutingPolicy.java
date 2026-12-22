@@ -54,6 +54,12 @@ public final class LlmRoutingPolicy {
         return profile == null ? 0 : profile.priority();
     }
     private static int tierDistance(String tier, String preferred) {
+        if (preferred.equals("balanced")) return switch (tier) {
+            case "balanced" -> 0;
+            case "economy" -> 1;
+            case "premium" -> 2;
+            default -> 1;
+        };
         return Math.abs(rank(tier) - rank(preferred));
     }
     private static int rank(String tier) {
