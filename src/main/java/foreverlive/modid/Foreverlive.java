@@ -420,7 +420,7 @@ public class Foreverlive implements ModInitializer {
         synchronized (history) {
             history.addLast("Player: " + text);
             trimHistory(history);
-            return String.join("\\n", history);
+            return String.join("\n", history);
         }
     }
 
@@ -518,7 +518,7 @@ public class Foreverlive implements ModInitializer {
                               },
                               "gemini": {
                                 "type": "gemini",
-                                "model": "gemini-3.8-flash-tts",
+                                "model": "gemini-3.8-flash-lite-tts",
                                 "voice": "Kore",
                                 "apiKeyRef": "google",
                                 "timeoutSeconds": 35
@@ -528,7 +528,7 @@ public class Foreverlive implements ModInitializer {
                           "pipeline": {
                             "llm": ["gemini", "openai", "local"],
                             "stt": ["whisper", "gemini"],
-                            "tts": ["edge"]
+                            "tts": ["gemini"]
                           }
                         }
                         """;
@@ -574,12 +574,12 @@ public class Foreverlive implements ModInitializer {
             return;
         }
         String context = "NPC name: " + npc.getNpcName()
-                + "\\nStable actor id: " + npc.actorId()
-                + "\\nCurrent hunger: " + npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.HUNGER)
-                + "\\nCurrent thirst: " + npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.THIRST)
-                + "\\nCurrent position: " + npc.blockPosition().getX() + ","
+                + "\nStable actor id: " + npc.actorId()
+                + "\nCurrent hunger: " + npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.HUNGER)
+                + "\nCurrent thirst: " + npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.THIRST)
+                + "\nCurrent position: " + npc.blockPosition().getX() + ","
                 + npc.blockPosition().getY() + "," + npc.blockPosition().getZ()
-                + "\\nOnly propose WALK_TO when the player explicitly asks you to go somewhere and gives a concrete destination. "
+                + "\nOnly propose WALK_TO when the player explicitly asks you to go somewhere and gives a concrete destination. "
                 + "WALK_TO target must be x,y,z within 32 blocks. Other operation types are proposals only and will not execute.";
         java.util.List<foreverlive.modid.domain.memory.MemoryFact> rememberedFacts = new java.util.ArrayList<>();
         for (foreverlive.modid.npc.components.memory.MemoryCategory category
@@ -590,7 +590,7 @@ public class Foreverlive implements ModInitializer {
                 context, rememberedFacts, 5200);
         String historyKey = player.getUUID() + ":" + npc.actorId();
         String recentDialogue = appendUserHistory(historyKey, text);
-        context += "\\nRecent conversation (oldest first; use this to resolve references and maintain continuity):\\n"
+        context += "\nRecent conversation (oldest first; use this to resolve references and maintain continuity):\n"
                 + recentDialogue;
         var turn = new LlmTurn(npc.actorId().toString(), npc.getNpcName(), player.getUUID().toString(),
                 text, context, payload.conversationId(), now);
