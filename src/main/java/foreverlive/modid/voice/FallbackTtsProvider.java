@@ -65,6 +65,7 @@ public final class FallbackTtsProvider implements TtsProvider {
     }
     private static String safe(String message) {
         if (message == null || message.isBlank()) return "(no message)";
-        return message.replaceAll("[\\r\\n\\t]", " ").substring(0, Math.min(240, message.length()));
+        String clean = message.replaceAll("[\\r\\n\\t]", " ");
+        return clean.substring(0, Math.min(240, clean.length()));
     }
 }
