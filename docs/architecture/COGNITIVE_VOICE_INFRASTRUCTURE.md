@@ -23,15 +23,9 @@ The same Google AI Studio key can be placed in the top-level `googleApiKey`, or 
 
 ## Edge TTS requirements and limitations
 
-The Edge provider invokes the community Python `edge-tts` package and converts its MP3 output to the mod's PCM WAV format using FFmpeg. Install on the Minecraft server host:
+The Edge provider is implemented directly in Java. It connects to Microsoft's Edge Read Aloud WebSocket, requests mono 24 kHz PCM, and resamples it to ForeverLive's canonical mono 16 kHz PCM WAV format in Java. No Python, edge-tts package, FFmpeg, or API key is required. Default Russian voice: `ru-RU-DmitryNeural`; alternative: `ru-RU-SvetlanaNeural`.
 
-```powershell
-py -m pip install edge-tts
-```
-
-Install FFmpeg and ensure `ffmpeg` is available on PATH. On Linux/macOS, use `python3 -m pip install edge-tts` and configure `pythonExecutable` to `python3` if needed. Configure the voice, Python executable and FFmpeg executable in `providers.json`. Default Russian voice: `ru-RU-DmitryNeural`; alternative: `ru-RU-SvetlanaNeural`.
-
-Edge TTS is an unofficial client for Microsoft's online Edge Read Aloud service, not a supported Microsoft API. It requires internet access, may be throttled or changed upstream, and has no availability guarantee. It does not require an API key. Python, the edge-tts package and FFmpeg are runtime prerequisites on the machine running the Minecraft server; the JAR does not bundle these tools. A failed Edge request skips that sentence's audio chunk while text remains available.
+Edge TTS is an unofficial client for Microsoft's online Edge Read Aloud service, not a supported Microsoft API. It requires internet access, may be throttled or changed upstream, and has no availability guarantee. Microsoft can change its private handshake or token requirements without notice. It does not require an API key or external runtime tools. The WebSocket client and PCM resampler are included in the JAR. A failed Edge request skips that sentence's audio chunk while text remains available.
 
 ## Streaming and cancellation
 
