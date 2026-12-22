@@ -19,7 +19,8 @@ Example:
   "enabled": true,
   "credentials": {
     "google": "FOREVERLIVE_GOOGLE_API_KEY",
-    "openai": "OPENAI_API_KEY"
+    "openai": "OPENAI_API_KEY",
+    "elevenlabs": "ELEVENLABS_API_KEY"
   },
   "providers": {
     "llm": {
@@ -61,6 +62,12 @@ Example:
         "pythonExecutable": "python",
         "ffmpegExecutable": "ffmpeg"
       },
+      "elevenlabs": {
+        "type": "elevenlabs",
+        "voice": "YOUR_ELEVENLABS_VOICE_ID",
+        "model": "eleven_flash_v2_5",
+        "apiKeyRef": "elevenlabs"
+      },
       "gemini": {
         "type": "gemini",
         "model": "gemini-3.8-flash-tts",
@@ -72,7 +79,7 @@ Example:
   "pipeline": {
     "llm": ["gemini", "openai", "local"],
     "stt": ["whisper", "gemini"],
-    "tts": ["edge", "gemini"]
+    "tts": ["edge", "elevenlabs", "gemini"]
   }
 }
 ```
@@ -87,13 +94,13 @@ Old single-profile `llm` / `stt` / `tts` configurations and the deprecated top-l
 
 - LLM: `openai-compatible`, `openai`, `groq`, `local`, `ollama`, and `lm-studio` use the OpenAI-compatible Chat Completions SSE contract. The endpoint must support streaming deltas and JSON-object output.
 - STT: `whisper`, `groq-whisper`, `openai-compatible`, and `openai` use multipart `/v1/audio/transcriptions`; `gemini` uses Gemini audio understanding with inline WAV.
-- TTS: `edge` / `edge-tts`, `gemini`, and OpenAI-compatible `/v1/audio/speech`.
+- TTS: `edge` / `edge-tts`, `elevenlabs`, `gemini`, and OpenAI-compatible `/v1/audio/speech`.
 
 A profile name is only an alias; its `type` selects the adapter. The registry validates missing aliases and required endpoints at startup. A compatible server may still differ in its support for SSE, JSON mode, WAV output or request formats.
 
 ## Edge TTS
 
-Edge is intended as the default low-cost TTS choice and does not require an API key. It uses the community Python `edge-tts` package and FFmpeg on the Minecraft server host:
+Edge is intended as the default low-cost TTS choice and does not require an API key. The default chain then falls back to ElevenLabs (if a key and voice ID are configured), followed by Gemini (if its key is configured). It uses the community Python `edge-tts` package and FFmpeg on the Minecraft server host:
 
 ```powershell
 py -m pip install edge-tts
@@ -103,7 +110,7 @@ Install FFmpeg and ensure `ffmpeg` is on PATH. On Linux/macOS, use `python3 -m p
 
 Edge Read Aloud is an unofficial service client, not a supported Microsoft API. It can be throttled or changed upstream and has no availability guarantee. If Edge fails, the next configured TTS profile is attempted. Text remains available even if every TTS provider fails.
 
-## OpenAI profiles
+## ElevenLabs profile\n\nThe native ElevenLabs adapter uses `POST /v1/text-to-speech/{voice_id}`, authenticates with `xi-api-key`, requests raw `pcm_24000`, and wraps the PCM as WAV in Java. Configure the API key through `credentials.elevenlabs` and set `voice` to a real ElevenLabs voice ID (not a display name). The example uses `eleven_flash_v2_5` for lower latency. No Python or FFmpeg is required for ElevenLabs. If the key or voice ID is missing, the optional profile is skipped rather than disabling the rest of the voice pipeline.\n\n## OpenAI profiles
 
 OpenAI API access is billed separately from ChatGPT subscriptions. The example uses `gpt-5.6-luna` for LLM and `gpt-transcribe` for file transcription. GPT-5.6 Luna is listed at $0.20 per million input tokens and $1.20 per million output tokens; confirm the model is enabled for your API project before relying on it. Verify current model availability, project limits and pricing in the OpenAI platform before enabling these profiles. The STT adapter sends the completed WAV recording to `/v1/audio/transcriptions`; it is not a live/partial transcription session.
 
