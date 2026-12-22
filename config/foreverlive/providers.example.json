@@ -56,8 +56,6 @@
       "edge": {
         "type": "edge",
         "voice": "ru-RU-DmitryNeural",
-        "pythonExecutable": "python",
-        "ffmpegExecutable": "ffmpeg",
         "timeoutSeconds": 35
       },
       "elevenlabs": {
