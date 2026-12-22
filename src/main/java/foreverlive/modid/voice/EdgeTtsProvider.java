@@ -89,17 +89,20 @@ public final class EdgeTtsProvider implements TtsProvider {
                         + "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{"
                         + "\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},"
                         + "\"outputFormat\":\"riff-24khz-16bit-mono-pcm\"}}}}";
-                webSocket.sendText(config, true);
                 String locale = voice.contains("-") ? voice.substring(0, voice.lastIndexOf('-')) : "en-US";
                 String ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' "
                         + "xml:lang='" + xml(locale) + "'><voice name='" + xml(voice) + "'><prosody rate='0%' pitch='0Hz'>"
                         + xml(text) + "</prosody></voice></speak>";
-                String request = "X-RequestId:" + requestId + "\r\n"
-                        + "Content-Type:application/ssml+xml\r\n"
-                        + "X-Timestamp:" + timestamp + "Z\r\n"
-                        + "Path:ssml\r\n\r\n" + ssml;
-                webSocket.sendText(request, true);
-                webSocket.request(1);
+                String request = "X-RequestId:" + requestId + "\\r\\n"
+                        + "Content-Type:application/ssml+xml\\r\\n"
+                        + "X-Timestamp:" + timestamp + "Z\\r\\n"
+                        + "Path:ssml\\r\\n\\r\\n" + ssml;
+                webSocket.sendText(config, true)
+                        .thenCompose(ignored -> webSocket.sendText(request, true))
+                        .whenComplete((ignored, error) -> {
+                            if (error != null) result.completeExceptionally(error);
+                            else webSocket.request(1);
+                        });
             }
 
             @Override
