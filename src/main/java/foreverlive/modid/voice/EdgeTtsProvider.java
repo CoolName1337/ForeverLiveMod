@@ -224,7 +224,7 @@ public final class EdgeTtsProvider implements TtsProvider {
         int samples = dataLength / 2;
         int outputSamples = samples * 2 / 3;
         byte[] output = new byte[outputSamples * 2];
-        ByteBuffer input = ByteBuffer.wrap(source, dataOffset, dataLength).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer input = ByteBuffer.wrap(source, dataOffset, dataLength).slice().order(ByteOrder.LITTLE_ENDIAN);
         ByteBuffer out = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN);
         for (int i = 0; i < outputSamples; i++) {
             // 3:2 decimation with a short box filter to reduce aliasing.
