@@ -50,7 +50,7 @@ public final class VoiceProviderRegistry {
             if (!string(p, "apiKeyRef", "").isBlank() && providerKeys.isEmpty()) continue;
             llmProviders.add(new OpenAiCompatibleProvider(new LlmProviderConfig(id, URI.create(endpoint), model,
                     providerKeys, Duration.ofSeconds(timeout), output, true)));
-            String tier = string(p, "routingTier", "balanced");
+            String tier = string(p, "routingTier", inferTier(id, model, type));
             int priority = bounded(p, "routingPriority", 0, -1000, 1000);
             routingProfiles.put(id, new LlmRoutingPolicy.Profile(id, tier, priority));
         }
@@ -170,6 +170,14 @@ public final class VoiceProviderRegistry {
         if (value != null && !value.isBlank()) out.add(value.trim());
     }
     private static String first(List<String> values) { return values.isEmpty() ? "" : values.get(0); }
+    private static String inferTier(String id, String model, String type) {
+        String hint = (id + " " + model + " " + type).toLowerCase(Locale.ROOT);
+        if (hint.contains("local") || hint.contains("flash-lite") || hint.contains("flash_lite")
+                || hint.contains("mini") || hint.contains("economy") || hint.contains("free")) return "economy";
+        if (hint.contains("gpt-5") || hint.contains("gpt-6") || hint.contains("opus")
+                || hint.contains("pro") || hint.contains("premium") || hint.contains("reasoner")) return "premium";
+        return "balanced";
+    }
     private static boolean isCompatible(String type) {
         return type.equals("openai-compatible") || type.equals("openai") || type.equals("gemini") || type.equals("groq")
                 || type.equals("local") || type.equals("ollama") || type.equals("lm-studio");
