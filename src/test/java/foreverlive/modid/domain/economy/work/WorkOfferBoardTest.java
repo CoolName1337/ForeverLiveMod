@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class WorkOfferBoardTest {
     private static final ResourceId COIN = new ResourceId("foreverlive:coin");
+    private static final ResourceId LOG = new ResourceId("minecraft:oak_log");
 
     private WorkOffer offer(ActorId issuer, long createdAt, long expiresAt) {
         return new WorkOffer(
@@ -74,6 +75,55 @@ class WorkOfferBoardTest {
         assertEquals(5L, contract.finishedAt());
         assertThrows(IllegalStateException.class,
                 () -> contract.complete(worker, 6L));
+    }
+
+    @Test
+    void boardSnapshotRestoresOpenOffersAndContractHistory() {
+        ActorId issuer = ActorId.random();
+        ActorId worker = ActorId.random();
+        WorkOfferBoard original = new WorkOfferBoard();
+        WorkOffer multi = new WorkOffer(WorkOfferId.random(), issuer, "action_woodcut",
+                "Cut timber", "Deliver logs", ResourceBundle.of(java.util.Map.of(LOG, 1L)),
+                ResourceBundle.empty(), ResourceBundle.of(java.util.Map.of(COIN, 5L)),
+                0L, 100L, null, 2);
+        WorkOffer single = offer(issuer, 0L, 100L);
+        original.post(multi, 0L);
+        original.post(single, 0L);
+        WorkContract active = original.tryAccept(multi.id(), worker, 1L).orElseThrow();
+        active.markMaterialsReleased(worker);
+        WorkContract completed = original.tryAccept(single.id(), ActorId.random(), 2L).orElseThrow();
+        completed.complete(completed.workerId(), 3L, "Delivered");
+
+        WorkContract restoredActive = WorkContract.restore(active.id(), active.offer(), active.workerId(),
+                active.acceptedAt(), active.status(), active.finishedAt(), active.outcome(),
+                active.materialsReleased());
+        WorkContract restoredCompleted = WorkContract.restore(completed.id(), completed.offer(), completed.workerId(),
+                completed.acceptedAt(), completed.status(), completed.finishedAt(), completed.outcome(),
+                completed.materialsReleased());
+        WorkOfferBoard restored = new WorkOfferBoard();
+        restored.restoreSnapshot(original.allOffers(), java.util.List.of(restoredActive, restoredCompleted),
+                original.openOfferIds());
+
+        assertEquals(WorkContract.Status.ACTIVE, restored.findContract(active.id()).orElseThrow().status());
+        assertTrue(restored.findContract(active.id()).orElseThrow().materialsReleased());
+        assertEquals(WorkContract.Status.COMPLETED, restored.findContract(completed.id()).orElseThrow().status());
+        assertEquals(1, restored.openOffers(4L).size());
+        assertEquals(1, restored.remainingSlots(multi.id()));
+    }
+
+    @Test
+    void completedProjectCanWithdrawItsRemainingOpenProcurementOffers() {
+        ActorId issuer = ActorId.random();
+        WorkProjectId projectId = WorkProjectId.random();
+        WorkOfferBoard board = new WorkOfferBoard();
+        WorkOffer offer = new WorkOffer(WorkOfferId.random(), issuer, "action_woodcut",
+                "Gather timber", "Deliver one log", ResourceBundle.empty(),
+                ResourceBundle.of(java.util.Map.of(LOG, 1L)),
+                ResourceBundle.of(java.util.Map.of(COIN, 2L)), 0L, 100L, projectId, 2);
+        board.post(offer, 0L);
+
+        assertEquals(1, board.withdrawProjectOffers(projectId, issuer));
+        assertTrue(board.openOffers(1L).isEmpty());
     }
 
     @Test

@@ -5,6 +5,10 @@ import foreverlive.modid.application.action.AgentActionPort;
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
 import foreverlive.modid.entities.NpcEntity;
+import foreverlive.modid.domain.economy.resource.ResourceBundle;
+import foreverlive.modid.domain.economy.resource.ResourceId;
+import foreverlive.modid.npc.economy.WorkMarketSavedData;
+import net.minecraft.server.level.ServerLevel;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryEntry;
 import foreverlive.modid.npc.components.memory.MemoryTag;
@@ -23,6 +27,7 @@ import java.util.Set;
 public final class HarvestBerryBushActionPort implements AgentActionPort {
     private static final double ARRIVAL_DISTANCE_SQUARED = 4.0;
     private static final long TIMEOUT_TICKS = 240L;
+    private static final ResourceId SWEET_BERRIES = new ResourceId("minecraft:sweet_berries");
     private static final int MAX_REPLANS = 3;
 
     private final NpcEntity npc;
@@ -43,7 +48,7 @@ public final class HarvestBerryBushActionPort implements AgentActionPort {
         return action != null && ActionType.GATHER_BERRIES.equals(action.type())
                 && npc.actorId().equals(action.actorId()) && activeAction == null
                 && npc.isAlive() && !npc.level().isClientSide()
-                && !hasFoodInInventory() && findTarget() != null;
+                && canGatherForThisAction(action) && findTarget() != null;
     }
 
     @Override
@@ -57,6 +62,7 @@ public final class HarvestBerryBushActionPort implements AgentActionPort {
             clear();
             throw new IllegalStateException("Could not navigate to a remembered berry bush");
         }
+        action.updateExplanation("Travelling to remembered ripe sweet-berry bush at " + target);
     }
 
     @Override
@@ -72,6 +78,7 @@ public final class HarvestBerryBushActionPort implements AgentActionPort {
             return;
         }
         if (!isRipeBush(target)) {
+            rememberSourceUnavailable(target);
             if (replans++ < MAX_REPLANS && selectAndApproach()) return;
             dispatcher.fail(action, now, "Remembered berry source is no longer ripe or available");
             return;
@@ -96,16 +103,27 @@ public final class HarvestBerryBushActionPort implements AgentActionPort {
         }
         var state = npc.level().getBlockState(target);
         int count = 1 + (npc.getRandom().nextFloat() < 0.5f ? 1 : 0);
-        ItemStack berries = new ItemStack(Items.SWEET_BERRIES, count);
+        ResourceBundle expected = expectedOutputFor(activeAction);
+        long required = expected.amountOf(SWEET_BERRIES);
+        int collectCount = required > 0L ? Math.toIntExact(required) : count;
+        if (collectCount > count) {
+            dispatcher.fail(activeAction, now, "The harvested bush did not yield the contracted berry quantity");
+            return;
+        }
+        ItemStack berries = new ItemStack(Items.SWEET_BERRIES, collectCount);
         ItemStack remainder = npc.getInventory().addItem(berries);
+        if (!remainder.isEmpty() && required > 0L) {
+            dispatcher.fail(activeAction, now, "NPC inventory cannot hold the contracted berry delivery");
+            return;
+        }
         if (!remainder.isEmpty()) Block.popResource(npc.level(), target, remainder);
+        if (count > collectCount) Block.popResource(npc.level(), target, new ItemStack(Items.SWEET_BERRIES, count - collectCount));
         // Match vanilla sweet-berry-bush harvesting: keep the plant and reset it to age 1.
         npc.level().setBlock(target, state.setValue(SweetBerryBushBlock.AGE, 1), 3);
         npc.getInventory().setChanged();
-        npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, target, 12_000L,
-                MemoryTag.BERRY_BUSH, MemoryTag.FOOD);
+        rememberSourceUnavailable(target);
         npc.resourceStore().snapshot();
-        dispatcher.complete(activeAction, now, "Harvested " + count + " sweet berries from a remembered source");
+        dispatcher.complete(activeAction, now, "Harvested " + collectCount + " sweet berries from source at " + target);
         clear();
     }
 
@@ -127,6 +145,30 @@ public final class HarvestBerryBushActionPort implements AgentActionPort {
                 .orElse(null);
     }
 
+    private void rememberSourceUnavailable(BlockPos pos) {
+        if (pos == null) return;
+        npc.memory.forgetAt(MemoryCategory.BLOCKS, pos);
+        if (npc.level().hasChunkAt(pos)
+                && npc.level().getBlockState(pos).is(Blocks.SWEET_BERRY_BUSH)) {
+            npc.memory.rememberBlock(MemoryCategory.BLOCKS, pos, MemoryTag.BERRY_BUSH);
+        }
+    }
+
+    private boolean canGatherForThisAction(AgentAction action) {
+        ResourceBundle expected = expectedOutputFor(action);
+        if (expected.isEmpty()) return !hasFoodInInventory();
+        return expected.amounts().entrySet().stream()
+                .allMatch(entry -> entry.getKey().equals(SWEET_BERRIES) && entry.getValue() <= 2L);
+    }
+
+    private ResourceBundle expectedOutputFor(AgentAction action) {
+        if (action == null || action.contractId() == null || !(npc.level() instanceof ServerLevel serverLevel)) {
+            return ResourceBundle.empty();
+        }
+        return WorkMarketSavedData.get(serverLevel).board().findContract(action.contractId())
+                .map(contract -> contract.offer().expectedOutput())
+                .orElse(ResourceBundle.empty());
+    }
     private boolean hasFoodInInventory() {
         for (int slot = 0; slot < npc.getInventory().getContainerSize(); slot++) {
             if (npc.getInventory().getItem(slot).has(net.minecraft.core.component.DataComponents.FOOD)) return true;

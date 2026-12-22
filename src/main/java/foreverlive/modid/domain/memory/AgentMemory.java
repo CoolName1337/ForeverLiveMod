@@ -24,6 +24,7 @@ public final class AgentMemory {
 
     public void remember(MemoryFact fact) {
         Objects.requireNonNull(fact, "fact");
+        expire(fact.observedAtTick());
         FactKey key = keyOf(fact);
         if (fact.isPersistent() || fact.importance() >= 90) {
             removeWorkingDuplicate(fact);
@@ -72,6 +73,7 @@ public final class AgentMemory {
         if (facts != null) {
             for (int i = 0; i < facts.size(); i++) {
                 MemoryFact candidate = facts.get(i);
+                if (candidate.isExpired(nowTick)) continue;
                 double weight = weight(candidate, from, nowTick);
                 if (weight < bestWeight) {
                     best = candidate;
@@ -80,7 +82,7 @@ public final class AgentMemory {
             }
         }
         for (MemoryFact candidate : persistent.values()) {
-            if (!category.equals(candidate.category())) continue;
+            if (!category.equals(candidate.category()) || candidate.isExpired(nowTick)) continue;
             double weight = weight(candidate, from, nowTick);
             if (weight < bestWeight) {
                 best = candidate;
@@ -109,6 +111,15 @@ public final class AgentMemory {
         persistent.entrySet().removeIf(entry ->
                 category.equals(entry.getValue().category())
                         && position.equals(entry.getValue().position()));
+    }
+
+    public void forgetActor(String category, ActorId actorId) {
+        Objects.requireNonNull(category, "category");
+        Objects.requireNonNull(actorId, "actorId");
+        List<MemoryFact> facts = working.get(category);
+        if (facts != null) facts.removeIf(fact -> actorId.equals(fact.subjectId()));
+        persistent.entrySet().removeIf(entry -> category.equals(entry.getValue().category())
+                && actorId.equals(entry.getValue().subjectId()));
     }
 
     public void expire(long currentTick) {

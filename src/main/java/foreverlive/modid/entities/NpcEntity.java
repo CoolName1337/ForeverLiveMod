@@ -4,12 +4,6 @@ import foreverlive.modid.Foreverlive;
 import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.action.ActionType;
 import foreverlive.modid.domain.action.AgentAction;
-import foreverlive.modid.npc.exploration.ExplorationActionPort;
-import foreverlive.modid.npc.actions.ItemCollectionActionPort;
-import foreverlive.modid.npc.actions.HarvestBerryBushActionPort;
-import foreverlive.modid.npc.actions.TakeFoodFromContainerActionPort;
-import foreverlive.modid.npc.actions.EatFoodActionPort;
-import foreverlive.modid.application.action.AgentActionDispatcher;
 import foreverlive.modid.application.action.AgentActionRuntime;
 import foreverlive.modid.domain.agent.AgentState;
 import foreverlive.modid.domain.agent.DecisionTrace;
@@ -19,6 +13,8 @@ import foreverlive.modid.npc.observability.ServerSimulationObservability;
 import foreverlive.modid.domain.agent.NeedState;
 import foreverlive.modid.domain.agent.AgentPersonality;
 import foreverlive.modid.domain.economy.resource.ResourceStore;
+import foreverlive.modid.domain.economy.resource.ResourceBundle;
+import foreverlive.modid.domain.economy.resource.ResourceId;
 import foreverlive.modid.npc.economy.InventoryResourceStore;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryTag;
@@ -27,29 +23,29 @@ import foreverlive.modid.npc.*;
 import foreverlive.modid.npc.components.proccessing.NpcBrain;
 import foreverlive.modid.npc.components.memory.NpcMemory;
 import foreverlive.modid.npc.persistence.AgentStatePersistenceAdapter;
+import foreverlive.modid.npc.persistence.AgentPlanningPersistenceAdapter;
 import foreverlive.modid.npc.production.WoodcuttingProcess;
-import foreverlive.modid.npc.production.WoodcuttingActionPort;
 import foreverlive.modid.npc.social.ServerSocialInteractionAdapter;
-import foreverlive.modid.npc.social.SocializeActionPort;
+import foreverlive.modid.npc.social.SocialRequestService;
 import foreverlive.modid.npc.components.proccessing.NpcSensors;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.storage.ValueInput;
@@ -65,6 +61,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     private static final float DOMAIN_TIME_UNITS_PER_MINECRAFT_TICK = 0.013888f;
     public static final int NEEDS_UPDATE_PER_TICK = 20;
     private final AgentStatePersistenceAdapter agentPersistence = new AgentStatePersistenceAdapter();
+    private final AgentPlanningPersistenceAdapter planningPersistence = new AgentPlanningPersistenceAdapter();
     private final AgentState agentState = new AgentState(ActorId.random());
 
     private BlockPos targetPos;
@@ -77,31 +74,9 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     public final NpcSyncTracker syncTracker = new NpcSyncTracker(this);
     private final SimpleContainer inventory = new SimpleContainer(27);
     private final WoodcuttingProcess woodcuttingProcess = new WoodcuttingProcess(this);
-    private final AgentActionDispatcher actionDispatcher = new AgentActionDispatcher();
-    private final WoodcuttingActionPort woodcuttingActionPort = new WoodcuttingActionPort(this, actionDispatcher);
-    private final ExplorationActionPort explorationActionPort = new ExplorationActionPort(this, actionDispatcher);
-    private final SocializeActionPort socializeActionPort = new SocializeActionPort(this, actionDispatcher);
-    private final ItemCollectionActionPort foodCollectionActionPort =
-            new ItemCollectionActionPort(this, actionDispatcher, ActionType.COLLECT_FOOD, true);
-    private final ItemCollectionActionPort drinkCollectionActionPort =
-            new ItemCollectionActionPort(this, actionDispatcher, ActionType.COLLECT_DRINK, false);
-    private final HarvestBerryBushActionPort berryHarvestActionPort =
-            new HarvestBerryBushActionPort(this, actionDispatcher);
-    private final TakeFoodFromContainerActionPort takeFoodFromContainerActionPort =
-            new TakeFoodFromContainerActionPort(this, actionDispatcher);
-    private final EatFoodActionPort eatFoodActionPort = new EatFoodActionPort(this, actionDispatcher);
-    private AgentAction activeRuntimeAction;
-    {
-        actionDispatcher.register(ActionType.WOODCUT, woodcuttingActionPort);
-        actionDispatcher.register(ActionType.EXPLORE, explorationActionPort);
-        actionDispatcher.register(ActionType.SOCIALIZE, socializeActionPort);
-        actionDispatcher.register(ActionType.COLLECT_FOOD, foodCollectionActionPort);
-        actionDispatcher.register(ActionType.COLLECT_DRINK, drinkCollectionActionPort);
-        actionDispatcher.register(ActionType.GATHER_BERRIES, berryHarvestActionPort);
-        actionDispatcher.register(ActionType.TAKE_FOOD_FROM_CONTAINER, takeFoodFromContainerActionPort);
-        actionDispatcher.register(ActionType.EAT_FOOD, eatFoodActionPort);
-    }
+    private final NpcActionRuntimeAdapter actionRuntime = new NpcActionRuntimeAdapter(this);
     private boolean observabilityRegistered;
+    private boolean deathReported;
     private DecisionTrace lastObservedDecisionTrace;
     private final ResourceStore resourceStore = new InventoryResourceStore(
             inventory,
@@ -135,28 +110,61 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         return resourceStore;
     }
 
-    /** Starts an explicitly assigned legacy woodcutting process. */
-    public void startWoodcutting() {
-        woodcuttingProcess.start();
+    /** Starts woodcutting only for the currently dispatched WOODCUT action. */
+    public void startWoodcutting(AgentAction action, Runnable onCompleted, Consumer<String> onFailed) {
+        startWoodcutting(action, onCompleted, onFailed, ResourceBundle.empty());
     }
 
-    /** Starts the woodcutting executor and reports its observed terminal result. */
-    public void startWoodcutting(Runnable onCompleted, Consumer<String> onFailed) {
-        woodcuttingProcess.start(onCompleted, onFailed);
+    public void startWoodcutting(AgentAction action, Runnable onCompleted, Consumer<String> onFailed,
+                                 ResourceBundle expectedOutput) {
+        if (action == null || action.status() != AgentAction.Status.RUNNING
+                || !ActionType.WOODCUT.equals(action.type()) || !actorId().equals(action.actorId())) {
+            throw new IllegalStateException("Woodcutting requires this NPC's running WOODCUT action");
+        }
+        woodcuttingProcess.start(onCompleted, onFailed, expectedOutput);
+    }
+
+    /** Collect the contract's exact item output from freshly harvested block drops. */
+    public boolean collectWorkOutput(AgentAction action, ResourceBundle expectedOutput) {
+        if (expectedOutput == null || expectedOutput.isEmpty()) return true;
+        if (!(level() instanceof ServerLevel serverLevel)) return false;
+        for (var entry : expectedOutput.amounts().entrySet()) {
+            long remaining = entry.getValue();
+            for (ItemEntity drop : serverLevel.getEntitiesOfClass(ItemEntity.class, getBoundingBox().inflate(8.0))) {
+                if (!drop.isAlive() || !new ResourceId(BuiltInRegistries.ITEM.getKey(drop.getItem().getItem()).toString()).equals(entry.getKey())) continue;
+                int offered = (int) Math.min(remaining, drop.getItem().getCount());
+                if (offered <= 0) continue;
+                var stack = drop.getItem().copy();
+                stack.setCount(offered);
+                var remainder = inventory.addItem(stack);
+                int inserted = offered - remainder.getCount();
+                if (inserted > 0) {
+                    drop.getItem().shrink(inserted);
+                    remaining -= inserted;
+                    inventory.setChanged();
+                }
+                if (drop.getItem().isEmpty()) drop.discard();
+                if (remaining == 0L) break;
+            }
+            if (remaining > 0L) return false;
+        }
+        return resourceStore.snapshot().contains(expectedOutput);
     }
 
     public boolean isWoodcuttingActive() {
         return woodcuttingProcess.isActive();
     }
 
+    /** Ticked only by the registered WOODCUT action executor. */
+    public void tickWoodcuttingProcess(AgentAction action) {
+        if (actionRuntime.activeAction() == action && action.status() == AgentAction.Status.RUNNING
+                && ActionType.WOODCUT.equals(action.type())) woodcuttingProcess.tick();
+    }
+
     public boolean startAction(AgentAction action, long now, String reason) {
-        if (activeRuntimeAction != null && activeRuntimeAction.status() == AgentAction.Status.RUNNING) return false;
-        boolean started = actionDispatcher.start(action, now, reason);
-        if (started) {
-            activeRuntimeAction = action;
-            recordActionEvent(action, SimulationEventType.ACTION_STARTED, now, reason);
-        }
-        return started && action.status() == AgentAction.Status.RUNNING;
+        boolean started = actionRuntime.startAction(action, now, reason);
+        if (started) brain.onActionStarted(action);
+        return started;
     }
 
     @Override
@@ -164,49 +172,32 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         return startAction(action, now, reason);
     }
 
+    public boolean isIdleActionRunning() {
+        return actionRuntime.isIdleActionRunning();
+    }
+
     public boolean hasRunningAction() {
-        return activeRuntimeAction != null && activeRuntimeAction.status() == AgentAction.Status.RUNNING;
+        return actionRuntime.isRunning();
     }
 
     @Override
     public void tick(AgentAction action, long now) {
-        if (activeRuntimeAction != action) return;
-        if (action.status() == AgentAction.Status.RUNNING) actionDispatcher.tick(action, now);
-        if (action.status() != AgentAction.Status.RUNNING) {
-            SimulationEventType eventType = switch (action.status()) {
-                case COMPLETED -> SimulationEventType.ACTION_COMPLETED;
-                case FAILED -> SimulationEventType.ACTION_FAILED;
-                case CANCELLED -> SimulationEventType.ACTION_CANCELLED;
-                default -> null;
-            };
-            if (eventType != null) recordActionEvent(action, eventType, now, action.explanation());
-            if (ActionType.EXPLORE.equals(action.type())) {
-                NeedState curiosity = agentState.getNeed(foreverlive.modid.domain.agent.NeedId.EXPLORE);
-                if (curiosity != null) {
-                    if (action.status() == AgentAction.Status.COMPLETED) curiosity.setValue(100.0f);
-                    else if (action.status() == AgentAction.Status.FAILED) curiosity.setValue(85.0f);
-                }
-            }
-            activeRuntimeAction = null;
-        }
+        actionRuntime.tick(action, now);
+        if (action.status() != AgentAction.Status.RUNNING) brain.onActionFinished(action);
     }
 
     public void tickRuntimeAction(long now) {
-        AgentAction action = activeRuntimeAction;
+        AgentAction action = actionRuntime.activeAction();
         if (action != null) tick(action, now);
     }
 
     @Override
     public void cancel(AgentAction action, long now, String reason) {
-        if (activeRuntimeAction != action) return;
-        if (action.status() == AgentAction.Status.RUNNING) {
-            actionDispatcher.cancel(action, now, reason);
-            recordActionEvent(action, SimulationEventType.ACTION_CANCELLED, now, reason);
-        }
-        activeRuntimeAction = null;
+        actionRuntime.cancel(action, now, reason);
+        if (action.status() != AgentAction.Status.RUNNING) brain.onActionFinished(action);
     }
 
-    private void recordActionEvent(AgentAction action, SimulationEventType type, long now, String summary) {
+    public void recordActionEvent(AgentAction action, SimulationEventType type, long now, String summary) {
         if (level() instanceof ServerLevel serverLevel) {
             ServerSimulationObservability.get(serverLevel).eventJournal().append(
                     now, actorId(), type, action.type().value(), summary);
@@ -214,12 +205,15 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
     }
 
     public void stopActiveAction(long now, String reason) {
-        AgentAction action = activeRuntimeAction;
-        if (action != null) cancel(action, now, reason);
+        AgentAction action = actionRuntime.activeAction();
+        if (action == null) return;
+        actionRuntime.stopActive(now, reason);
+        if (action.status() != AgentAction.Status.RUNNING) brain.onActionFinished(action);
     }
 
-    public void stopWoodcutting() {
-        woodcuttingProcess.stop();
+    public void stopWoodcutting(AgentAction action) {
+        if (action != null && ActionType.WOODCUT.equals(action.type())
+                && actorId().equals(action.actorId())) woodcuttingProcess.stop();
     }
 
     public float getNeedThreshold(NeedType type){
@@ -319,7 +313,9 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
 
         memory.save(valueOutput);
         brain.save(valueOutput);
+        ContainerHelper.saveAllItems(valueOutput, inventory.getItems());
         agentPersistence.save(agentState, valueOutput);
+        planningPersistence.save(agentState, valueOutput);
 
 
         if(targetPos != null)
@@ -334,8 +330,10 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
 
         // Restore the persistent domain identity before migrating any legacy social records.
         agentPersistence.load(agentState, valueInput, NeedType.values());
+        planningPersistence.load(agentState, valueInput);
         memory.read(valueInput);
         brain.load(valueInput);
+        ContainerHelper.loadAllItems(valueInput, inventory.getItems());
 
         long posLong = valueInput.getLongOr("target_pos", -1L);
         if (posLong != -1L) {
@@ -370,39 +368,6 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         return InteractionResult.SUCCESS;
     }
 
-    @Override
-    public void aiStep() {
-        super.aiStep();
-        // Inventory mutations and item removal are authoritative server operations.
-        if (!level().isClientSide()) {
-            pickUpItems();
-        }
-    }
-    public void pickUpItems() {
-        List<ItemEntity> items = level().getEntitiesOfClass(
-                ItemEntity.class, getBoundingBox().inflate(1.5, 1.0, 1.5));
-        boolean inventoryChanged = false;
-
-        for (ItemEntity itemEntity : items) {
-            ItemStack stack = itemEntity.getItem();
-            int originalCount = stack.getCount();
-            ItemStack remainder = inventory.addItem(stack);
-
-            if (remainder.isEmpty()) {
-                inventoryChanged = true;
-                itemEntity.discard();
-                playSound(SoundEvents.ITEM_PICKUP, 0.5f, 1.5f);
-            } else {
-                if (remainder.getCount() < originalCount) inventoryChanged = true;
-                itemEntity.setItem(remainder);
-            }
-        }
-
-        if (inventoryChanged && !level().isClientSide()) {
-            resourceStore.snapshot();
-        }
-    }
-
     // дал пизды
     public boolean doHurtTarget(Entity target){
         if(level() instanceof ServerLevel serverLevel)
@@ -426,6 +391,17 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
             // this.playSound(SoundEvents.VILLAGER_HURT, 1.0f, 1.0f);
         }
     }
+    @Override
+    public void die(DamageSource damageSource) {
+        if (!deathReported && !level().isClientSide() && level() instanceof ServerLevel serverLevel) {
+            deathReported = true;
+            stopActiveAction(serverLevel.getGameTime(), "NPC died; active action was terminated");
+            ServerSimulationObservability.get(serverLevel).removeAgent(agentState.id(), serverLevel.getGameTime(), true);
+            observabilityRegistered = false;
+        }
+        super.die(damageSource);
+    }
+
     @Override
     public void remove(Entity.RemovalReason reason) {
         if (observabilityRegistered && this.level() instanceof ServerLevel serverLevel) {
@@ -464,7 +440,6 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
             lastObservedDecisionTrace = decision;
         }
 
-        this.woodcuttingProcess.tick();
         this.tickRuntimeAction(gameTime);
 
         if(isPhase(200)){

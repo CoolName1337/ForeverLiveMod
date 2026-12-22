@@ -1,6 +1,8 @@
 package foreverlive.modid.S2C;
 
 import foreverlive.modid.domain.observability.*;
+import foreverlive.modid.entities.NpcEntity;
+import foreverlive.modid.domain.planning.PlanStepStatus;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -75,9 +77,32 @@ public record ObservabilityPayload(boolean fullSnapshot, long cursor,
                 b -> new ResourceData(b.readUtf(MAX_TEXT), b.readLong()));
     }
 
+    public record PlanningData(int activeIntents, int activeObjectives, int activePlans,
+                                int readySteps, int inProgressSteps, int evaluatedPlans, int feasiblePlans) {
+        static final StreamCodec<RegistryFriendlyByteBuf, PlanningData> CODEC = StreamCodec.of(
+                (b, v) -> {
+                    b.writeVarInt(v.activeIntents()); b.writeVarInt(v.activeObjectives());
+                    b.writeVarInt(v.activePlans()); b.writeVarInt(v.readySteps());
+                    b.writeVarInt(v.inProgressSteps()); b.writeVarInt(v.evaluatedPlans());
+                    b.writeVarInt(v.feasiblePlans());
+                },
+                b -> new PlanningData(b.readVarInt(), b.readVarInt(), b.readVarInt(),
+                        b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt()));
+
+        public PlanningData {
+            if (activeIntents < 0 || activeObjectives < 0 || activePlans < 0
+                    || readySteps < 0 || inProgressSteps < 0 || evaluatedPlans < 0
+                    || feasiblePlans < 0 || feasiblePlans > evaluatedPlans) {
+                throw new IllegalArgumentException("Invalid planning metrics");
+            }
+        }
+
+        public static PlanningData empty() { return new PlanningData(0, 0, 0, 0, 0, 0, 0); }
+    }
+
     public record AgentData(String actorId, String name, String activeGoal, long observedAt,
                             List<NeedData> needs, DecisionData decision, long resourceRevision,
-                            List<ResourceData> resources) {
+                            List<ResourceData> resources, PlanningData planning) {
         static final StreamCodec<RegistryFriendlyByteBuf, AgentData> CODEC = StreamCodec.of(
                 (b, v) -> {
                     b.writeUtf(shortText(v.actorId()), MAX_TEXT); b.writeUtf(shortText(v.name()), MAX_TEXT);
@@ -87,6 +112,7 @@ public record ObservabilityPayload(boolean fullSnapshot, long cursor,
                     if (v.decision() != null) DecisionData.CODEC.encode(b, v.decision());
                     b.writeLong(v.resourceRevision());
                     writeList(b, v.resources(), MAX_RESOURCES, ResourceData.CODEC);
+                    PlanningData.CODEC.encode(b, v.planning());
                 },
                 b -> {
                     String actorId = b.readUtf(MAX_TEXT), name = b.readUtf(MAX_TEXT);
@@ -94,10 +120,22 @@ public record ObservabilityPayload(boolean fullSnapshot, long cursor,
                     List<NeedData> needs = readList(b, MAX_NEEDS, NeedData.CODEC);
                     DecisionData decision = b.readBoolean() ? DecisionData.CODEC.decode(b) : null;
                     long revision = b.readLong();
-                    return new AgentData(actorId, name, goal, observed, needs, decision, revision,
-                            readList(b, MAX_RESOURCES, ResourceData.CODEC));
+                    List<ResourceData> resources = readList(b, MAX_RESOURCES, ResourceData.CODEC);
+                    PlanningData planning = PlanningData.CODEC.decode(b);
+                    return new AgentData(actorId, name, goal, observed, needs, decision, revision, resources, planning);
                 });
-        public AgentData { needs = List.copyOf(needs); resources = List.copyOf(resources); }
+        public AgentData {
+            needs = List.copyOf(needs);
+            resources = List.copyOf(resources);
+            planning = planning == null ? PlanningData.empty() : planning;
+        }
+
+        public AgentData(String actorId, String name, String activeGoal, long observedAt,
+                         List<NeedData> needs, DecisionData decision, long resourceRevision,
+                         List<ResourceData> resources) {
+            this(actorId, name, activeGoal, observedAt, needs, decision, resourceRevision,
+                    resources, PlanningData.empty());
+        }
     }
 
     public record EventData(long sequence, long gameTime, String actorId, String type,
@@ -129,6 +167,24 @@ public record ObservabilityPayload(boolean fullSnapshot, long cursor,
         return new AgentData(snapshot.actorId().toString(), snapshot.displayName(),
                 snapshot.activeGoal().value(), snapshot.observedAtGameTime(), needs, decision,
                 snapshot.resources().map(r -> r.revision()).orElse(-1L), resources);
+    }
+
+    /** Adds live domain planning metrics without exposing mutable agent aggregates to the client. */
+    public static AgentData from(AgentSimulationSnapshot snapshot, NpcEntity npc) {
+        AgentData base = from(snapshot);
+        if (npc == null) return base;
+        var state = npc.agentState();
+        var plans = state.plans().all().stream().filter(plan -> !plan.status().isTerminal()).toList();
+        int ready = plans.stream().mapToInt(plan -> plan.readySteps().size()).sum();
+        int inProgress = plans.stream().flatMap(plan -> plan.steps().stream())
+                .mapToInt(step -> step.status() == PlanStepStatus.IN_PROGRESS ? 1 : 0).sum();
+        var evaluations = npc.brain.getLastPlanEvaluations();
+        int feasible = (int) evaluations.values().stream().filter(evaluation -> evaluation.resourceFeasible()).count();
+        PlanningData planning = new PlanningData(state.intents().active().size(),
+                state.objectives().active().size(), plans.size(), ready, inProgress,
+                evaluations.size(), feasible);
+        return new AgentData(base.actorId(), base.name(), base.activeGoal(), base.observedAt(),
+                base.needs(), base.decision(), base.resourceRevision(), base.resources(), planning);
     }
 
     public static EventData from(SimulationEvent event) {

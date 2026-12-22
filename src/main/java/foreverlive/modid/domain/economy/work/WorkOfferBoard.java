@@ -9,12 +9,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.LinkedHashSet;
 
 /**
- * Domain registry for offers and the contracts created by accepting them.
+ * Domain registry for offers and accepted contracts.
  *
- * <p>It does not assign work. An agent decides whether an offer is worth
- * accepting; the board only enforces that one open offer can be claimed once.</p>
+ * <p>The board does not assign work. Agents decide whether an offer is worth
+ * accepting; the board only enforces expiry and finite worker capacity.</p>
  */
 public final class WorkOfferBoard {
     private final Map<WorkOfferId, WorkOffer> openOffers = new LinkedHashMap<>();
@@ -39,14 +41,40 @@ public final class WorkOfferBoard {
             openOffers.remove(offerId);
             return Optional.empty();
         }
-        if (offer.issuerId().equals(workerId)) return Optional.empty();
+        if (offer.issuerId().equals(workerId) || remainingSlots(offerId) <= 0) return Optional.empty();
 
         WorkContract contract = new WorkContract(WorkContractId.random(), offer, workerId, now);
-        openOffers.remove(offerId);
         contracts.put(contract.id(), contract);
+        if (remainingSlots(offerId) <= 0) openOffers.remove(offerId);
         return Optional.of(contract);
     }
 
+    /** Number of remaining acceptances; completed and failed contracts consume a slot. */
+    public int remainingSlots(WorkOfferId offerId) {
+        Objects.requireNonNull(offerId, "offerId");
+        WorkOffer offer = openOffers.get(offerId);
+        if (offer == null) {
+            offer = contracts.values().stream()
+                    .filter(contract -> contract.offer().id().equals(offerId))
+                    .map(WorkContract::offer)
+                    .findFirst().orElse(null);
+        }
+        if (offer == null) return 0;
+        long accepted = contracts.values().stream()
+                .filter(contract -> contract.offer().id().equals(offerId))
+                .count();
+        return (int) Math.max(0L, offer.workerSlots() - accepted);
+    }
+
+    /** Withdraw every still-open procurement offer for a completed/cancelled project. */
+    public int withdrawProjectOffers(WorkProjectId projectId, ActorId issuerId) {
+        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(issuerId, "issuerId");
+        int before = openOffers.size();
+        openOffers.values().removeIf(offer -> projectId.equals(offer.projectId())
+                && issuerId.equals(offer.issuerId()));
+        return before - openOffers.size();
+    }
     public boolean withdraw(WorkOfferId offerId, ActorId issuerId) {
         Objects.requireNonNull(offerId, "offerId");
         Objects.requireNonNull(issuerId, "issuerId");
@@ -58,7 +86,62 @@ public final class WorkOfferBoard {
 
     public List<WorkOffer> openOffers(long now) {
         expireOffers(now);
-        return List.copyOf(openOffers.values());
+        return openOffers.values().stream()
+                .filter(offer -> remainingSlots(offer.id()) > 0)
+                .toList();
+    }
+
+    /** All offers referenced by the open market or retained contract history. */
+    public Collection<WorkOffer> allOffers() {
+        Map<WorkOfferId, WorkOffer> result = new LinkedHashMap<>(openOffers);
+        contracts.values().forEach(contract -> result.putIfAbsent(contract.offer().id(), contract.offer()));
+        return List.copyOf(result.values());
+    }
+
+    /** Snapshot of which offer IDs are currently visible on the market. */
+    public Set<WorkOfferId> openOfferIds() {
+        return Set.copyOf(new LinkedHashSet<>(openOffers.keySet()));
+    }
+
+    /**
+     * Restore a validated world snapshot. This is persistence hydration, not a
+     * gameplay operation: it must not create new contracts or consume resources.
+     */
+    public void restoreSnapshot(
+            Collection<WorkOffer> offers,
+            Collection<WorkContract> restoredContracts,
+            Set<WorkOfferId> openIds
+    ) {
+        Objects.requireNonNull(offers, "offers");
+        Objects.requireNonNull(restoredContracts, "restoredContracts");
+        Objects.requireNonNull(openIds, "openIds");
+        Map<WorkOfferId, WorkOffer> byId = new LinkedHashMap<>();
+        for (WorkOffer offer : offers) {
+            if (byId.putIfAbsent(offer.id(), offer) != null) {
+                throw new IllegalArgumentException("Duplicate persisted offer id");
+            }
+        }
+        Map<WorkContractId, WorkContract> contractMap = new LinkedHashMap<>();
+        for (WorkContract contract : restoredContracts) {
+            if (contractMap.putIfAbsent(contract.id(), contract) != null) {
+                throw new IllegalArgumentException("Duplicate persisted contract id");
+            }
+            WorkOffer storedOffer = byId.get(contract.offer().id());
+            if (storedOffer == null || !storedOffer.equals(contract.offer())) {
+                throw new IllegalArgumentException("Persisted contract references an unknown offer");
+            }
+        }
+        for (WorkOfferId id : openIds) {
+            if (!byId.containsKey(id)) throw new IllegalArgumentException("Open market references an unknown offer");
+            if (contractMap.values().stream().filter(contract -> contract.offer().id().equals(id)).count()
+                    >= byId.get(id).workerSlots()) {
+                throw new IllegalArgumentException("Persisted offer has no remaining worker capacity");
+            }
+        }
+        openOffers.clear();
+        contracts.clear();
+        openIds.forEach(id -> openOffers.put(id, byId.get(id)));
+        contracts.putAll(contractMap);
     }
 
     public Collection<WorkContract> contracts() {
@@ -82,7 +165,8 @@ public final class WorkOfferBoard {
 
     public int expireOffers(long now) {
         int before = openOffers.size();
-        openOffers.values().removeIf(offer -> offer.isExpired(now));
+        openOffers.values().removeIf(offer -> offer.isExpired(now)
+                || remainingSlots(offer.id()) <= 0);
         return before - openOffers.size();
     }
 }

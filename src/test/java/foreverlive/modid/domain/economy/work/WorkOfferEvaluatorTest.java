@@ -38,6 +38,21 @@ class WorkOfferEvaluatorTest {
     }
 
     @Test
+    void deliveredGoodsArePricedAsTheWorkersOpportunityCost() {
+        WorkOffer offer = new WorkOffer(WorkOfferId.random(), ActorId.random(), "action_woodcut",
+                "Cut timber", "Deliver logs", ResourceBundle.empty(),
+                ResourceBundle.of(Map.of(LOG, 3L)), ResourceBundle.of(Map.of(COIN, 2L)),
+                0L, 100L, null, 1);
+
+        WorkOfferEvaluation result = new WorkOfferEvaluator().evaluate(
+                new AgentState(ActorId.random()), offer,
+                new ResourceSnapshot(0L, ResourceBundle.empty()), false);
+
+        assertFalse(result.acceptable(), "the worker should not sell three units for only two units of value");
+        assertTrue(result.explanation().contains("output opportunity cost"));
+    }
+
+    @Test
     void missingMaterialsRejectTheOfferWithAnExplanation() {
         WorkOffer offer = offer(ActorId.random(), ResourceBundle.of(Map.of(LOG, 2L)),
                 ResourceBundle.of(Map.of(COIN, 10L)));

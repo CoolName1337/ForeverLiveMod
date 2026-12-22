@@ -133,7 +133,9 @@ public class NpcUtils {
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack stack = inv.getItem(i);
             if (isLiquid(stack)) {
-                stack.shrink(1);
+                consumeDrinkStack(npc, stack);
+                npc.getInventory().setChanged();
+                npc.resourceStore().snapshot();
                 // Можно вернуть пустую бутылку
                 return;
             }
@@ -171,6 +173,7 @@ public class NpcUtils {
             ItemStack stack = container.getItem(i);
             if (!stack.isEmpty() && isLiquid(stack)) {
                 consumeDrinkStack(npc,stack);
+                container.setChanged();
                 return true;
             }
         }

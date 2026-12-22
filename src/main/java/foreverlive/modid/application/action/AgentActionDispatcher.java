@@ -34,8 +34,9 @@ public final class AgentActionDispatcher implements AgentActionRuntime {
             port.start(action);
             return true;
         } catch (RuntimeException exception) {
+            stopSafely(port, action, "Executor failed to start");
             action.fail(now, "Executor failed to start: " + safeMessage(exception));
-            throw exception;
+            return false;
         }
     }
 
@@ -44,9 +45,8 @@ public final class AgentActionDispatcher implements AgentActionRuntime {
         try {
             port.tick(action);
         } catch (RuntimeException exception) {
-            port.stop(action, "Executor tick failed");
+            stopSafely(port, action, "Executor tick failed");
             action.fail(now, "Executor tick failed: " + safeMessage(exception));
-            throw exception;
         }
     }
 
@@ -76,6 +76,14 @@ public final class AgentActionDispatcher implements AgentActionRuntime {
         AgentActionPort port = ports.get(action.type());
         if (port == null) throw new IllegalStateException("No executor registered for " + action.type().value());
         return port;
+    }
+
+    private static void stopSafely(AgentActionPort port, AgentAction action, String reason) {
+        try {
+            port.stop(action, reason);
+        } catch (RuntimeException ignored) {
+            // Preserve the original executor failure; cleanup must not crash the server tick.
+        }
     }
 
     private static String safeMessage(RuntimeException exception) {

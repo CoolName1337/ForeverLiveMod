@@ -660,8 +660,8 @@ Household, population, жильё, потребление, территория,
 
 ### 24.1 Разделение ответственности
 
-- Рубка древесины оформляется как отдельный WoodcuttingProcess, а не как универсальная добыча ресурсов и не как ветка NeedType/BehaviorRegistry.
-- Процесс запускается явным work-order вызовом NpcEntity.startWoodcutting(); NPC не начинают массово вырубать лес просто потому, что у них есть свободный тик.
+- Рубка древесины оформлена как отдельный WoodcuttingProcess, исполняемый через ActionType.WOODCUT и зарегистрированный WoodcuttingActionPort, а не как универсальная добыча ресурсов или ветка NeedType/BehaviorRegistry.
+- Процесс запускается явным work-order action; NPC не начинают массово вырубать лес просто потому, что у них есть свободный тик.
 - WoodcuttingProcess — Minecraft adapter/runtime state machine. Он не переносит физику, навигацию или разрушение блоков в Domain.
 - Навигация остаётся у PathNavigation; разрушение и расчёт loot выполняет ServerLevel.destroyBlock.
 
@@ -752,6 +752,35 @@ SEARCHING → APPROACHING → CHOPPING → SEARCHING
 - Action lifecycle transitions (started/completed/failed/cancelled) are written to the existing bounded observability journal. The dashboard's recent-events panel therefore reports actual action outcomes alongside goal decisions, need changes, and inventory changes.
 - The action adapters do not own goal selection, persistent identity, relationship storage, pathfinding, or physics. They are registered in the common per-NPC AgentActionRuntime.
 
-**Current playable slice:** survival behaviors already present (food/drink consumption, sleep, safety), woodcutting, exploration, dropped food/drink collection, and short NPC-to-NPC conversation. The dashboard exposes loaded agents, active goals, needs, decision traces, resources, and recent action lifecycle events.
+**Current playable slice:** survival behaviors already present (food/drink consumption, sleep, safety), woodcutting, exploration, knowledge-driven food acquisition from remembered dropped items, ripe sweet-berry bushes and known containers, a bounded food-search action, and short NPC-to-NPC conversation. The dashboard exposes loaded agents, active goals, needs, decision traces, resources, and recent action lifecycle events.
 
-**Known limitations before settlement work:** consumable acquisition currently targets nearby dropped items; it does not yet harvest crops, gather logs autonomously, search arbitrary storage networks, craft, or trade. Socialization currently models a short conversation and directed relationship evidence; it does not yet provide dialogue content, friendship groups, kinship formation, shared schedules, or coordinated group tasks. These are explicit next slices rather than hidden behavior.
+**Known limitations before settlement work:** food search currently explores one bounded vanilla-navigation waypoint per attempt and relies on nearby sensors; it is not yet a persistent search strategy over a shared world-resource index. The NPCs do not yet farm crops, gather logs autonomously, manage broader storage networks, cook, craft, or trade. Socialization currently models a short conversation and directed relationship evidence; it does not yet provide dialogue content, friendship groups, kinship formation, shared schedules, or coordinated group tasks. These are explicit next slices rather than hidden behavior.
+
+
+## 3.10 NPC core stabilization and autonomous food search (20 декабря 2026)
+
+- Personal inventory is part of the NPC entity's persisted runtime state and is serialized through Minecraft's `ContainerHelper` on entity save/load. It is not reconstructed from nearby drops.
+- Unconditional item pickup from `NpcEntity.aiStep()` is removed. Item acquisition must be selected as an `AgentAction` and executed through its registered `AgentActionPort`; Minecraft remains responsible for navigation and physical world interactions.
+- Action executor exceptions during start/tick are converted into failed action outcomes with best-effort executor cleanup. They must not propagate through the server entity tick and crash the simulation.
+- Hunger acquisition tries carried food first, then known dropped food, ripe remembered berry bushes, and remembered containers. When no known source can currently be acted on, a distinct `SEARCH_FOR_FOOD` action uses Minecraft's random-position sampling and navigation while the normal sensors continue updating the agent's knowledge.
+- Sweet-berry bushes are considered an available food source only while ripe. After harvesting, the agent retains knowledge that the plant exists but removes the stale claim that food is currently available. Sensors can promote the plant to a food source again after it regrows.
+- This is a dev-only target architecture. Compatibility with unconditional legacy pickup is intentionally not retained.
+
+Remaining validation:
+- Build the latest PR head, including action-dispatcher failure tests, not only the earlier stabilization commit.
+- In-world entity save/unload/reload round-trip for all inventory slots and item components.
+- Verify that an NPC searches when it has no known food, discovers a source, returns to it, gathers food, and consumes it.
+- Verify that another NPC/player harvesting a remembered bush or taking container stock does not leave stale food knowledge or cause an endless retry loop.
+- Verify that partial inventory capacity preserves item remainders and that multiple NPCs can compete for the same resource without duplication.
+
+
+## 3.11 Unified action lifecycle and authoritative agent memory (20 декабря 2026)
+
+- All previously registry-managed long-running NPC behaviors (drinking, sleep, safety, and idle) are now started as typed `AgentAction` instances and executed through the same per-NPC `AgentActionDispatcher` as collection, exploration, social, and production actions.
+- `NpcBrain` no longer stores or ticks a separate active behavior instance. It arbitrates goals and requests actions; the NPC runtime owns the single active action lifecycle.
+- `BehaviorActionPort` temporarily adapts existing behavior implementations to the shared action port contract. The old behavior code is an execution detail, not a second lifecycle/runtime. The behavior implementations can now be migrated individually without changing goal arbitration or NPC runtime ownership.
+- The NPC's remembered semantic facts are owned by `AgentState.memory()` (`AgentMemory`) only. `NpcMemory` is reduced to a Minecraft boundary adapter for live entity perception, BlockPos/UUID conversion, and entity NBT persistence. It no longer maintains parallel transient/persistent fact maps or mirrors changes into the domain store.
+- Existing NBT memory keys are read into the domain store, preserving the current save format during the dev migration. New saves serialize the facts held by `AgentMemory`; expiry, bounded capacity, lookup, and forgetting operate on that single store.
+- Domain memory lookup ignores expired facts even if the periodic cleanup tick has not run yet.
+
+Validation still required: latest CI build, memory save/load round-trip, dimension separation, expired/stale source behavior, and in-world goal/action transitions.

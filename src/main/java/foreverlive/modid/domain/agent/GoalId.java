@@ -12,6 +12,7 @@ public record GoalId(String value) {
     public static final GoalId RESTROOM = new GoalId("goal_use_restroom");
     public static final GoalId SOCIALIZE = new GoalId("goal_socialize");
     public static final GoalId EXPLORE = new GoalId("goal_explore");
+    public static final GoalId WORK = new GoalId("goal_work");
 
     public GoalId {
         Objects.requireNonNull(value, "value");

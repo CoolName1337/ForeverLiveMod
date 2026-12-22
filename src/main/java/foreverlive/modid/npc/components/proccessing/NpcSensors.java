@@ -7,6 +7,7 @@ import foreverlive.modid.domain.perception.WorldPosition;
 import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.npc.components.memory.MemoryCategory;
 import foreverlive.modid.npc.components.memory.MemoryTag;
+import foreverlive.modid.npc.social.ServerSocialInteractionAdapter;
 import foreverlive.modid.entities.NpcEntity;
 import foreverlive.modid.npc.BrainController;
 import net.minecraft.core.BlockPos;
@@ -81,6 +82,13 @@ public class NpcSensors {
             entities = entities.subList(0, 20);
         }
 
+        // Preserve the previous observation set before publishing this perception pass.
+        // A newly perceived NPC is a meeting event; staying in range does not
+        // generate a new event every sensor tick.
+        java.util.Set<ActorId> previouslyObserved = npc.agentState().perception().actors().stream()
+                .map(ObservedActor::id)
+                .collect(java.util.stream.Collectors.toSet());
+
         npc.memory.updateL0(entities);
         updateDomainPerception(entities);
 
@@ -96,8 +104,12 @@ public class NpcSensors {
                         npc.memory.rememberEntity(MemoryCategory.DROP, e.blockPosition(), e.getUUID(), MemoryTag.ITEM, MemoryTag.FOOD);
                     }
                 }
-            } else if (e instanceof NpcEntity) {
+            } else if (e instanceof NpcEntity otherNpc) {
                 npc.memory.rememberEntity(MemoryCategory.SOCIAL, e.blockPosition(), e.getUUID(), MemoryTag.NPC);
+                if (!previouslyObserved.contains(otherNpc.actorId())
+                        && npc.level() instanceof ServerLevel serverLevel) {
+                    ServerSocialInteractionAdapter.recordMeeting(serverLevel, npc, otherNpc);
+                }
             }
         }
     }
@@ -156,9 +168,35 @@ public class NpcSensors {
             int y = eyePos.getY() + npc.getRandom().nextInt(7) - 3;
             int z = eyePos.getZ() + npc.getRandom().nextInt(SCAN_RADIUS * 2 + 1) - SCAN_RADIUS;
             BlockPos candidate = new BlockPos(x, y, z);
-            if (world.getBlockState(candidate).is(Blocks.SWEET_BERRY_BUSH)) {
-                npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, candidate, 12_000L,
-                        MemoryTag.BERRY_BUSH, MemoryTag.FOOD);
+            var state = world.getBlockState(candidate);
+            if (state.is(Blocks.SWEET_BERRY_BUSH)) {
+                if (state.getValue(net.minecraft.world.level.block.SweetBerryBushBlock.AGE) >= 2) {
+                    npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, candidate, 12_000L,
+                            MemoryTag.BERRY_BUSH, MemoryTag.FOOD);
+                } else {
+                    // A bush is a known plant, not an available food source until it is ripe.
+                    npc.memory.forgetAt(MemoryCategory.BLOCKS, candidate);
+                    npc.memory.rememberBlock(MemoryCategory.BLOCKS, candidate, MemoryTag.BERRY_BUSH);
+                }
+            }
+        }
+
+        // Discover cultivated wheat using the same bounded perception budget as natural food.
+        for (int sample = 0; sample < 32; sample++) {
+            int x = eyePos.getX() + npc.getRandom().nextInt(SCAN_RADIUS * 2 + 1) - SCAN_RADIUS;
+            int y = eyePos.getY() + npc.getRandom().nextInt(7) - 3;
+            int z = eyePos.getZ() + npc.getRandom().nextInt(SCAN_RADIUS * 2 + 1) - SCAN_RADIUS;
+            BlockPos candidate = new BlockPos(x, y, z);
+            var state = world.getBlockState(candidate);
+            if (state.is(Blocks.FARMLAND)) {
+                npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, candidate, 12_000L, MemoryTag.FARMLAND);
+            } else if (state.is(Blocks.WHEAT)) {
+                if (state.getValue(net.minecraft.world.level.block.CropBlock.AGE) >= 7) {
+                    npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, candidate, 12_000L,
+                            MemoryTag.CROP, MemoryTag.RIPE_CROP, MemoryTag.FOOD);
+                } else {
+                    npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, candidate, 12_000L, MemoryTag.CROP);
+                }
             }
         }
 

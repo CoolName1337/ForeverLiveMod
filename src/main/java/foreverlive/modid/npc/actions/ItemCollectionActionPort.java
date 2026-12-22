@@ -56,7 +56,7 @@ public final class ItemCollectionActionPort implements AgentActionPort {
                 && activeAction == null
                 && npc.isAlive()
                 && !npc.level().isClientSide()
-                && !hasMatchingInventoryItem()
+                && inventoryCount() < desiredReserve()
                 && findTarget() != null;
     }
 
@@ -71,6 +71,8 @@ public final class ItemCollectionActionPort implements AgentActionPort {
             clear();
             throw new IllegalStateException("Could not approach a suitable dropped item");
         }
+        action.updateExplanation("Approaching dropped " + target.getItem().getHoverName().getString()
+                + " at " + target.blockPosition());
     }
 
     @Override
@@ -106,7 +108,16 @@ public final class ItemCollectionActionPort implements AgentActionPort {
     }
 
     private void collectFromTarget(long now) {
+        String itemName = target.getItem().getHoverName().getString();
+        var sourcePosition = target.blockPosition();
         var offered = target.getItem().copy();
+        int reserveDeficit = Math.max(0, desiredReserve() - inventoryCount());
+        if (reserveDeficit == 0) {
+            dispatcher.complete(activeAction, now, "Personal reserve is already satisfied; left the remaining resource in the world");
+            clear();
+            return;
+        }
+        offered.setCount(Math.min(offered.getCount(), reserveDeficit));
         int offeredCount = offered.getCount();
         var remainder = npc.getInventory().addItem(offered);
         int inserted = offeredCount - remainder.getCount();
@@ -117,13 +128,18 @@ public final class ItemCollectionActionPort implements AgentActionPort {
         }
 
         target.getItem().shrink(inserted);
-        if (target.getItem().isEmpty()) target.discard();
+        if (target.getItem().isEmpty()) {
+            UUID collectedEntityId = target.getUUID();
+            target.discard();
+            npc.memory.forgetEntity(MemoryCategory.DROP, collectedEntityId);
+        }
         npc.getInventory().setChanged();
         npc.resourceStore().snapshot();
 
         String category = collectFood ? "food" : "drink";
         dispatcher.complete(activeAction, now,
-                "Collected " + inserted + " " + category + " item(s) into the NPC inventory");
+                "Collected " + inserted + " " + itemName
+                        + " item(s) from " + sourcePosition + " into the NPC inventory");
         clear();
     }
 
@@ -137,17 +153,27 @@ public final class ItemCollectionActionPort implements AgentActionPort {
 
     private ItemEntity findTarget() {
         MemoryTag resourceTag = collectFood ? MemoryTag.FOOD : MemoryTag.WATER;
-        return npc.memory.getAllByCategory(MemoryCategory.DROP).stream()
-                .filter(entry -> entry.getEntityId() != null && entry.hasTag(MemoryTag.ITEM) && entry.hasTag(resourceTag))
-                .map(MemoryEntry::getEntityId)
-                .filter(id -> !attemptedTargets.contains(id))
-                .map(npc.level()::getEntity)
-                .filter(ItemEntity.class::isInstance)
-                .map(ItemEntity.class::cast)
-                .filter(item -> item.isAlive() && isSuitable(item)
-                        && npc.distanceToSqr(item) <= SEARCH_RADIUS * SEARCH_RADIUS)
-                .min(java.util.Comparator.comparingDouble(npc::distanceToSqr))
-                .orElse(null);
+        if (inventoryCount() >= desiredReserve()) return null;
+        ItemEntity best = null;
+        double bestDistance = SEARCH_RADIUS * SEARCH_RADIUS;
+        for (MemoryEntry entry : npc.memory.getAllByCategory(MemoryCategory.DROP)) {
+            if (!entry.hasTag(MemoryTag.ITEM) || !entry.hasTag(resourceTag) || entry.getEntityId() == null) continue;
+            UUID entityId = entry.getEntityId();
+            if (attemptedTargets.contains(entityId)) continue;
+            var entity = npc.level().getEntity(entityId);
+            if (!(entity instanceof ItemEntity item) || !item.isAlive() || !isSuitable(item)) {
+                // The observed entity disappeared or changed before collection. Remove only
+                // that actor's fact, not every remembered drop at the same block position.
+                npc.memory.forgetEntity(MemoryCategory.DROP, entityId);
+                continue;
+            }
+            double distance = npc.distanceToSqr(item);
+            if (distance <= bestDistance) {
+                best = item;
+                bestDistance = distance;
+            }
+        }
+        return best;
     }
 
     private boolean isSuitable(ItemEntity item) {
@@ -156,14 +182,18 @@ public final class ItemCollectionActionPort implements AgentActionPort {
                 : item.getItem().is(Items.POTION) || item.getItem().has(DataComponents.POTION_CONTENTS);
     }
 
-    private boolean hasMatchingInventoryItem() {
+    private int inventoryCount() {
+        int count = 0;
         for (int slot = 0; slot < npc.getInventory().getContainerSize(); slot++) {
             var stack = npc.getInventory().getItem(slot);
             if (collectFood ? stack.has(DataComponents.FOOD)
-                    : stack.is(Items.POTION) || stack.has(DataComponents.POTION_CONTENTS)) return true;
+                    : stack.is(Items.POTION) || stack.has(DataComponents.POTION_CONTENTS)) count += stack.getCount();
         }
-        return false;
+        return count;
     }
+
+    /** Small personal buffer; acquisition stops at the reserve instead of hoarding a source. */
+    private int desiredReserve() { return collectFood ? 8 : 3; }
 
     @Override
     public void stop(AgentAction action, String reason) {

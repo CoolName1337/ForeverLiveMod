@@ -6,6 +6,7 @@ import foreverlive.modid.domain.shared.ActorId;
 import foreverlive.modid.domain.social.RelationshipGraph;
 import foreverlive.modid.domain.social.RelationshipType;
 import foreverlive.modid.domain.social.SocialEntry;
+import foreverlive.modid.domain.social.SocialHistory;
 import foreverlive.modid.domain.social.SocialInteractionEvent;
 import foreverlive.modid.domain.social.SocialInteractionPolicy;
 import foreverlive.modid.domain.social.SocialRelation;
@@ -17,7 +18,7 @@ import net.minecraft.world.level.saveddata.SavedDataType;
 import java.util.Comparator;
 import java.util.List;
 
-/** Versioned world-level persistence adapter for the canonical directed social graph. */
+/** Versioned world-level persistence adapter for social state and its evidence history. */
 public final class RelationshipGraphSavedData extends SavedData {
     private static final int SCHEMA_VERSION = 1;
     private static final int MAX_OUTGOING_EDGES_PER_ACTOR = 256;
@@ -42,17 +43,38 @@ public final class RelationshipGraphSavedData extends SavedData {
         }
     }
 
-    private record StoredGraph(int schemaVersion, List<Entry> relations) {
+    private record InteractionEntry(String observer, String subject, String kind, long gameTime) {
+        private static final Codec<InteractionEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.STRING.fieldOf("observer").forGetter(InteractionEntry::observer),
+                Codec.STRING.fieldOf("subject").forGetter(InteractionEntry::subject),
+                Codec.STRING.fieldOf("kind").forGetter(InteractionEntry::kind),
+                Codec.LONG.fieldOf("game_time").forGetter(InteractionEntry::gameTime)
+        ).apply(instance, InteractionEntry::new));
+
+        static InteractionEntry from(SocialInteractionEvent event) {
+            return new InteractionEntry(event.observerId().toString(), event.subjectId().toString(),
+                    event.kind().name(), event.gameTime());
+        }
+
+        SocialInteractionEvent toDomain() {
+            return new SocialInteractionEvent(ActorId.parse(observer), ActorId.parse(subject),
+                    SocialInteractionEvent.Kind.valueOf(kind), gameTime);
+        }
+    }
+
+    private record StoredGraph(int schemaVersion, List<Entry> relations, List<InteractionEntry> events) {
         private static final Codec<StoredGraph> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.INT.fieldOf("schema_version").forGetter(StoredGraph::schemaVersion),
-                Entry.CODEC.listOf().fieldOf("relations").forGetter(StoredGraph::relations)
+                Entry.CODEC.listOf().fieldOf("relations").forGetter(StoredGraph::relations),
+                InteractionEntry.CODEC.listOf().optionalFieldOf("events", List.of()).forGetter(StoredGraph::events)
         ).apply(instance, StoredGraph::new));
     }
 
     private static final Codec<RelationshipGraphSavedData> CODEC = StoredGraph.CODEC.xmap(
             RelationshipGraphSavedData::new,
             data -> new StoredGraph(SCHEMA_VERSION,
-                    data.graph.allRelations().stream().map(Entry::from).toList()));
+                    data.graph.allRelations().stream().map(Entry::from).toList(),
+                    data.history.snapshot().stream().map(InteractionEntry::from).toList()));
 
     private static final SavedDataType<RelationshipGraphSavedData> TYPE = new SavedDataType<>(
             Identifier.fromNamespaceAndPath("forever_live", "relationships"),
@@ -62,6 +84,7 @@ public final class RelationshipGraphSavedData extends SavedData {
     );
 
     private final RelationshipGraph graph = new RelationshipGraph();
+    private final SocialHistory history = new SocialHistory();
 
     public RelationshipGraphSavedData() { }
 
@@ -76,6 +99,13 @@ public final class RelationshipGraphSavedData extends SavedData {
                 // A malformed edge must not prevent the rest of the world's graph loading.
             }
         }
+        for (InteractionEntry entry : stored.events()) {
+            try {
+                history.record(entry.toDomain());
+            } catch (IllegalArgumentException exception) {
+                // Keep valid social history even if one legacy event is malformed.
+            }
+        }
     }
 
     public static RelationshipGraphSavedData get(MinecraftServer server) {
@@ -83,8 +113,10 @@ public final class RelationshipGraphSavedData extends SavedData {
     }
 
     public RelationshipGraph graph() { return graph; }
+    public SocialHistory history() { return history; }
 
     public void record(SocialInteractionEvent event) {
+        if (!history.record(event)) return;
         SocialInteractionPolicy.apply(event, graph);
         trimWeakEdges(event.observerId(), event.gameTime());
         setDirty();
@@ -130,13 +162,12 @@ public final class RelationshipGraphSavedData extends SavedData {
                             && edge.type() != RelationshipType.OBLIGATION)
                     .min(Comparator.comparingDouble(edge -> retentionScore(edge, now)))
                     .orElse(null);
-            if (eviction == null) return; // All remaining edges are durable social/economic commitments.
+            if (eviction == null) return;
             graph.remove(eviction.source(), eviction.target(), eviction.type());
         }
     }
 
     private static double retentionScore(SocialRelation edge, long now) {
-        // Strength protects meaningful ties; old evidence becomes easier to forget.
         long age = Math.max(0L, now - edge.observedAt());
         return Math.abs(edge.strength()) - Math.min(100.0, age / 24_000.0);
     }

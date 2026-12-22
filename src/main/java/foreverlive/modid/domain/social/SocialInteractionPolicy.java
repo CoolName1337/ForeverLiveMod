@@ -10,14 +10,13 @@ public final class SocialInteractionPolicy {
         Objects.requireNonNull(event, "event");
         Objects.requireNonNull(graph, "graph");
         switch (event.kind()) {
-            case MET -> {
+            // A first encounter establishes familiarity, not trust or affection.
+            case MET -> graph.adjust(event.observerId(), event.subjectId(),
+                    RelationshipType.FAMILIARITY, 2.0f, event.gameTime());
+            case TALKED -> {
+                graph.adjust(event.observerId(), event.subjectId(), RelationshipType.FAMILIARITY, 2.0f, event.gameTime());
                 graph.adjust(event.observerId(), event.subjectId(), RelationshipType.TRUST, 1.0f, event.gameTime());
                 graph.adjust(event.observerId(), event.subjectId(), RelationshipType.AFFECTION, 1.0f, event.gameTime());
-            }
-            case TALKED -> {
-                graph.adjust(event.observerId(), event.subjectId(), RelationshipType.TRUST, 2.0f, event.gameTime());
-                graph.adjust(event.observerId(), event.subjectId(), RelationshipType.AFFECTION, 2.0f, event.gameTime());
-                graph.adjust(event.observerId(), event.subjectId(), RelationshipType.RESPECT, 1.0f, event.gameTime());
             }
             case ATTACKED -> {
                 graph.adjust(event.observerId(), event.subjectId(), RelationshipType.TRUST, -20.0f, event.gameTime());
@@ -30,11 +29,14 @@ public final class SocialInteractionPolicy {
                 graph.adjust(event.observerId(), event.subjectId(), RelationshipType.RESPECT, 5.0f, event.gameTime());
             }
             case COOPERATED -> {
+                graph.adjust(event.observerId(), event.subjectId(), RelationshipType.FAMILIARITY, 2.0f, event.gameTime());
                 graph.adjust(event.observerId(), event.subjectId(), RelationshipType.TRUST, 5.0f, event.gameTime());
                 graph.adjust(event.observerId(), event.subjectId(), RelationshipType.RESPECT, 3.0f, event.gameTime());
             }
-            case TRADED -> graph.adjust(
-                    event.observerId(), event.subjectId(), RelationshipType.TRUST, 2.0f, event.gameTime());
+            case TRADED -> {
+                graph.adjust(event.observerId(), event.subjectId(), RelationshipType.FAMILIARITY, 1.0f, event.gameTime());
+                graph.adjust(event.observerId(), event.subjectId(), RelationshipType.TRUST, 2.0f, event.gameTime());
+            }
         }
     }
 }

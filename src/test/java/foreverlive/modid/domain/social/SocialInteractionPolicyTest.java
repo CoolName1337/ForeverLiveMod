@@ -46,9 +46,10 @@ class SocialInteractionPolicyTest {
         SocialInteractionPolicy.apply(new SocialInteractionEvent(
                 observer, subject, SocialInteractionEvent.Kind.TALKED, 20L), graph);
 
-        assertEquals(3.0f, graph.find(observer, subject, RelationshipType.TRUST).orElseThrow().strength());
-        assertEquals(3.0f, graph.find(observer, subject, RelationshipType.AFFECTION).orElseThrow().strength());
-        assertEquals(1.0f, graph.find(observer, subject, RelationshipType.RESPECT).orElseThrow().strength());
+        assertEquals(4.0f, graph.find(observer, subject, RelationshipType.FAMILIARITY).orElseThrow().strength());
+        assertEquals(1.0f, graph.find(observer, subject, RelationshipType.TRUST).orElseThrow().strength());
+        assertEquals(1.0f, graph.find(observer, subject, RelationshipType.AFFECTION).orElseThrow().strength());
+        assertTrue(graph.find(observer, subject, RelationshipType.RESPECT).isEmpty());
         assertTrue(graph.find(subject, observer, RelationshipType.TRUST).isEmpty());
     }
 

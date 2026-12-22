@@ -3,6 +3,7 @@ package foreverlive.modid.client;
 import foreverlive.modid.ModEntities;
 import foreverlive.modid.S2C.BulkNpcStatePayload;
 import foreverlive.modid.S2C.ObservabilityPayload;
+import foreverlive.modid.S2C.WorkMarketPayload;
 import foreverlive.modid.entities.NpcEntity;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -34,13 +35,16 @@ public class ForeverliveClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(ObservabilityPayload.ID, (payload, context) ->
                 context.client().execute(() -> ObservabilityDashboardScreen.accept(payload)));
 
+        ClientPlayNetworking.registerGlobalReceiver(WorkMarketPayload.ID, (payload, context) ->
+                context.client().execute(() -> ObservabilityDashboardScreen.acceptMarket(payload)));
+
         // Open the read-only dashboard with the normal use/interact key while targeting an NPC.
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             boolean useKeyDown = client.options.keyUse.isDown();
             if (useKeyDown && !useKeyWasDown && client.screen == null
                     && client.hitResult instanceof EntityHitResult hit
                     && hit.getEntity() instanceof NpcEntity) {
-                client.setScreen(new ObservabilityDashboardScreen());
+                client.setScreen(new NpcDialogueScreen((NpcEntity) hit.getEntity()));
             }
             useKeyWasDown = useKeyDown;
         });
@@ -48,6 +52,10 @@ public class ForeverliveClient implements ClientModInitializer {
         // Client-only command; it opens diagnostics but cannot issue NPC behavior commands.
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
                 dispatcher.register(ClientCommands.literal("foreverlive")
+                        .then(ClientCommands.literal("jobboard").executes(context -> {
+                            Minecraft.getInstance().setScreen(new ObservabilityDashboardScreen());
+                            return 1;
+                        }))
                         .then(ClientCommands.literal("dashboard").executes(context -> {
                             Minecraft.getInstance().setScreen(new ObservabilityDashboardScreen());
                             return 1;

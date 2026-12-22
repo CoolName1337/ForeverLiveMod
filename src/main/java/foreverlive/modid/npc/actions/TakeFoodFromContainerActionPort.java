@@ -55,6 +55,7 @@ public final class TakeFoodFromContainerActionPort implements AgentActionPort {
             clear();
             throw new IllegalStateException("Could not navigate to a remembered food container");
         }
+        action.updateExplanation("Travelling to remembered food container at " + target);
     }
 
     @Override
@@ -112,11 +113,12 @@ public final class TakeFoodFromContainerActionPort implements AgentActionPort {
             source.shrink(inserted);
             container.setChanged();
             npc.getInventory().setChanged();
+            MemoryTag stockTag = hasFood(container) ? MemoryTag.FOOD : MemoryTag.EMPTY_FOOD;
             npc.memory.rememberBlockObservation(MemoryCategory.BLOCKS, target,
-                    STOCK_KNOWLEDGE_TTL, MemoryTag.CHEST, MemoryTag.FOOD);
+                    STOCK_KNOWLEDGE_TTL, MemoryTag.CHEST, stockTag);
             npc.resourceStore().snapshot();
             dispatcher.complete(activeAction, now,
-                    "Inspected remembered container and transferred " + inserted + " food item(s)");
+                    "Transferred " + inserted + " food item(s) from container at " + target);
             clear();
             return;
         }
@@ -144,6 +146,14 @@ public final class TakeFoodFromContainerActionPort implements AgentActionPort {
                 .filter(pos -> !attemptedTargets.contains(pos.asLong()) && isKnownContainer(pos))
                 .min(java.util.Comparator.comparingDouble(npc.blockPosition()::distSqr))
                 .orElse(null);
+    }
+
+    private boolean hasFood(Container container) {
+        for (int slot = 0; slot < container.getContainerSize(); slot++) {
+            var stack = container.getItem(slot);
+            if (!stack.isEmpty() && stack.has(DataComponents.FOOD)) return true;
+        }
+        return false;
     }
 
     private boolean isKnownContainer(BlockPos pos) {

@@ -15,6 +15,7 @@ public final class WorkContract {
     private Status status = Status.ACTIVE;
     private long finishedAt = -1L;
     private String outcome = "";
+    private boolean materialsReleased;
 
     WorkContract(WorkContractId id, WorkOffer offer, ActorId workerId, long acceptedAt) {
         this.id = Objects.requireNonNull(id, "id");
@@ -29,6 +30,32 @@ public final class WorkContract {
         this.acceptedAt = acceptedAt;
     }
 
+    /** Rehydrates persisted agreement state without replaying acceptance side effects. */
+    public static WorkContract restore(
+            WorkContractId id, WorkOffer offer, ActorId workerId, long acceptedAt,
+            Status status, long finishedAt, String outcome
+    ) {
+        return restore(id, offer, workerId, acceptedAt, status, finishedAt, outcome, false);
+    }
+
+    public static WorkContract restore(
+            WorkContractId id, WorkOffer offer, ActorId workerId, long acceptedAt,
+            Status status, long finishedAt, String outcome, boolean materialsReleased
+    ) {
+        WorkContract contract = new WorkContract(id, offer, workerId, acceptedAt);
+        contract.status = Objects.requireNonNull(status, "status");
+        contract.finishedAt = finishedAt;
+        contract.outcome = Objects.requireNonNull(outcome, "outcome");
+        contract.materialsReleased = materialsReleased;
+        if (status == Status.ACTIVE && finishedAt != -1L) {
+            throw new IllegalArgumentException("Active contract cannot have a finish time");
+        }
+        if (status != Status.ACTIVE && (finishedAt < acceptedAt || outcome.isBlank())) {
+            throw new IllegalArgumentException("Finished contract has invalid persisted state");
+        }
+        return contract;
+    }
+
     public WorkContractId id() { return id; }
     public WorkOffer offer() { return offer; }
     public ActorId issuerId() { return offer.issuerId(); }
@@ -37,6 +64,17 @@ public final class WorkContract {
     public Status status() { return status; }
     public long finishedAt() { return finishedAt; }
     public String outcome() { return outcome; }
+    public boolean materialsReleased() { return materialsReleased; }
+
+    /** Records that the reserved inputs were released to the worker's executor. */
+    public void markMaterialsReleased(ActorId worker) {
+        if (!workerId.equals(Objects.requireNonNull(worker, "worker"))) {
+            throw new IllegalArgumentException("Only the assigned worker may release contract materials");
+        }
+        if (status != Status.ACTIVE) throw new IllegalStateException("Contract is no longer active");
+        materialsReleased = true;
+    }
+
     public boolean isActive() { return status == Status.ACTIVE; }
 
     public void complete(ActorId worker, long now) {
