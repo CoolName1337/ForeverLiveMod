@@ -27,34 +27,56 @@ public final class OpenAiCompatibleProvider {
     public String profileId() { return config.id(); }
 
     public CompletableFuture<LlmReply> complete(LlmTurn turn) {
-        if (!config.enabled()) return CompletableFuture.failedFuture(new IllegalStateException("Provider disabled"));
+        return completeAttempt(turn, 0, null);
+    }
+
+    private CompletableFuture<LlmReply> completeAttempt(LlmTurn turn, int attempt, Throwable previous) {
+        if (attempt > keys.size()) return CompletableFuture.failedFuture(previous == null
+                ? new IllegalStateException("No LLM credential available") : previous);
         String key = acquireKey();
-        if (key == null) return CompletableFuture.failedFuture(new IllegalStateException("All provider keys are cooling down"));
-        HttpRequest request = request(turn, key, false);
-        return client.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                .thenApply(response -> {
-                    checkStatus(response.statusCode(), key);
-                    JsonObject envelope = JsonParser.parseString(response.body()).getAsJsonObject();
-                    String content = envelope.getAsJsonArray("choices").get(0).getAsJsonObject()
-                            .getAsJsonObject("message").get("content").getAsString();
-                    return parseReply(content);
-                });
+        if (key == null) return CompletableFuture.failedFuture(previous == null
+                ? new IllegalStateException("All provider keys are cooling down") : previous);
+        CompletableFuture<LlmReply> request = client.sendAsync(request(turn, key, false),
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)).thenApply(response -> {
+            checkStatus(response.statusCode(), key);
+            JsonObject envelope = JsonParser.parseString(response.body()).getAsJsonObject();
+            String content = envelope.getAsJsonArray("choices").get(0).getAsJsonObject()
+                    .getAsJsonObject("message").get("content").getAsString();
+            return parseReply(content);
+        });
+        return request.handle((reply, error) -> {
+            if (error == null && reply != null) return CompletableFuture.completedFuture(reply);
+            Throwable cause = unwrap(error == null ? new IllegalStateException("Empty LLM response") : error);
+            if (attempt < keys.size() && retryable(cause)) {
+                if (!key.isBlank()) keys.coolDown(key, cooldown(cause));
+                return completeAttempt(turn, attempt + 1, cause);
+            }
+            return CompletableFuture.<LlmReply>failedFuture(cause);
+        }).thenCompose(future -> future);
     }
 
     /**
-     * Streams SSE content deltas. The model still returns one structured JSON object;
-     * completed sentence boundaries inside its speech field are emitted as soon as safe.
+     * Streams SSE content deltas. A credential is retried only before any sentence
+     * has escaped to the client, so an interrupted partial answer is never duplicated.
      */
     public CompletableFuture<LlmReply> stream(LlmTurn turn, Consumer<String> sentenceConsumer) {
-        if (!config.enabled()) return CompletableFuture.failedFuture(new IllegalStateException("Provider disabled"));
+        return streamAttempt(turn, sentenceConsumer, 0, null);
+    }
+
+    private CompletableFuture<LlmReply> streamAttempt(LlmTurn turn, Consumer<String> sentenceConsumer,
+                                                        int attempt, Throwable previous) {
+        if (attempt > keys.size()) return CompletableFuture.failedFuture(previous == null
+                ? new IllegalStateException("No LLM credential available") : previous);
         String key = acquireKey();
-        if (key == null) return CompletableFuture.failedFuture(new IllegalStateException("All provider keys are cooling down"));
-        HttpRequest request = request(turn, key, true);
-        return client.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream()).thenApplyAsync(response -> {
+        if (key == null) return CompletableFuture.failedFuture(previous == null
+                ? new IllegalStateException("All provider keys are cooling down") : previous);
+        java.util.concurrent.atomic.AtomicBoolean emitted = new java.util.concurrent.atomic.AtomicBoolean(false);
+        CompletableFuture<LlmReply> request = client.sendAsync(request(turn, key, true),
+                HttpResponse.BodyHandlers.ofInputStream()).thenApplyAsync(response -> {
             checkStatus(response.statusCode(), key);
             StringBuilder json = new StringBuilder();
             SpeechSentenceBuffer pending = new SpeechSentenceBuffer();
-            int emitted = 0;
+            int emittedChars = 0;
             try (InputStream input = response.body();
                  BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
                 String line;
@@ -69,25 +91,60 @@ public final class OpenAiCompatibleProvider {
                     if (delta == null || !delta.has("content") || !delta.get("content").isJsonPrimitive()) continue;
                     json.append(delta.get("content").getAsString());
                     String speech = partialSpeech(json.toString());
-                    if (speech.length() > emitted) {
-                        for (String sentence : pending.append(speech.substring(emitted))) sentenceConsumer.accept(sentence);
-                        emitted = speech.length();
+                    if (speech.length() > emittedChars) {
+                        for (String sentence : pending.append(speech.substring(emittedChars))) {
+                            emitted.set(true);
+                            sentenceConsumer.accept(sentence);
+                        }
+                        emittedChars = speech.length();
                     }
                 }
             } catch (Exception exception) {
                 throw new IllegalStateException("LLM stream interrupted: " + exception.getClass().getSimpleName(), exception);
             }
             String speech = partialSpeech(json.toString());
-            if (speech.length() > emitted) pending.append(speech.substring(emitted));
+            if (speech.length() > emittedChars) pending.append(speech.substring(emittedChars));
             String remainder = pending.finish();
-            if (!remainder.isBlank()) sentenceConsumer.accept(remainder);
+            if (!remainder.isBlank()) {
+                emitted.set(true);
+                sentenceConsumer.accept(remainder);
+            }
             return parseReply(json.toString());
         });
+        return request.handle((reply, error) -> {
+            if (error == null && reply != null) return CompletableFuture.completedFuture(reply);
+            Throwable cause = unwrap(error == null ? new IllegalStateException("Empty LLM stream") : error);
+            if (!emitted.get() && attempt < keys.size() && retryable(cause)) {
+                if (!key.isBlank()) keys.coolDown(key, cooldown(cause));
+                return streamAttempt(turn, sentenceConsumer, attempt + 1, cause);
+            }
+            return CompletableFuture.<LlmReply>failedFuture(cause);
+        }).thenCompose(future -> future);
     }
 
     private String acquireKey() {
         String key = keys.acquire();
         return !config.apiKeys().isEmpty() && key.isEmpty() ? null : key;
+    }
+
+    private static Throwable unwrap(Throwable error) {
+        Throwable current = error;
+        while (current.getCause() != null) current = current.getCause();
+        return current;
+    }
+
+    private static boolean retryable(Throwable error) {
+        String message = String.valueOf(error.getMessage()).toLowerCase(java.util.Locale.ROOT);
+        return message.contains("429") || message.contains("401") || message.contains("403")
+                || message.matches(".*http 5\\d\\d.*") || message.contains("timeout")
+                || message.contains("timed out") || message.contains("connect");
+    }
+
+    private static Duration cooldown(Throwable error) {
+        String message = String.valueOf(error.getMessage());
+        if (message.contains("429")) return Duration.ofSeconds(60);
+        if (message.contains("401") || message.contains("403")) return Duration.ofMinutes(10);
+        return Duration.ofSeconds(8);
     }
 
     private HttpRequest request(LlmTurn turn, String key, boolean stream) {
