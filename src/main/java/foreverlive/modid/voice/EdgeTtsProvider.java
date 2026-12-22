@@ -195,7 +195,7 @@ public final class EdgeTtsProvider implements TtsProvider {
         }
     }
 
-    private static byte[] pcmToWav(byte[] source) {
+    static byte[] pcmToWav(byte[] source) {
         // Edge returns a RIFF PCM stream at 24 kHz. Validate it before resampling to
         // ForeverLive's canonical mono 16 kHz / 16-bit format.
         if (source.length < 44 || source[0] != 'R' || source[1] != 'I'
