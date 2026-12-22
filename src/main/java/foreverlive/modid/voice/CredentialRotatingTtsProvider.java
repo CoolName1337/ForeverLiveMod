@@ -42,7 +42,9 @@ public final class CredentialRotatingTtsProvider implements TtsProvider {
         return attempt(text, attempts + 1, error);
     }
     private static Duration cooldown(Throwable error) {
-        String message = String.valueOf(error.getMessage());
+        Throwable root = error;
+        while (root.getCause() != null) root = root.getCause();
+        String message = String.valueOf(root.getMessage());
         if (message.contains("429")) return Duration.ofSeconds(60);
         if (message.contains("401") || message.contains("403")) return Duration.ofMinutes(10);
         return Duration.ofSeconds(8);
