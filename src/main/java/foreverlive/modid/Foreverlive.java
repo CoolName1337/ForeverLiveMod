@@ -464,7 +464,7 @@ public class Foreverlive implements ModInitializer {
                                 "routingTier": "economy",
                                 "routingPriority": 10,
                                 "timeoutSeconds": 25,
-                                "maxOutputTokens": 220
+                                "maxOutputTokens": 384
                               },
                               "openai": {
                                 "type": "openai-compatible",
