@@ -79,7 +79,7 @@
   "pipeline": {
     "llm": ["gemini", "openai", "local"],
     "stt": ["whisper", "gemini"],
-    "tts": ["edge", "elevenlabs", "gemini"]
+    "tts": ["edge"]
   },
   "limits": {
     "maxInputChars": 1800,
