@@ -84,7 +84,7 @@ public final class NpcBehaviorEngine {
         private boolean bed;
         private int retry;
         private float startNeed;
-        @Override public void onStart() {
+        @Override public void onStart(NpcEntity ignored) {
             startNeed = npc.getNeedValue(NeedType.SLEEP);
             spot = npc.memory.getBest(MemoryCategory.REST, MemoryTag.BED).map(MemoryEntry::getPosition).orElse(null);
             bed = spot != null;
@@ -96,7 +96,7 @@ public final class NpcBehaviorEngine {
             BlockPos candidate = NpcUtils.findQuietSpot(npc);
             return candidate != null && NpcUtils.validateSleepingSpot(npc, candidate) ? candidate : null;
         }
-        @Override public void onUpdate() {
+        @Override public void onUpdate(NpcEntity ignored) {
             if (npc.getPose() == Pose.SLEEPING) {
                 if (npc.tickCount % 20 == 0) {
                     npc.setNeedValue(NeedType.SLEEP, Math.min(100f, npc.getNeedValue(NeedType.SLEEP) + 2f));
@@ -126,12 +126,12 @@ public final class NpcBehaviorEngine {
                 npc.setPose(Pose.SLEEPING);
             }
         }
-        @Override public void onStop() {
+        @Override public void onStop(NpcEntity ignored) {
             npc.setPose(Pose.STANDING);
             if (npc.getNeedValue(NeedType.SLEEP) - startNeed > 20) npc.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                     net.minecraft.world.effect.MobEffects.SLOWNESS, 100, 1));
             spot = null;
-            super.onStop();
+            super.onStop(ignored);
         }
         @Override public boolean isFinished(NpcEntity ignored) { return npc.getNeedValue(NeedType.SLEEP) >= 95f; }
     }
@@ -140,7 +140,7 @@ public final class NpcBehaviorEngine {
         private BlockPos source;
         private int drinkTicks;
         private boolean consumeInventory;
-        @Override public void onStart() {
+        @Override public void onStart(NpcEntity ignored) {
             if (NpcUtils.hasDrinkInInventory(npc)) { drinkTicks = 20; consumeInventory = true; return; }
             source = npc.memory.getBest(MemoryCategory.BLOCKS, npc.blockPosition(), MemoryTag.WATER)
                     .map(MemoryEntry::getPosition).orElse(null);
@@ -149,7 +149,7 @@ public final class NpcBehaviorEngine {
                 if (wander != null) npc.getNavigation().moveTo(wander.x, wander.y, wander.z, .85);
             } else npc.getNavigation().moveTo(source.getX()+.5, source.getY(), source.getZ()+.5, .9);
         }
-        @Override public void onUpdate() {
+        @Override public void onUpdate(NpcEntity ignored) {
             if (drinkTicks > 0) {
                 npc.getNavigation().stop();
                 if (--drinkTicks % 10 == 0) npc.playSound(net.minecraft.sounds.SoundEvents.GENERIC_DRINK.value(), .5f, 1f);
@@ -177,14 +177,14 @@ public final class NpcBehaviorEngine {
                 if (wander != null) npc.getNavigation().moveTo(wander.x, wander.y, wander.z, .8);
             }
         }
-        @Override public boolean isFinished() { return npc.getNeedValue(NeedType.THIRST) >= 99f; }
+        @Override public boolean isFinished(NpcEntity ignored) { return npc.getNeedValue(NeedType.THIRST) >= 99f; }
     }
 
     private final class SafetyTask extends Task {
         private LivingEntity threat;
         private boolean fleeing;
         private int reconsider;
-        @Override public void onStart() { updateTactics(); }
+        @Override public void onStart(NpcEntity ignored) { updateTactics(); }
         private void updateTactics() {
             threat = npc.memory.nearestEntities.stream().filter(e -> e instanceof Monster && e.isAlive())
                     .map(e -> (LivingEntity)e).min(Comparator.comparingDouble(npc::distanceToSqr)).orElse(null);
@@ -202,7 +202,7 @@ public final class NpcBehaviorEngine {
                 if (away != null) npc.getNavigation().moveTo(away.x, away.y, away.z, 1.25);
             } else npc.getNavigation().moveTo(threat, 1.15);
         }
-        @Override public void onUpdate() {
+        @Override public void onUpdate(NpcEntity ignored) {
             if (++reconsider % 20 == 0) updateTactics();
             if (threat == null || !threat.isAlive()) return;
             npc.getLookControl().setLookAt(threat, 30f, 30f);
@@ -213,8 +213,8 @@ public final class NpcBehaviorEngine {
                 npc.getNavigation().moveTo(threat, 1.15);
             }
         }
-        @Override public void onStop() { threat = null; npc.setLastHurtByMob(null); super.onStop(); }
-        @Override public boolean isFinished() {
+        @Override public void onStop(NpcEntity ignored) { threat = null; npc.setLastHurtByMob(null); super.onStop(ignored); }
+        @Override public boolean isFinished(NpcEntity ignored) {
             return threat == null || !threat.isAlive()
                     || npc.memory.nearestEntities.stream().noneMatch(e -> e instanceof Monster && e.isAlive());
         }
