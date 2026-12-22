@@ -560,10 +560,11 @@ public class Foreverlive implements ModInitializer {
                 context, rememberedFacts, 6000);
         var turn = new LlmTurn(npc.actorId().toString(), npc.getNpcName(), player.getUUID().toString(),
                 text, context, payload.conversationId(), now);
-        final Object audioLock = new Object();
         final java.util.concurrent.atomic.AtomicInteger sequence = new java.util.concurrent.atomic.AtomicInteger();
-        final java.util.concurrent.CompletableFuture<Void>[] audioChain = new java.util.concurrent.CompletableFuture[]{
-                java.util.concurrent.CompletableFuture.completedFuture(null)};
+        // Synthesize independent sentence chunks concurrently. The client reorders packets by sequence,
+        // so slow synthesis of one chunk no longer blocks every later chunk.
+        final java.util.List<java.util.concurrent.CompletableFuture<Void>> audioTasks =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
         java.util.function.Consumer<String> onSentence = sentence -> {
             if (sentence == null || sentence.isBlank()) return;
             level.getServer().execute(() -> {
@@ -575,29 +576,32 @@ public class Foreverlive implements ModInitializer {
                 }
             });
             if (TTS_PROVIDER == null) return;
-            synchronized (audioLock) {
-                int chunkSequence = sequence.getAndIncrement();
-                audioChain[0] = audioChain[0].thenCompose(ignored -> {
-                    if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration))
-                        return java.util.concurrent.CompletableFuture.completedFuture(null);
-                    return TTS_PROVIDER.synthesize(sentence)
-                        .thenAccept(wav -> level.getServer().execute(() -> {
+            int chunkSequence = sequence.getAndIncrement();
+            java.util.concurrent.CompletableFuture<Void> task =
+                    java.util.concurrent.CompletableFuture.completedFuture(null).thenCompose(ignored -> {
+                if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration))
+                    return java.util.concurrent.CompletableFuture.completedFuture(null);
+                return TTS_PROVIDER.synthesize(sentence)
+                    .thenAccept(wav -> level.getServer().execute(() -> {
+                        if (isCurrentVoiceTurn(player.getUUID(), voiceGeneration) && !player.isRemoved() && player.level() == level) {
+                            ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
+                                    payload.entityId(), payload.conversationId(), chunkSequence, false, sentence, wav));
+                        }
+                    })).exceptionally(ttsError -> {
+                        Throwable cause = ttsError;
+                        while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
+                        LOGGER.warn("[VOICE][TTS] chunk={} failed cause={} message={}", chunkSequence,
+                                cause.getClass().getSimpleName(), cause.getMessage());
+                        level.getServer().execute(() -> {
                             if (isCurrentVoiceTurn(player.getUUID(), voiceGeneration) && !player.isRemoved() && player.level() == level) {
                                 ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
-                                        payload.entityId(), payload.conversationId(), chunkSequence, false, sentence, wav));
+                                        payload.entityId(), payload.conversationId(), chunkSequence, false, sentence, new byte[0]));
                             }
-                        })).exceptionally(ttsError -> {
-                            LOGGER.warn("TTS chunk {} failed: {}", chunkSequence, ttsError.getClass().getSimpleName());
-                            level.getServer().execute(() -> {
-                                if (isCurrentVoiceTurn(player.getUUID(), voiceGeneration) && !player.isRemoved() && player.level() == level) {
-                                    ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
-                                            payload.entityId(), payload.conversationId(), chunkSequence, false, sentence, new byte[0]));
-                                }
-                            });
-                            return null;
                         });
-                });
-            }
+                        return null;
+                    });
+            });
+            audioTasks.add(task);
         };
         LLM_GATEWAY.stream(turn, onSentence).whenComplete((reply, error) -> {
             if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)) return;
@@ -629,14 +633,15 @@ public class Foreverlive implements ModInitializer {
                         net.minecraft.network.chat.Component.literal("NPC не смог сформировать ответ.")));
             }
             if (TTS_PROVIDER != null) {
-                synchronized (audioLock) {
-                    audioChain[0] = audioChain[0].thenRun(() -> level.getServer().execute(() -> {
-                        if (isCurrentVoiceTurn(player.getUUID(), voiceGeneration) && !player.isRemoved() && player.level() == level) {
-                            ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
-                                    payload.entityId(), payload.conversationId(), sequence.get(), true, "", new byte[0]));
-                        }
-                    }));
-                }
+                java.util.concurrent.CompletableFuture.allOf(
+                        audioTasks.toArray(java.util.concurrent.CompletableFuture[]::new))
+                        .whenComplete((ignored, audioError) -> level.getServer().execute(() -> {
+                            if (isCurrentVoiceTurn(player.getUUID(), voiceGeneration)
+                                    && !player.isRemoved() && player.level() == level) {
+                                ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
+                                        payload.entityId(), payload.conversationId(), sequence.get(), true, "", new byte[0]));
+                            }
+                        }));
             }
         });
     }
