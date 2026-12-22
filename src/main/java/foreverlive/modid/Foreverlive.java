@@ -651,7 +651,7 @@ public class Foreverlive implements ModInitializer {
                     assistantText = emittedSpeech.toString().trim();
                 }
                 if (!assistantText.isBlank() && (!reply.fallback()
-                        || "recovered-partial-json".equals(reply.provider()))) {
+                        || "recovered-partial-json".equals(reply.providerId()))) {
                     appendAssistantHistory(historyKey, assistantText);
                 }
                 level.getServer().execute(() -> {
