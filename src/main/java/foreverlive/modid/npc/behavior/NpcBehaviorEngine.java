@@ -24,10 +24,10 @@ import java.util.Comparator;
  */
 public final class NpcBehaviorEngine {
     public interface BehaviorTask {
-        void onStart();
-        void onUpdate();
-        void onStop();
-        boolean isFinished();
+        void onStart(NpcEntity npc);
+        void onUpdate(NpcEntity npc);
+        void onStop(NpcEntity npc);
+        boolean isFinished(NpcEntity npc);
     }
 
     private final NpcEntity npc;
@@ -43,14 +43,14 @@ public final class NpcBehaviorEngine {
     }
 
     private abstract class Task implements BehaviorTask {
-        @Override public void onStop() { npc.getNavigation().stop(); }
-        @Override public boolean isFinished() { return false; }
+        @Override public void onStop(NpcEntity ignored) { npc.getNavigation().stop(); }
+        @Override public boolean isFinished(NpcEntity ignored) { return false; }
     }
 
     private final class IdleTask extends Task {
         private int timer;
         private Vec3 lookPoint;
-        @Override public void onStart() { chooseActivity(); }
+        @Override public void onStart(NpcEntity ignored) { chooseActivity(); }
         private void chooseActivity() {
             timer = 80 + npc.getRandom().nextInt(140);
             if (npc.getRandom().nextFloat() < .48f) {
@@ -63,7 +63,7 @@ public final class NpcBehaviorEngine {
                 lookPoint = new Vec3(npc.getX() + Math.sin(radians) * 8, npc.getEyeY(), npc.getZ() + Math.cos(radians) * 8);
             }
         }
-        @Override public void onUpdate() {
+        @Override public void onUpdate(NpcEntity ignored) {
             if (lookPoint != null) npc.getLookControl().setLookAt(lookPoint.x, lookPoint.y, lookPoint.z, 3f, 3f);
             if (--timer <= 0 || (npc.getNavigation().isDone() && timer < 65)) {
                 lookPoint = null;
@@ -76,7 +76,7 @@ public final class NpcBehaviorEngine {
                 }
             }
         }
-        @Override public void onStop() { super.onStop(); lookPoint = null; }
+        @Override public void onStop(NpcEntity ignored) { super.onStop(ignored); lookPoint = null; }
     }
 
     private final class SleepTask extends Task {
@@ -133,7 +133,7 @@ public final class NpcBehaviorEngine {
             spot = null;
             super.onStop();
         }
-        @Override public boolean isFinished() { return npc.getNeedValue(NeedType.SLEEP) >= 95f; }
+        @Override public boolean isFinished(NpcEntity ignored) { return npc.getNeedValue(NeedType.SLEEP) >= 95f; }
     }
 
     private final class ThirstTask extends Task {
