@@ -38,13 +38,20 @@ public final class NpcBehaviorEngine {
             case THIRST -> new ThirstTask();
             case SLEEP -> new SleepTask();
             case SAFETY -> new SafetyTask();
-            case IDLE, HUNGER, SOCIAL, EXPLORE, POOP -> new IdleTask();
+            case HUNGER -> new CompletedTask();
+            case IDLE, SOCIAL, EXPLORE, POOP -> new IdleTask();
         };
     }
 
     private abstract class Task implements BehaviorTask {
         @Override public void onStop(NpcEntity ignored) { npc.getNavigation().stop(); }
         @Override public boolean isFinished(NpcEntity ignored) { return false; }
+    }
+
+    private final class CompletedTask extends Task {
+        @Override public void onStart(NpcEntity ignored) { }
+        @Override public void onUpdate(NpcEntity ignored) { }
+        @Override public boolean isFinished(NpcEntity ignored) { return true; }
     }
 
     private final class IdleTask extends Task {
