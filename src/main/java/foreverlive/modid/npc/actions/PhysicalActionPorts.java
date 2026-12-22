@@ -8,6 +8,7 @@ import foreverlive.modid.entities.NpcEntity;
 import foreverlive.modid.npc.logic.NpcUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -111,8 +112,13 @@ public final class PhysicalActionPorts {
             if (now - startedAt > TIMEOUT) { fail(now, "Physical action timed out"); return; }
 
             if (operation == Operation.LOOK) {
-                npc.getLookControl().setLookAt(targetPos.getX() + 0.5, targetPos.getY() + 0.5, targetPos.getZ() + 0.5);
-                complete(now, "NPC turned toward the requested world position");
+                double dx = targetPos.getX() + .5 - npc.getX();
+                double dz = targetPos.getZ() + .5 - npc.getZ();
+                npc.getLookControl().setLookAt(targetPos.getX() + .5, targetPos.getY() + .5, targetPos.getZ() + .5);
+                float desiredYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+                if (Math.abs(Mth.wrapDegrees(desiredYaw - npc.getYHeadRot())) <= 8.0f) {
+                    complete(now, "NPC rotated toward the requested world position");
+                }
                 return;
             }
             if (operation == Operation.MOVE) {
@@ -332,8 +338,8 @@ public final class PhysicalActionPorts {
         private Entity findEntity(AgentAction a) {
             UUID id = parseUuid(a.parameter("entity"));
             if (id == null) return null;
-            if (npc.level() instanceof ServerLevel level) return level.getEntity(id);
-            return null;
+            return npc.level().getEntitiesOfClass(Entity.class, npc.getBoundingBox().inflate(64.0),
+                    candidate -> candidate.getUUID().equals(id)).stream().findFirst().orElse(null);
         }
         private static UUID parseUuid(String value) {
             try { return value == null ? null : UUID.fromString(value); }
