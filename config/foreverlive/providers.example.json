@@ -67,7 +67,7 @@
       },
       "gemini": {
         "type": "gemini",
-        "model": "gemini-3.8-flash-tts",
+        "model": "gemini-3.8-flash-lite-tts",
         "voice": "Kore",
         "apiKeyRef": "google",
         "timeoutSeconds": 35
@@ -75,9 +75,18 @@
     }
   },
   "pipeline": {
-    "llm": ["gemini", "openai", "local"],
-    "stt": ["whisper", "gemini"],
-    "tts": ["edge"]
+    "llm": [
+      "gemini",
+      "openai",
+      "local"
+    ],
+    "stt": [
+      "whisper",
+      "gemini"
+    ],
+    "tts": [
+      "gemini"
+    ]
   },
   "limits": {
     "maxInputChars": 1800,
