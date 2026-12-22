@@ -420,9 +420,9 @@ public class Foreverlive implements ModInitializer {
                         {
                           "enabled": true,
                           "credentials": {
-                            "google": "FOREVERLIVE_GOOGLE_API_KEY",
-                            "openai": "OPENAI_API_KEY",
-    "elevenlabs": "ELEVENLABS_API_KEY"
+                            "google": "",
+                            "openai": "",
+                            "elevenlabs": ""
                           },
                           "providers": {
                             "llm": {
