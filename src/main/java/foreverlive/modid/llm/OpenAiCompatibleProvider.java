@@ -223,16 +223,27 @@ public final class OpenAiCompatibleProvider {
     }
 
     private static LlmReply parseReply(String content) {
-        JsonObject answer = JsonParser.parseString(content).getAsJsonObject();
-        ArrayList<LlmReply.ProposedOperation> operations = new ArrayList<>();
-        if (answer.has("operations") && answer.get("operations").isJsonArray()) {
-            for (JsonElement item : answer.getAsJsonArray("operations")) {
-                if (!item.isJsonObject()) continue;
-                JsonObject op = item.getAsJsonObject();
-                operations.add(new LlmReply.ProposedOperation(str(op, "type"), str(op, "target"), str(op, "payload")));
+        try {
+            JsonObject answer = JsonParser.parseString(content).getAsJsonObject();
+            ArrayList<LlmReply.ProposedOperation> operations = new ArrayList<>();
+            if (answer.has("operations") && answer.get("operations").isJsonArray()) {
+                for (JsonElement item : answer.getAsJsonArray("operations")) {
+                    if (!item.isJsonObject()) continue;
+                    JsonObject op = item.getAsJsonObject();
+                    operations.add(new LlmReply.ProposedOperation(str(op, "type"), str(op, "target"), str(op, "payload")));
+                }
             }
+            return new LlmReply(str(answer, "speech"), str(answer, "developer_insight"), operations, false, "openai-compatible");
+        } catch (RuntimeException malformed) {
+            // Some OpenAI-compatible streaming gateways truncate or slightly corrupt the
+            // trailing JSON fields. Preserve speech already generated instead of turning
+            // a usable answer into a fallback error. Operations are deliberately discarded.
+            String recoveredSpeech = partialSpeech(content).trim();
+            if (!recoveredSpeech.isBlank()) {
+                return new LlmReply(recoveredSpeech, "", List.of(), true, "recovered-partial-json");
+            }
+            throw malformed;
         }
-        return new LlmReply(str(answer, "speech"), str(answer, "developer_insight"), operations, false, "openai-compatible");
     }
 
     private static String str(JsonObject object, String key) {
