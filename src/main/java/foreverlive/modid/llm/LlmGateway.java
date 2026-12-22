@@ -41,8 +41,12 @@ public final class LlmGateway {
 
     public CompletableFuture<LlmReply> stream(LlmTurn turn, java.util.function.Consumer<String> sentenceConsumer) {
         java.util.concurrent.atomic.AtomicBoolean emitted = new java.util.concurrent.atomic.AtomicBoolean(false);
+        long turnStarted = System.nanoTime();
         java.util.function.Consumer<String> tracked = sentence -> {
-            emitted.set(true);
+            if (emitted.compareAndSet(false, true)) {
+                LOGGER.info("[VOICE][LLM] firstSentenceLatencyMs={}",
+                        (System.nanoTime() - turnStarted) / 1_000_000L);
+            }
             sentenceConsumer.accept(sentence);
         };
         List<OpenAiCompatibleProvider> ordered = routingPolicy.order(turn, providers);
