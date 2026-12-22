@@ -73,7 +73,7 @@ public class NpcEntity extends PathfinderMob implements AgentActionRuntime {
         if (level().isClientSide()) return;
         String clean = text == null ? "" : text.replaceAll("[\\p{Cntrl}]", " ").trim();
         if (clean.isBlank()) return;
-        if (clean.length() > 120) clean = clean.substring(0, 117) + "...";
+        if (clean.length() > 500) clean = clean.substring(0, 497) + "...";
         setCustomName(Component.literal(clean));
         setCustomNameVisible(true);
         speechTicksRemaining = Math.max(20, Math.min(200, durationTicks));
