@@ -24,6 +24,8 @@ public final class OpenAiCompatibleProvider {
         this.client = HttpClient.newBuilder().connectTimeout(config.timeout()).build();
     }
 
+    public String profileId() { return config.id(); }
+
     public CompletableFuture<LlmReply> complete(LlmTurn turn) {
         if (!config.enabled()) return CompletableFuture.failedFuture(new IllegalStateException("Provider disabled"));
         String key = acquireKey();
