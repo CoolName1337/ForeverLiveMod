@@ -74,7 +74,7 @@ public final class PhysicalActionPorts {
             return switch (operation) {
                 case MOVE, LOOK -> hasCoordinates(action);
                 case BREAK, PLACE, INTERACT, CONTAINER -> hasCoordinates(action);
-                case PICKUP, ATTACK -> parseUuid(action.parameter("entity")) != null;
+                case PICKUP, ATTACK -> findEntity(action) != null;
                 case USE, EQUIP -> action.intParameter("slot", -1) >= 0
                         && action.intParameter("slot", -1) < npc.getInventory().getContainerSize();
             };
@@ -89,9 +89,10 @@ public final class PhysicalActionPorts {
             if (operation == Operation.MOVE || operation == Operation.BREAK || operation == Operation.PLACE
                     || operation == Operation.INTERACT || operation == Operation.CONTAINER || operation == Operation.PICKUP
                     || operation == Operation.ATTACK) {
+                Vec3Target point = targetEntity == null ? approachPoint(targetPos) : null;
                 boolean navigated = targetEntity != null
                         ? npc.getNavigation().moveTo(targetEntity, speed(action))
-                        : npc.getNavigation().moveTo(approachPoint(targetPos), speed(action));
+                        : npc.getNavigation().moveTo(point.x(), point.y(), point.z(), speed(action));
                 if (!navigated) {
                     active = null;
                     throw new IllegalStateException("Minecraft navigation rejected the target");
@@ -117,7 +118,7 @@ public final class PhysicalActionPorts {
                 } else if (npc.getNavigation().isDone()) fail(now, "Navigation ended before reaching the target");
                 return;
             }
-            if (!arrived()) {
+            if (operation != Operation.USE && operation != Operation.EQUIP && !arrived()) {
                 if (npc.getNavigation().isDone()) fail(now, "Navigation ended before reaching the interaction range");
                 return;
             }
@@ -150,6 +151,13 @@ public final class PhysicalActionPorts {
             npc.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
             boolean changed = level.destroyBlock(targetPos, true, npc);
             return changed && level.getBlockState(targetPos).isAir();
+        }
+
+        private int firstBlockSlot() {
+            for (int i = 0; i < npc.getInventory().getContainerSize(); i++) {
+                if (npc.getInventory().getItem(i).getItem() instanceof BlockItem) return i;
+            }
+            return -1;
         }
 
         private boolean placeBlock(AgentAction action) {
