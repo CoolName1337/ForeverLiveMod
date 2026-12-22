@@ -59,8 +59,6 @@ Example:
       "edge": {
         "type": "edge",
         "voice": "ru-RU-DmitryNeural",
-        "pythonExecutable": "python",
-        "ffmpegExecutable": "ffmpeg"
       },
       "elevenlabs": {
         "type": "elevenlabs",
