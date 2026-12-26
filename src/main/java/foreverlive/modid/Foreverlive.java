@@ -31,6 +31,7 @@ import foreverlive.modid.S2C.NpcSpeechAudioPayload;
 import foreverlive.modid.S2C.NpcVoiceCancelPayload;
 import foreverlive.modid.entities.NpcEntity;
 import foreverlive.modid.npc.components.memory.MemoryTag;
+import foreverlive.modid.worldgen.ForeverWorldChunkGenerator;
 import net.fabricmc.api.ModInitializer;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -77,6 +78,7 @@ public class Foreverlive implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
+		ForeverWorldChunkGenerator.register();
 		LOGGER.info("Let's get it");
 		loadConfig();
 
