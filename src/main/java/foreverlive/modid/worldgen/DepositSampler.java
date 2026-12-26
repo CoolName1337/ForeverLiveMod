@@ -18,10 +18,14 @@ public final class DepositSampler {
         }
 
         public boolean contains(int bx, int by, int bz) {
+            // Cheap integer AABB rejection avoids three divisions for most block queries.
+            if (Math.abs((long) bx - x) > radiusX
+                    || Math.abs((long) by - y) > radiusY
+                    || Math.abs((long) bz - z) > radiusZ) return false;
             double dx = ((double) bx - x) / radiusX;
             double dy = ((double) by - y) / radiusY;
             double dz = ((double) bz - z) / radiusZ;
-            return dx*dx + dy*dy + dz*dz <= 1;
+            return dx * dx + dy * dy + dz * dz <= 1.0;
         }
     }
 
