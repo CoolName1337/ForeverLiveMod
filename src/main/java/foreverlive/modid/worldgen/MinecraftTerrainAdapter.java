@@ -11,6 +11,10 @@ public final class MinecraftTerrainAdapter {
         return switch (terrain.materialAt(x, y, z)) {
             case AIR -> Blocks.AIR.defaultBlockState();
             case WATER -> Blocks.WATER.defaultBlockState();
+            case GRASS -> Blocks.GRASS_BLOCK.defaultBlockState();
+            case SAND -> Blocks.SAND.defaultBlockState();
+            case MUD -> Blocks.MUD.defaultBlockState();
+            case SNOW -> Blocks.SNOW_BLOCK.defaultBlockState();
             case SOIL -> Blocks.DIRT.defaultBlockState();
             case STONE -> Blocks.STONE.defaultBlockState();
             case IRON -> Blocks.IRON_ORE.defaultBlockState();
