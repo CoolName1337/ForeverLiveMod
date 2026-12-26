@@ -22,6 +22,9 @@ public class NpcRenderer extends HumanoidMobRenderer<NpcEntity, NpcRenderState, 
     @Override
     public Component getNameTag(NpcEntity entity) {
         // 1. Берем базовое имя (Григорий)
+        if (entity.getCustomName() != null && !entity.getCustomName().getString().equals(entity.getNpcName())) {
+            return entity.getCustomName().copy().withStyle(styleWithColor("white"));
+        }
         MutableComponent tag = Component.literal(entity.getNpcName()).withStyle(styleWithColor("yellow"));
 
         if (entity.brain == null) return tag;

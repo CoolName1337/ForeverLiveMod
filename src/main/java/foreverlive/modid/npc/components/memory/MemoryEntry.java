@@ -22,10 +22,10 @@ public class MemoryEntry{
     }
 
     public EnumSet<MemoryTag> getTags() {
-        return tags;
+        return tags.clone();
     }
     public void addTags(MemoryTag... tags){
-        this.tags.addAll(Arrays.stream(tags).toList());
+        this.tags.addAll(Arrays.asList(tags));
     }
     public void removeTag(MemoryTag tag){
         this.tags.remove(tag);
@@ -56,19 +56,19 @@ public class MemoryEntry{
         return position;
     }
     public void setPosition(@Nullable BlockPos position) {
-        this.position = position;
+        this.position = position == null ? null : position.immutable();
     }
 
     public @Nullable UUID getEntityId() {
         return entityId;
     }
 
-    public MemoryEntry(MemoryCategory category, EnumSet<MemoryTag> tags, int importance, long when, long duration, @Nullable BlockPos position, @Nullable UUID uuid){
+    public MemoryEntry(MemoryCategory category, EnumSet<MemoryTag> tags, int importance, long when, long expiresAt, @Nullable BlockPos position, @Nullable UUID uuid){
         this.category = category;
         this.tags = tags;
         this.importance = importance;
         this.when = when;
-        this.expires = (duration == -1) ? -1 : when + duration;
+        this.expires = expiresAt;
         this.position = position;
         this.entityId = uuid;
     }
