@@ -1,5 +1,22 @@
 # RFC: World Genesis
-Status: Draft
+Status: Prototype — deterministic geography sampling exists; Minecraft world creation is not integrated.
+
+## Implementation audit (2026-12)
+Implemented in the current branch:
+- deterministic, seed-based column sampling for elevation, temperature and moisture;
+- chunk-local surface plans and a Minecraft block-state adapter;
+- deterministic, coarse ellipsoidal mineral candidates;
+- configurable domain height profiles.
+
+Not implemented yet:
+- a registered Minecraft ChunkGenerator / biome source / world preset or datapack bootstrap;
+- drainage networks, rivers, lakes, runoff, depression filling or erosion;
+- climate refinement, soil fertility, vegetation and ecological suitability;
+- tectonic provinces, lithology and fault-aware mineral placement;
+- cave generation and a finite macro-world boundary contract;
+- diagnostic map export, multi-seed distribution tests and performance benchmarks.
+
+The current adapter is a block-state conversion helper, not a registered generator. Installing this build does not replace vanilla terrain generation. Treat the worldgen package as an experimental domain prototype until milestone M3 is complete.
 
 ## Objective
 Generate geographically coherent medieval fantasy worlds capable of sustaining civilizations, trade, agriculture and geopolitical competition. Preserve Minecraft chunk storage, networking and rendering where practical.
