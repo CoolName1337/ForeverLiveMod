@@ -12,7 +12,7 @@ import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.levelgen.NoiseColumn;
+import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import net.minecraft.world.level.StructureManager;
@@ -81,7 +81,7 @@ public final class ForeverWorldChunkGenerator extends ChunkGenerator {
             ChunkAccess chunk) {
         long seed = worldSeed(randomState);
         var pos = chunk.getPos();
-        ChunkTerrain terrain = terrainForChunk(seed, pos.x, pos.z);
+        ChunkTerrain terrain = terrainForChunk(seed, pos.x(), pos.z());
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
         for (int y = PROFILE.minY(); y < PROFILE.maxYExclusive(); y++) {
