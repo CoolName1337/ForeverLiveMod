@@ -4,10 +4,12 @@ import java.util.List;
 
 /** Immutable chunk-local terrain plan. Coordinates are absolute block coordinates. */
 public final class ChunkTerrain {
-    public enum Material { AIR, WATER, SOIL, STONE, IRON, COPPER, GOLD, COAL }
+    public enum Material { AIR, WATER, GRASS, SAND, MUD, SNOW, SOIL, STONE, IRON, COPPER, GOLD, COAL }
+
     private final int originX, originZ;
     private final WorldHeightProfile profile;
     private final int[] surface = new int[256];
+    private final BiomeSampler.Biome[] biomes = new BiomeSampler.Biome[256];
     private final List<DepositSampler.Deposit> deposits;
     private final int firstAirSection;
 
@@ -19,8 +21,11 @@ public final class ChunkTerrain {
         int highest = profile.minY();
         for (int z = 0; z < 16; z++) {
             for (int x = 0; x < 16; x++) {
-                int y = profile.surfaceY(geography.sample(originX + x, originZ + z).elevation());
-                surface[z * 16 + x] = y;
+                int index = z * 16 + x;
+                GeographySampler.Column column = geography.sample(originX + x, originZ + z);
+                int y = profile.surfaceY(column.elevation());
+                surface[index] = y;
+                biomes[index] = BiomeSampler.classify(column, profile.seaLevel());
                 highest = Math.max(highest, y);
             }
         }
@@ -31,20 +36,36 @@ public final class ChunkTerrain {
     public int firstAirSection() { return firstAirSection; }
 
     public int surfaceY(int localX, int localZ) {
-        if (localX < 0 || localX >= 16 || localZ < 0 || localZ >= 16)
-            throw new IndexOutOfBoundsException("Outside chunk");
-        return surface[localZ * 16 + localX];
+        return surface[index(localX, localZ)];
+    }
+
+    public BiomeSampler.Biome biomeAt(int localX, int localZ) {
+        return biomes[index(localX, localZ)];
     }
 
     public Material materialAt(int localX, int y, int localZ) {
-        int top = surfaceY(localX, localZ);
+        int index = index(localX, localZ);
         if (y < profile.minY() || y >= profile.maxYExclusive())
             throw new IndexOutOfBoundsException("Outside world");
+        int top = surface[index];
         if (y > top) return y <= profile.seaLevel() ? Material.WATER : Material.AIR;
-        if (y >= top - 2) return Material.SOIL;
-        // Deposit coordinates currently use the standard sea-level datum.
+
+        BiomeSampler.Biome biome = biomes[index];
+        if (y == top) {
+            return switch (biome) {
+                case BEACH, DESERT -> Material.SAND;
+                case SWAMP -> Material.MUD;
+                case SNOWY_MOUNTAINS, TUNDRA -> Material.SNOW;
+                default -> Material.GRASS;
+            };
+        }
+        if ((biome == BiomeSampler.Biome.BEACH || biome == BiomeSampler.Biome.DESERT)
+                && y >= top - 4) return Material.SAND;
+        if (y >= top - 3) return Material.SOIL;
+
+        // Deposits use the original sampler's sea-level datum (Y=63).
         int standardY = y - profile.seaLevel() + 63;
-        for (var deposit : deposits) {
+        for (DepositSampler.Deposit deposit : deposits) {
             if (deposit.contains(originX + localX, standardY, originZ + localZ)) {
                 return switch (deposit.mineral()) {
                     case IRON -> Material.IRON;
@@ -55,5 +76,11 @@ public final class ChunkTerrain {
             }
         }
         return Material.STONE;
+    }
+
+    private static int index(int localX, int localZ) {
+        if (localX < 0 || localX >= 16 || localZ < 0 || localZ >= 16)
+            throw new IndexOutOfBoundsException("Outside chunk");
+        return localZ * 16 + localX;
     }
 }
