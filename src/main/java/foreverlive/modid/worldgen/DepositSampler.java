@@ -10,6 +10,13 @@ public final class DepositSampler {
 
     public record Deposit(Mineral mineral, int x, int y, int z,
                           int radiusX, int radiusY, int radiusZ) {
+        public Deposit {
+            java.util.Objects.requireNonNull(mineral, "mineral");
+            if (radiusX <= 0 || radiusY <= 0 || radiusZ <= 0) {
+                throw new IllegalArgumentException("Deposit radii must be positive");
+            }
+        }
+
         public boolean contains(int bx, int by, int bz) {
             double dx = ((double) bx - x) / radiusX;
             double dy = ((double) by - y) / radiusY;
