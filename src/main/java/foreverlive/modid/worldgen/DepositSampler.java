@@ -45,10 +45,19 @@ public final class DepositSampler {
         for (int dz = -1; dz <= 1; dz++) {
             for (int dx = -1; dx <= 1; dx++) {
                 Deposit deposit = candidate(cx + dx, cz + dz);
-                if (deposit != null) result.add(deposit);
+                if (deposit != null && intersectsChunk(deposit, chunkX, chunkZ)) result.add(deposit);
             }
         }
         return java.util.List.copyOf(result);
+    }
+
+    private static boolean intersectsChunk(Deposit deposit, int chunkX, int chunkZ) {
+        long minX = (long) chunkX * 16;
+        long minZ = (long) chunkZ * 16;
+        return (long) deposit.x() + deposit.radiusX() >= minX
+                && (long) deposit.x() - deposit.radiusX() <= minX + 15
+                && (long) deposit.z() + deposit.radiusZ() >= minZ
+                && (long) deposit.z() - deposit.radiusZ() <= minZ + 15;
     }
 
     private static long mix(long h) {
