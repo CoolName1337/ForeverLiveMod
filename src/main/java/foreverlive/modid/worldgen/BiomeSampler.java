@@ -17,7 +17,10 @@ public final class BiomeSampler {
     }
 
     public Biome sample(int x, int z, int seaLevel) {
-        GeographySampler.Column column = geography.sample(x, z);
+        return classify(geography.sample(x, z), seaLevel);
+    }
+
+    public static Biome classify(GeographySampler.Column column, int seaLevel) {
         double height = column.elevation() - 63.0 + seaLevel;
         double temperature = column.temperature();
         double moisture = column.moisture();
