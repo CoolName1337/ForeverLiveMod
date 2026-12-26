@@ -73,6 +73,23 @@ class WorldgenCoreTest {
     }
 
     @Test
+    void drainageIsDeterministicAndAlwaysPointsDownhillWhenNotASink() {
+        HydrologySampler sampler = new HydrologySampler(77123L);
+        HydrologySampler.Flow first = sampler.sample(-8_192, 4_096);
+        HydrologySampler.Flow second = new HydrologySampler(77123L).sample(-8_192, 4_096);
+
+        assertEquals(first, second);
+        assertTrue(first.runoffPotential() >= 0.0 && first.runoffPotential() <= 1.0);
+        if (!first.sink()) {
+            assertTrue(first.downstreamElevation() < new GeographySampler(77123L)
+                    .sample(-8_192, 4_096).elevation());
+            assertTrue(first.slope() > 0.0);
+        } else {
+            assertEquals(0.0, first.slope());
+        }
+    }
+
+    @Test
     void chunkTerrainUsesBiomeSurfaceMaterialsAndValidatesCoordinates() {
         ChunkTerrain terrain = new ChunkTerrain(123L, 0, 0, WorldHeightProfile.STANDARD);
         int top = terrain.surfaceY(0, 0);
