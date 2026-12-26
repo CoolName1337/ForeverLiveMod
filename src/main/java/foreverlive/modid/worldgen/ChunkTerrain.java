@@ -53,7 +53,7 @@ public final class ChunkTerrain {
         BiomeSampler.Biome biome = biomes[index];
         if (y == top) {
             return switch (biome) {
-                case BEACH, DESERT -> Material.SAND;
+                case OCEAN, BEACH, DESERT -> Material.SAND;
                 case SWAMP -> Material.MUD;
                 case SNOWY_MOUNTAINS, TUNDRA -> Material.SNOW;
                 default -> Material.GRASS;
