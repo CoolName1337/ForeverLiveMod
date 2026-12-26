@@ -4,7 +4,7 @@ import java.util.List;
 
 /** Immutable chunk-local terrain plan. Coordinates are absolute block coordinates. */
 public final class ChunkTerrain {
-    public enum Material { AIR, WATER, GRASS, SAND, MUD, SNOW, SOIL, STONE, IRON, COPPER, GOLD, COAL }
+    public enum Material { AIR, WATER, GRASS, SAND, MUD, SNOW, SOIL, STONE, BEDROCK, IRON, COPPER, GOLD, COAL }
 
     private final int originX, originZ;
     private final WorldHeightProfile profile;
@@ -47,6 +47,7 @@ public final class ChunkTerrain {
         int index = index(localX, localZ);
         if (y < profile.minY() || y >= profile.maxYExclusive())
             throw new IndexOutOfBoundsException("Outside world");
+        if (y == profile.minY()) return Material.BEDROCK;
         int top = surface[index];
         if (y > top) return y <= profile.seaLevel() ? Material.WATER : Material.AIR;
 
