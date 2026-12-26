@@ -36,7 +36,7 @@ class WorldgenCoreTest {
 
         assertEquals(63, profile.surfaceY(63));
         assertEquals(8, profile.firstAirSection(63));
-        assertEquals(9, profile.firstAirSection(63 + 1));
+        assertEquals(9, profile.firstAirSection(64));
         assertEquals(profile.height() / 16, profile.sectionCount());
     }
 
@@ -61,11 +61,28 @@ class WorldgenCoreTest {
     }
 
     @Test
-    void chunkTerrainReturnsSoilAtSurfaceAndValidatesCoordinates() {
+    void biomeClassifierSeparatesMajorClimateRegions() {
+        assertEquals(BiomeSampler.Biome.OCEAN,
+                BiomeSampler.classify(new GeographySampler.Column(40, 20, 0.5, -0.4), 63));
+        assertEquals(BiomeSampler.Biome.DESERT,
+                BiomeSampler.classify(new GeographySampler.Column(90, 25, 0.1, 0.3), 63));
+        assertEquals(BiomeSampler.Biome.FOREST,
+                BiomeSampler.classify(new GeographySampler.Column(90, 12, 0.8, 0.3), 63));
+        assertEquals(BiomeSampler.Biome.SNOWY_MOUNTAINS,
+                BiomeSampler.classify(new GeographySampler.Column(180, -5, 0.4, 0.5), 63));
+    }
+
+    @Test
+    void chunkTerrainUsesBiomeSurfaceMaterialsAndValidatesCoordinates() {
         ChunkTerrain terrain = new ChunkTerrain(123L, 0, 0, WorldHeightProfile.STANDARD);
         int top = terrain.surfaceY(0, 0);
 
-        assertEquals(ChunkTerrain.Material.SOIL, terrain.materialAt(0, top, 0));
+        ChunkTerrain.Material surface = terrain.materialAt(0, top, 0);
+        assertTrue(surface == ChunkTerrain.Material.GRASS
+                || surface == ChunkTerrain.Material.SAND
+                || surface == ChunkTerrain.Material.MUD
+                || surface == ChunkTerrain.Material.SNOW);
+        assertNotNull(terrain.biomeAt(0, 0));
         assertThrows(IndexOutOfBoundsException.class, () -> terrain.surfaceY(16, 0));
         assertThrows(IndexOutOfBoundsException.class,
                 () -> terrain.materialAt(0, WorldHeightProfile.STANDARD.maxYExclusive(), 0));
