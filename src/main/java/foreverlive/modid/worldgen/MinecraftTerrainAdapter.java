@@ -17,6 +17,7 @@ public final class MinecraftTerrainAdapter {
             case SNOW -> Blocks.SNOW_BLOCK.defaultBlockState();
             case SOIL -> Blocks.DIRT.defaultBlockState();
             case STONE -> Blocks.STONE.defaultBlockState();
+            case BEDROCK -> Blocks.BEDROCK.defaultBlockState();
             case IRON -> Blocks.IRON_ORE.defaultBlockState();
             case COPPER -> Blocks.COPPER_ORE.defaultBlockState();
             case GOLD -> Blocks.GOLD_ORE.defaultBlockState();
