@@ -1,0 +1,45 @@
+# RFC: World Genesis
+Status: Draft
+
+## Objective
+Generate geographically coherent medieval fantasy worlds capable of sustaining civilizations, trade, agriculture and geopolitical competition. Preserve Minecraft chunk storage, networking and rendering where practical.
+
+## Architecture
+Keep a deterministic geography domain independent of Minecraft APIs. Minecraft chunk and biome adapters consume immutable geography queries. Audit existing modules before selecting packages or integration signatures.
+
+Generation pipeline:
+1. Continental masks and approximate tectonic provinces.
+2. Lithology, faults, mountain ranges and elevation.
+3. Preliminary climate and runoff.
+4. Drainage basins, depression handling, flow accumulation, rivers and erosion.
+5. Refined climate, soil fertility, vegetation and ecological suitability.
+6. Geological resource deposits and cave systems.
+7. Local terrain sampling and Minecraft chunk materialization.
+
+Use a finite configurable macro-world for the initial prototype; define boundary behavior explicitly. Use deterministic seed/version metadata, stable coordinates and cross-region drainage contracts. Never generate full block maps for the entire continent.
+
+## Parallel work packages
+A: Geography domain and deterministic seed/configuration.
+B: Terrain, tectonic approximation and geology.
+C: Hydrology, drainage and erosion.
+D: Climate, soil and ecological suitability.
+E: Offline map renderer and diagnostics.
+F: Minecraft adapter, after domain contracts and map validation.
+G: Civilization-facing geographic queries (water, resources, fertility, transport cost); no settlement simulation duplication.
+
+A establishes interfaces before B–E proceed independently. F and G depend on stable query contracts.
+
+## Milestones
+M1: Offline reproducible map with continents, elevation, climate and drainage.
+M2: Geology, resource distribution, soil and settlement suitability.
+M3: Minecraft experimental world preset, opt-in for new worlds only.
+M4: Caves, terrain stability integration and performance tuning.
+
+## Performance and correctness
+Use compact primitive arrays for macro maps, bounded regional caches and lazy chunk generation. Avoid per-block global simulation. Benchmark generation latency, peak heap, cache growth and chunk throughput. Validate deterministic results independent of generation order, seamless chunk boundaries, downhill drainage except explicitly modeled lakes, and resource distributions. Test multiple seeds and export diagnostic PNG maps. Keep generator version pinned per world. Existing worlds must remain unchanged unless an explicit migration is designed.
+
+## Initial scope
+No dynamic global tectonics, real-time planetary erosion, full fluid simulation or automatic migration. Realism is an approximation to be evaluated against geography and gameplay, not a promise of exact Earth physics.
+
+## Integration
+Coordinate with physical-world simulation RFC and existing NPC desire/action architecture. Geography exposes facts; settlement and economy domains decide how to use them. No code implementation or performance results are claimed by this RFC.
