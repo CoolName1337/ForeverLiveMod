@@ -20,6 +20,8 @@ import net.minecraft.server.level.WorldGenRegion;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -34,6 +36,12 @@ public final class ForeverWorldChunkGenerator extends ChunkGenerator {
             ).apply(instance, ForeverWorldChunkGenerator::new));
 
     private static final WorldHeightProfile PROFILE = WorldHeightProfile.STANDARD;
+    private final Map<Long, ChunkTerrain> terrainCache = new LinkedHashMap<>(128, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, ChunkTerrain> eldest) {
+            return size() > 128;
+        }
+    };
 
     public ForeverWorldChunkGenerator(BiomeSource biomeSource) {
         super(biomeSource);
@@ -55,8 +63,16 @@ public final class ForeverWorldChunkGenerator extends ChunkGenerator {
                 .at(0, 0, 0).nextLong();
     }
 
+    private ChunkTerrain terrainForChunk(long seed, int chunkX, int chunkZ) {
+        long key = ((long) chunkX << 32) ^ (chunkZ & 0xffff_ffffL);
+        synchronized (terrainCache) {
+            return terrainCache.computeIfAbsent(key,
+                    ignored -> new ChunkTerrain(seed, chunkX, chunkZ, PROFILE));
+        }
+    }
+
     private ChunkTerrain terrainAt(long seed, int x, int z) {
-        return new ChunkTerrain(seed, Math.floorDiv(x, 16), Math.floorDiv(z, 16), PROFILE);
+        return terrainForChunk(seed, Math.floorDiv(x, 16), Math.floorDiv(z, 16));
     }
 
     @Override
@@ -65,7 +81,7 @@ public final class ForeverWorldChunkGenerator extends ChunkGenerator {
             ChunkAccess chunk) {
         long seed = worldSeed(randomState);
         var pos = chunk.getPos();
-        ChunkTerrain terrain = new ChunkTerrain(seed, pos.x, pos.z, PROFILE);
+        ChunkTerrain terrain = terrainForChunk(seed, pos.x, pos.z);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
         for (int y = PROFILE.minY(); y < PROFILE.maxYExclusive(); y++) {
