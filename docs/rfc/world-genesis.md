@@ -1,5 +1,5 @@
 # RFC: World Genesis
-Status: Prototype — deterministic geography sampling exists; Minecraft world creation is not integrated.
+Status: Experimental opt-in Minecraft generator integrated; runtime gameplay validation and full hydrology remain outstanding.
 
 ## Implementation audit (2026-12-26)
 Implemented in the current branch:
@@ -8,18 +8,20 @@ Implemented in the current branch:
 - local D8 downhill-flow and runoff-potential estimates (not yet basin accumulation or river carving);
 - biome-aware chunk surface materials (grass, sand, mud and snow) with a Minecraft block-state mapping;
 - chunk-local surface plans and a Minecraft block-state adapter;
+- registered `forever_live:world_genesis` ChunkGenerator codec and an opt-in `forever_live:world_genesis` world preset for newly created worlds;
+- deterministic world-seed derivation from Minecraft's RandomState, bounded 128-chunk terrain cache and bedrock floor;
 - deterministic, coarse ellipsoidal mineral candidates;
 - configurable domain height profiles.
 
 Not implemented yet:
-- a registered Minecraft ChunkGenerator / biome source / world preset or datapack bootstrap;
+- a custom Minecraft BiomeSource mapping the domain biome classes to registered biome holders; current preset delegates biome placement to the vanilla overworld multi-noise source;
 - basin-wide drainage accumulation, connected rivers, lakes, depression filling and erosion;
 - climate refinement, soil fertility, vegetation and ecological suitability;
 - tectonic provinces, lithology and fault-aware mineral placement;
 - cave generation and a finite macro-world boundary contract;
 - diagnostic map export, multi-seed distribution tests and performance benchmarks.
 
-The current adapter is a block-state conversion helper, not a registered generator. Installing this build does not replace vanilla terrain generation. Treat the worldgen package as an experimental domain prototype until milestone M3 is complete.
+The custom generator is registered and selectable through the `World Genesis` world preset when creating a new world. Existing worlds are unaffected. The generator currently materializes the experimental terrain sampler into chunks, delegates biome placement to the vanilla overworld multi-noise source, and intentionally disables cave carving. CI `./gradlew build` has passed for the generator implementation; an in-game world-creation smoke test is still required before treating it as production-ready.
 
 ## Objective
 Generate geographically coherent medieval fantasy worlds capable of sustaining civilizations, trade, agriculture and geopolitical competition. Preserve Minecraft chunk storage, networking and rendering where practical.
