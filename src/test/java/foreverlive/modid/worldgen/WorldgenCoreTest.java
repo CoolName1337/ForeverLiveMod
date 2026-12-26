@@ -94,6 +94,8 @@ class WorldgenCoreTest {
         ChunkTerrain terrain = new ChunkTerrain(123L, 0, 0, WorldHeightProfile.STANDARD);
         int top = terrain.surfaceY(0, 0);
 
+        assertEquals(ChunkTerrain.Material.BEDROCK,
+                terrain.materialAt(0, WorldHeightProfile.STANDARD.minY(), 0));
         ChunkTerrain.Material surface = terrain.materialAt(0, top, 0);
         assertTrue(surface == ChunkTerrain.Material.GRASS
                 || surface == ChunkTerrain.Material.SAND
