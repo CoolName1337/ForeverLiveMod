@@ -1,9 +1,11 @@
 # RFC: World Genesis
 Status: Prototype — deterministic geography sampling exists; Minecraft world creation is not integrated.
 
-## Implementation audit (2026-12)
+## Implementation audit (2026-12-26)
 Implemented in the current branch:
-- deterministic, seed-based column sampling for elevation, temperature and moisture;
+- deterministic, seed-based column sampling for elevation, temperature, moisture and continentality;
+- deterministic climate-to-biome classification (ocean, beach, plains, forest, taiga, tundra, desert, savanna, swamp and mountain classes);
+- biome-aware chunk surface materials (grass, sand, mud and snow) with a Minecraft block-state mapping;
 - chunk-local surface plans and a Minecraft block-state adapter;
 - deterministic, coarse ellipsoidal mineral candidates;
 - configurable domain height profiles.
