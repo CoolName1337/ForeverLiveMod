@@ -5,6 +5,7 @@ Status: Prototype — deterministic geography sampling exists; Minecraft world c
 Implemented in the current branch:
 - deterministic, seed-based column sampling for elevation, temperature, moisture and continentality;
 - deterministic climate-to-biome classification (ocean, beach, plains, forest, taiga, tundra, desert, savanna, swamp and mountain classes);
+- local D8 downhill-flow and runoff-potential estimates (not yet basin accumulation or river carving);
 - biome-aware chunk surface materials (grass, sand, mud and snow) with a Minecraft block-state mapping;
 - chunk-local surface plans and a Minecraft block-state adapter;
 - deterministic, coarse ellipsoidal mineral candidates;
@@ -12,7 +13,7 @@ Implemented in the current branch:
 
 Not implemented yet:
 - a registered Minecraft ChunkGenerator / biome source / world preset or datapack bootstrap;
-- drainage networks, rivers, lakes, runoff, depression filling or erosion;
+- basin-wide drainage accumulation, connected rivers, lakes, depression filling and erosion;
 - climate refinement, soil fertility, vegetation and ecological suitability;
 - tectonic provinces, lithology and fault-aware mineral placement;
 - cave generation and a finite macro-world boundary contract;
