@@ -35,8 +35,8 @@ class WorldgenCoreTest {
         WorldHeightProfile profile = WorldHeightProfile.STANDARD;
 
         assertEquals(63, profile.surfaceY(63));
-        assertEquals(0, profile.firstAirSection(63));
-        assertEquals(8, profile.firstAirSection(63 + 1));
+        assertEquals(8, profile.firstAirSection(63));
+        assertEquals(9, profile.firstAirSection(63 + 1));
         assertEquals(profile.height() / 16, profile.sectionCount());
     }
 
