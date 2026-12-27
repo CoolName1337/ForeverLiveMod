@@ -8,7 +8,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.phys.EntityHitResult;
 import org.lwjgl.glfw.GLFW;
 
 import javax.sound.sampled.AudioFormat;
@@ -39,9 +38,10 @@ final class PushToTalk {
         // A new utterance interrupts any previous NPC voice immediately on this client.
         SpeechAudioPlayer.cancelAll();
         if (client.player != null) ClientPlayNetworking.send(new NpcVoiceCancelPayload());
-        if (!(client.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof NpcEntity npc)) {
+        NpcEntity npc = ForeverliveClient.findDialogueTarget(client);
+        if (npc == null) {
             if (client.player != null)
-                client.gui.setOverlayMessage(Component.literal("Посмотри на NPC и зажми V для записи."), false);
+                client.gui.setOverlayMessage(Component.literal("Нет NPC рядом в направлении взгляда (8 блоков)."), false);
             return;
         }
         Capture capture = new Capture(npc.getId());
@@ -58,6 +58,10 @@ final class PushToTalk {
         active = null;
         if (capture == null) return;
         capture.stopping = true;
+        TargetDataLine line = capture.line;
+        if (line != null) {
+            try { line.stop(); line.close(); } catch (Exception ignored) {}
+        }
         Thread worker = capture.thread;
         if (worker != null) {
             try { worker.join(250); } catch (InterruptedException exception) {

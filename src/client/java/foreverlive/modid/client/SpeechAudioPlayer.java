@@ -71,7 +71,7 @@ final class SpeechAudioPlayer {
                         Thread.sleep(30);
                         continue;
                     }
-                    if (!packet.text().isBlank()) showText(packet);
+                    // Text is delivered immediately through NpcDialogueResponsePayload.
                     byte[] audio = packet.wavAudio();
                     if (audio.length > 0 && !closed) play(audio);
                     expected++;

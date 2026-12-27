@@ -6,6 +6,7 @@ import foreverlive.modid.S2C.BulkNpcStatePayload;
 import foreverlive.modid.S2C.ObservabilityPayload;
 import foreverlive.modid.S2C.WorkMarketPayload;
 import foreverlive.modid.S2C.NpcDialogueRequestPayload;
+import foreverlive.modid.S2C.NpcDialogueResponsePayload;
 import foreverlive.modid.entities.NpcEntity;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -16,6 +17,7 @@ import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
 
@@ -26,6 +28,15 @@ public class ForeverliveClient implements ClientModInitializer {
         EntityRenderers.register(ModEntities.NPC, NpcRenderer::new);
         PushToTalk.register();
         SpeechAudioPlayer.register();
+
+        ClientPlayNetworking.registerGlobalReceiver(NpcDialogueResponsePayload.ID, (payload, context) ->
+                context.client().execute(() -> {
+                    var client = context.client();
+                    if (client.player == null || client.level == null || payload.speech().isBlank()) return;
+                    Entity entity = client.level.getEntity(payload.entityId());
+                    String speaker = entity instanceof NpcEntity npc ? npc.getNpcName() : "NPC";
+                    client.player.sendSystemMessage(Component.literal("<" + speaker + "> " + payload.speech()));
+                }));
 
         ClientPlayNetworking.registerGlobalReceiver(BulkNpcStatePayload.ID, (payload, context) ->
                 context.client().execute(() -> {
@@ -48,10 +59,10 @@ public class ForeverliveClient implements ClientModInitializer {
                                 .executes(context -> {
                                     Minecraft client = Minecraft.getInstance();
                                     if (client.player == null) return 0;
-                                    if (!(client.hitResult instanceof EntityHitResult hit)
-                                            || !(hit.getEntity() instanceof NpcEntity npc)) {
+                                    NpcEntity npc = findDialogueTarget(client);
+                                    if (npc == null) {
                                         context.getSource().sendFeedback(
-                                                Component.literal("Посмотри на NPC, с которым хочешь поговорить."));
+                                                Component.literal("Рядом нет NPC в направлении взгляда (дальность 8 блоков)."));
                                         return 0;
                                     }
                                     String message = StringArgumentType.getString(context, "message").trim();
@@ -63,5 +74,33 @@ public class ForeverliveClient implements ClientModInitializer {
                                             Component.literal("Вы → " + npc.getNpcName() + ": " + message));
                                     return 1;
                                 }))));
+    }
+
+    /** Uses the exact hit NPC when possible, otherwise selects the best visible NPC near the look ray. */
+    static NpcEntity findDialogueTarget(Minecraft client) {
+        if (client.player == null || client.level == null) return null;
+        if (client.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof NpcEntity npc
+                && npc.isAlive() && client.player.distanceToSqr(npc) <= 64.0
+                && client.player.hasLineOfSight(npc)) return npc;
+
+        var player = client.player;
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getViewVector(1.0F).normalize();
+        NpcEntity best = null;
+        double bestScore = -Double.MAX_VALUE;
+        for (NpcEntity candidate : client.level.getEntitiesOfClass(NpcEntity.class,
+                player.getBoundingBox().inflate(8.0), NpcEntity::isAlive)) {
+            Vec3 offset = candidate.getBoundingBox().getCenter().subtract(eye);
+            double distance = offset.length();
+            if (distance < 0.1 || distance > 8.0 || !player.hasLineOfSight(candidate)) continue;
+            double alignment = offset.scale(1.0 / distance).dot(look);
+            if (alignment < 0.78) continue; // roughly a 38-degree view cone
+            double score = alignment * 3.0 - distance * 0.08;
+            if (score > bestScore) {
+                bestScore = score;
+                best = candidate;
+            }
+        }
+        return best;
     }
 }

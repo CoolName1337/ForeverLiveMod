@@ -411,6 +411,36 @@ public class Foreverlive implements ModInitializer {
     }
 
     private static final java.util.concurrent.ConcurrentHashMap<java.util.UUID, Long> DIALOGUE_COOLDOWNS = new java.util.concurrent.ConcurrentHashMap<>();
+    // Short-lived, bounded conversation memory scoped to one player + one NPC.
+    private static final java.util.concurrent.ConcurrentHashMap<String, java.util.ArrayDeque<String>> DIALOGUE_HISTORY =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static String appendUserHistory(String key, String text) {
+        var history = DIALOGUE_HISTORY.computeIfAbsent(key, ignored -> new java.util.ArrayDeque<>());
+        synchronized (history) {
+            history.addLast("Player: " + text);
+            trimHistory(history);
+            return String.join("\n", history);
+        }
+    }
+
+    private static void appendAssistantHistory(String key, String text) {
+        if (text == null || text.isBlank()) return;
+        var history = DIALOGUE_HISTORY.computeIfAbsent(key, ignored -> new java.util.ArrayDeque<>());
+        synchronized (history) {
+            history.addLast("NPC: " + text.trim());
+            trimHistory(history);
+        }
+    }
+
+    private static void trimHistory(java.util.ArrayDeque<String> history) {
+        while (history.size() > 12) history.removeFirst();
+        int chars = history.stream().mapToInt(String::length).sum();
+        while (chars > 3200 && history.size() > 2) {
+            String removed = history.removeFirst();
+            chars -= removed.length();
+        }
+    }
 
     private static void loadLlmConfig() {
         try {
@@ -434,7 +464,7 @@ public class Foreverlive implements ModInitializer {
                                 "routingTier": "economy",
                                 "routingPriority": 10,
                                 "timeoutSeconds": 25,
-                                "maxOutputTokens": 220
+                                "maxOutputTokens": 384
                               },
                               "openai": {
                                 "type": "openai-compatible",
@@ -488,7 +518,7 @@ public class Foreverlive implements ModInitializer {
                               },
                               "gemini": {
                                 "type": "gemini",
-                                "model": "gemini-3.8-flash-tts",
+                                "model": "gemini-3.8-flash-lite-tts",
                                 "voice": "Kore",
                                 "apiKeyRef": "google",
                                 "timeoutSeconds": 35
@@ -498,7 +528,7 @@ public class Foreverlive implements ModInitializer {
                           "pipeline": {
                             "llm": ["gemini", "openai", "local"],
                             "stt": ["whisper", "gemini"],
-                            "tts": ["edge"]
+                            "tts": ["gemini"]
                           }
                         }
                         """;
@@ -544,12 +574,12 @@ public class Foreverlive implements ModInitializer {
             return;
         }
         String context = "NPC name: " + npc.getNpcName()
-                + "\\nStable actor id: " + npc.actorId()
-                + "\\nCurrent hunger: " + npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.HUNGER)
-                + "\\nCurrent thirst: " + npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.THIRST)
-                + "\\nCurrent position: " + npc.blockPosition().getX() + ","
+                + "\nStable actor id: " + npc.actorId()
+                + "\nCurrent hunger: " + npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.HUNGER)
+                + "\nCurrent thirst: " + npc.getNeedValue(foreverlive.modid.npc.components.proccessing.NeedType.THIRST)
+                + "\nCurrent position: " + npc.blockPosition().getX() + ","
                 + npc.blockPosition().getY() + "," + npc.blockPosition().getZ()
-                + "\\nOnly propose WALK_TO when the player explicitly asks you to go somewhere and gives a concrete destination. "
+                + "\nOnly propose WALK_TO when the player explicitly asks you to go somewhere and gives a concrete destination. "
                 + "WALK_TO target must be x,y,z within 32 blocks. Other operation types are proposals only and will not execute.";
         java.util.List<foreverlive.modid.domain.memory.MemoryFact> rememberedFacts = new java.util.ArrayList<>();
         for (foreverlive.modid.npc.components.memory.MemoryCategory category
@@ -557,51 +587,73 @@ public class Foreverlive implements ModInitializer {
             rememberedFacts.addAll(npc.agentState().memory().facts(category.name()));
         }
         context = LlmContextAssembler.assemble(npc.actorId().toString(), text, now,
-                context, rememberedFacts, 6000);
+                context, rememberedFacts, 5200);
+        String historyKey = player.getUUID() + ":" + npc.actorId();
+        String recentDialogue = appendUserHistory(historyKey, text);
+        context += "\nRecent conversation (oldest first; use this to resolve references and maintain continuity):\n"
+                + recentDialogue;
         var turn = new LlmTurn(npc.actorId().toString(), npc.getNpcName(), player.getUUID().toString(),
                 text, context, payload.conversationId(), now);
-        final Object audioLock = new Object();
         final java.util.concurrent.atomic.AtomicInteger sequence = new java.util.concurrent.atomic.AtomicInteger();
-        final java.util.concurrent.CompletableFuture<Void>[] audioChain = new java.util.concurrent.CompletableFuture[]{
-                java.util.concurrent.CompletableFuture.completedFuture(null)};
+        final StringBuilder emittedSpeech = new StringBuilder();
+        // Synthesize independent sentence chunks concurrently. The client reorders packets by sequence,
+        // so slow synthesis of one chunk no longer blocks every later chunk.
+        final java.util.List<java.util.concurrent.CompletableFuture<Void>> audioTasks =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
         java.util.function.Consumer<String> onSentence = sentence -> {
             if (sentence == null || sentence.isBlank()) return;
+            synchronized (emittedSpeech) {
+                if (emittedSpeech.length() > 0) emittedSpeech.append(' ');
+                emittedSpeech.append(sentence);
+            }
+            // Send text to chat immediately as soon as the LLM completes a sentence;
+            // do not make chat visibility wait for remote TTS synthesis.
             level.getServer().execute(() -> {
                 if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)
                         || !npc.isAlive() || player.isRemoved() || player.level() != level) return;
                 npc.speak(sentence, 100);
-                if (TTS_PROVIDER == null) {
-                    player.sendSystemMessage(net.minecraft.network.chat.Component.literal("<" + npc.getNpcName() + "> " + sentence));
-                }
+                ServerPlayNetworking.send(player, new NpcDialogueResponsePayload(
+                        payload.entityId(), sentence, "", true));
             });
             if (TTS_PROVIDER == null) return;
-            synchronized (audioLock) {
-                int chunkSequence = sequence.getAndIncrement();
-                audioChain[0] = audioChain[0].thenCompose(ignored -> {
-                    if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration))
-                        return java.util.concurrent.CompletableFuture.completedFuture(null);
-                    return TTS_PROVIDER.synthesize(sentence)
-                        .thenAccept(wav -> level.getServer().execute(() -> {
+            int chunkSequence = sequence.getAndIncrement();
+            java.util.concurrent.CompletableFuture<Void> task =
+                    java.util.concurrent.CompletableFuture.completedFuture(null).thenCompose(ignored -> {
+                if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration))
+                    return java.util.concurrent.CompletableFuture.completedFuture(null);
+                return TTS_PROVIDER.synthesize(sentence)
+                    .thenAccept(wav -> level.getServer().execute(() -> {
+                        if (isCurrentVoiceTurn(player.getUUID(), voiceGeneration) && !player.isRemoved() && player.level() == level) {
+                            ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
+                                    payload.entityId(), payload.conversationId(), chunkSequence, false, sentence, wav));
+                        }
+                    })).exceptionally(ttsError -> {
+                        Throwable cause = ttsError;
+                        while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
+                        LOGGER.warn("[VOICE][TTS] chunk={} failed cause={} message={}", chunkSequence,
+                                cause.getClass().getSimpleName(), cause.getMessage());
+                        level.getServer().execute(() -> {
                             if (isCurrentVoiceTurn(player.getUUID(), voiceGeneration) && !player.isRemoved() && player.level() == level) {
                                 ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
-                                        payload.entityId(), payload.conversationId(), chunkSequence, false, sentence, wav));
+                                        payload.entityId(), payload.conversationId(), chunkSequence, false, sentence, new byte[0]));
                             }
-                        })).exceptionally(ttsError -> {
-                            LOGGER.warn("TTS chunk {} failed: {}", chunkSequence, ttsError.getClass().getSimpleName());
-                            level.getServer().execute(() -> {
-                                if (isCurrentVoiceTurn(player.getUUID(), voiceGeneration) && !player.isRemoved() && player.level() == level) {
-                                    ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
-                                            payload.entityId(), payload.conversationId(), chunkSequence, false, sentence, new byte[0]));
-                                }
-                            });
-                            return null;
                         });
-                });
-            }
+                        return null;
+                    });
+            });
+            audioTasks.add(task);
         };
         LLM_GATEWAY.stream(turn, onSentence).whenComplete((reply, error) -> {
             if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)) return;
             if (reply != null) {
+                String assistantText;
+                synchronized (emittedSpeech) {
+                    assistantText = emittedSpeech.toString().trim();
+                }
+                if (!assistantText.isBlank() && (!reply.fallback()
+                        || "recovered-partial-json".equals(reply.providerId()))) {
+                    appendAssistantHistory(historyKey, assistantText);
+                }
                 level.getServer().execute(() -> {
                     if (!isCurrentVoiceTurn(player.getUUID(), voiceGeneration)
                             || !npc.isAlive() || player.isRemoved() || player.level() != level) return;
@@ -629,14 +681,15 @@ public class Foreverlive implements ModInitializer {
                         net.minecraft.network.chat.Component.literal("NPC не смог сформировать ответ.")));
             }
             if (TTS_PROVIDER != null) {
-                synchronized (audioLock) {
-                    audioChain[0] = audioChain[0].thenRun(() -> level.getServer().execute(() -> {
-                        if (isCurrentVoiceTurn(player.getUUID(), voiceGeneration) && !player.isRemoved() && player.level() == level) {
-                            ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
-                                    payload.entityId(), payload.conversationId(), sequence.get(), true, "", new byte[0]));
-                        }
-                    }));
-                }
+                java.util.concurrent.CompletableFuture.allOf(
+                        audioTasks.toArray(java.util.concurrent.CompletableFuture[]::new))
+                        .whenComplete((ignored, audioError) -> level.getServer().execute(() -> {
+                            if (isCurrentVoiceTurn(player.getUUID(), voiceGeneration)
+                                    && !player.isRemoved() && player.level() == level) {
+                                ServerPlayNetworking.send(player, new NpcSpeechAudioPayload(
+                                        payload.entityId(), payload.conversationId(), sequence.get(), true, "", new byte[0]));
+                            }
+                        }));
             }
         });
     }

@@ -20,6 +20,8 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Direct Java WebSocket client for Microsoft Edge Read Aloud.
@@ -28,6 +30,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * Python, FFmpeg or API key, but Microsoft may change or block the protocol at any time.
  */
 public final class EdgeTtsProvider implements TtsProvider {
+    private static final Logger LOGGER = LoggerFactory.getLogger("forever_live/voice");
     private static final String TRUSTED_CLIENT_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
     private static final String CHROMIUM_VERSION = "143.0.3650.75";
     private static final String ENDPOINT = "wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1";
@@ -78,6 +81,7 @@ public final class EdgeTtsProvider implements TtsProvider {
         AtomicBoolean turnEnded = new AtomicBoolean(false);
         StringBuilder textMessage = new StringBuilder();
         AtomicReference<WebSocket> socketRef = new AtomicReference<>();
+        AtomicReference<String> remoteError = new AtomicReference<>();
 
         WebSocket.Listener listener = new WebSocket.Listener() {
             @Override
@@ -121,7 +125,10 @@ public final class EdgeTtsProvider implements TtsProvider {
                     else result.complete(pcmToWav(pcm.toByteArray()));
                     webSocket.sendClose(WebSocket.NORMAL_CLOSURE, "done");
                 } else if (frame.contains("Path:response") && frame.toLowerCase(Locale.ROOT).contains("error")) {
-                    result.completeExceptionally(new IllegalStateException("Edge rejected the synthesis request"));
+                    String diagnostic = frame.replaceAll("[\\r\\n\\t]", " ");
+                    diagnostic = diagnostic.substring(0, Math.min(500, diagnostic.length()));
+                    remoteError.set(diagnostic);
+                    result.completeExceptionally(new IllegalStateException("Edge rejected synthesis: " + diagnostic));
                     webSocket.abort();
                 } else {
                     webSocket.request(1);
@@ -179,8 +186,17 @@ public final class EdgeTtsProvider implements TtsProvider {
         } catch (Exception exception) {
             WebSocket socket = socketRef.get();
             if (socket != null) socket.abort();
-            Throwable cause = exception.getCause() == null ? exception : exception.getCause();
-            throw new IllegalStateException("Edge TTS WebSocket failed: " + cause.getClass().getSimpleName()
+            Throwable cause = exception;
+            while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
+            String detail = remoteError.get();
+            String message = cause.getMessage();
+            if (message == null || message.isBlank()) message = "(no exception message)";
+            message = message.replaceAll("[\\r\\n\\t]", " ");
+            message = message.substring(0, Math.min(300, message.length()));
+            String diagnostic = "Edge TTS failed: " + cause.getClass().getSimpleName()
+                    + ": " + message + (detail == null ? "" : " | server=" + detail);
+            LOGGER.warn("[VOICE][TTS][EDGE] {}", diagnostic);
+            throw new IllegalStateException(diagnostic
                     + ". Microsoft may have changed or blocked the unofficial Read Aloud protocol.", cause);
         }
     }
