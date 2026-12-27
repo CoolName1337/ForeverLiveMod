@@ -1,15 +1,11 @@
-# Progress / handoff
-## Bootstrap — 2026-12-27
-Documentation initialized. No full code audit, build or benchmark performed in this bootstrap. Main README describes an early playable NPC slice: exploration, dropped food/drink acquisition, woodcutting, short social conversations and survival behaviors. This is documented, not independently verified. Recent owner priority is realistic world generation and tall-world integration; current branch status must be inspected.
-## Active item
-WG-01 (proposed). Next action: inspect current branches/PRs, existing world-gen docs and implementation, identify latest integrated baseline, run applicable tests and select a concrete playable slice. Do not duplicate or overwrite existing work.
-## Checkpoint template
-- Date / branch / commit:
-- Task ID / acceptance criteria:
-- Completed / remaining:
-- Commands and actual results:
-- Benchmarks / environment:
-- JAR path / manual test:
-- Blockers / decisions:
-- Exact next action:
-Update at each coherent checkpoint; preserve relevant history.
+# Current checkpoint
+Keep this file under roughly 100 lines; replace stale state rather than append a diary. Git history retains previous checkpoints.
+- Active item: WG-01 (proposed; owner priority world generation and tall-world integration).
+- Baseline: documentation bootstrap; no full source audit, build or benchmark performed.
+- Evidence: main README describes early NPC exploration, food/drink collection, woodcutting, social conversations and survival; not independently verified.
+- Branch / code checkpoint: establish at first execution; inspect existing branches and PRs before choosing.
+- Next action: locate latest world-gen implementation with targeted git/file searches, reconcile existing work, run applicable baseline checks and define a playable slice.
+- Blockers: actual implementation and test status unknown.
+## Update schema
+Task ID / branch / code checkpoint SHA / acceptance criteria / completed / remaining / commands and actual results / relevant metrics / JAR and manual steps / blockers / exact next action.
+Record only current facts and links to evidence. Never claim unrun tests passed. Update before risky changes and after each meaningful slice; commit with related work.
