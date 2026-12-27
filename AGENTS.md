@@ -12,3 +12,6 @@ Domain simulation independent of Minecraft where practical; entities are adapter
 Before risky work and after each meaningful slice update PROGRESS (current state only, target <=100 lines), BACKLOG (active/ready/blocked only plus links to completed history), CONTEXT_MAP (only changed paths), and relevant docs/decisions when contracts change. Git history is the archive; avoid duplicate narratives. Record branch, code checkpoint SHA, task, actual evidence, blockers and exact next action. Keep docs accurate; mark unverified work. Commit checkpoints without waiting for a quota warning. Do not rewrite these guardrails to relax them without owner approval.
 ## Finish
 Report commits, playable changes, tests, relevant benchmarks, actual JAR path and manual steps, blockers and next action. Do not assume automatic resume after quota reset. Stop when blocked by permissions, unsafe changes, or no productive work remains.
+
+## Asset work
+Read docs/ASSET_PIPELINE.md only when a slice requires models, textures or animations. Prefer reproducible headless tools; GUI/MCP is optional. Verify actual runtime formats and asset loading. Missing optional editors must not block unrelated work.
